@@ -410,6 +410,7 @@ footer strong{color:var(--text-2);font-weight:700}
 </div>
 
 <button class="theme-toggle" id="themeToggle" aria-label="切換深色模式">
+  <span class="ti" id="themeIcon" aria-hidden="true">☾</span>
   <span class="tlabel" id="themeLabel">深色模式</span>
 </button>
 
@@ -1013,10 +1014,11 @@ $('discardResumeBtn').addEventListener('click', async ()=>{
 
 /* ===== theme — 全站共用 localStorage key「exam-dark」(true/false) ===== */
 (function(){
-  const btn=$('themeToggle'),label=$('themeLabel');
+  const btn=$('themeToggle'),label=$('themeLabel'),icon=$('themeIcon');
   function apply(dark){
     document.documentElement.setAttribute('data-theme',dark?'dark':'light');
     label.textContent=dark?'淺色模式':'深色模式';
+    icon.textContent=dark?'☀':'☾';
     try{localStorage.setItem('exam-dark',dark);}catch(e){}
   }
   let saved=null; try{saved=localStorage.getItem('exam-dark');}catch(e){}

@@ -1,4 +1,4 @@
-/* Generated Analytics code/data pair SHA-256: 8e936f8d815766525f6f726295425aa7ff7d42380328a4c916b205ad194b9590 */
+/* Generated Analytics code/data pair SHA-256: a9e5932c85d8436f56850f3bb9a6e15ad78518f94d30b0b8c33d748545a69113 */
 /* ===== 真實資料（由 analytics.json 自動產生，勿手改） ===== */
 const STATS = {"total":42518,"choice":36760,"essay":5758,"categories":49,"subjects":101,"firstYear":106,"lastYear":115,"yearCount":10};
 const YEARS = ["106","107","108","109","110","111","112","113","114","115"];
@@ -219,9 +219,11 @@ const TREND_CATS = ["c0","c1","c2","c3","c4"];
   function setupTheme(){
     const btn = document.getElementById('themeToggle');
     const label = document.getElementById('themeLabel');
+    const icon = document.getElementById('themeIcon');
     function apply(dark){
       document.documentElement.setAttribute('data-theme', dark?'dark':'light');
       label.textContent = dark ? '淺色模式' : '深色模式';
+      icon.textContent = dark ? '☀' : '☾';
       try{localStorage.setItem('exam-dark', dark);}catch(e){}
     }
     let saved=null; try{saved=localStorage.getItem('exam-dark');}catch(e){}

@@ -210,9 +210,11 @@
   function setupTheme(){
     const btn = document.getElementById('themeToggle');
     const label = document.getElementById('themeLabel');
+    const icon = document.getElementById('themeIcon');
     function apply(dark){
       document.documentElement.setAttribute('data-theme', dark?'dark':'light');
       label.textContent = dark ? '淺色模式' : '深色模式';
+      icon.textContent = dark ? '☀' : '☾';
       try{localStorage.setItem('exam-dark', dark);}catch(e){}
     }
     let saved=null; try{saved=localStorage.getItem('exam-dark');}catch(e){}

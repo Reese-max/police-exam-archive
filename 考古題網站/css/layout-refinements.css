@@ -104,8 +104,12 @@
 /* ===== 類科頁：手機資訊密度與觸控排版 ===== */
 @media (max-width: 768px) {
   .main {
-    padding: calc(4rem + env(safe-area-inset-top, 0px)) 1rem
+    padding: calc(5rem + env(safe-area-inset-top, 0px)) 1rem
       calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .sidebar-title {
+    padding-left: calc(1.25rem + 44px);
   }
 
   .page-subtitle {
