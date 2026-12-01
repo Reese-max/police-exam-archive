@@ -21,8 +21,8 @@
   --border:#e5e0d8;
   --border-strong:#d8d1c5;
   --text:#2d2a26;
-  --text-2:#78716c;
-  --text-3:#a39b8f;
+  --text-2:#6b645d;
+  --text-3:#716a60;
   --header:#f0ece6;
   --primary:#4a7c5e;
   --primary-hover:#3d6b50;
@@ -112,9 +112,9 @@ header.hero{
   transition:transform .25s cubic-bezier(.2,.7,.3,1), box-shadow .25s, background .4s, border-color .4s;
   position:relative;overflow:hidden;
 }
-.stat::before{
-  content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent,var(--primary));
-  opacity:.85;
+.stat .label::before{
+  content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px;
+  background:var(--accent,var(--primary));
 }
 .stat:hover{border-color:var(--border-strong)}
 .stat .label{font-size:13px;color:var(--text-2);font-weight:600;margin-bottom:8px}
@@ -153,7 +153,7 @@ select{
 select:hover{border-color:var(--primary)}
 select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
 .filter-tag{
-  margin-left:auto;font-size:13px;font-weight:600;color:var(--primary);
+  margin-left:auto;font-size:13px;font-weight:600;color:var(--primary-hover);
   background:var(--primary-soft);padding:6px 14px;border-radius:6px;
 }
 
@@ -167,7 +167,7 @@ select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(-
 .card-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .card-title h3{font-size:16px;font-weight:700;color:var(--text)}
 .card-title .badge{
-  font-size:11.5px;font-weight:700;color:var(--primary);background:var(--primary-soft);
+  font-size:11.5px;font-weight:700;color:var(--primary-hover);background:var(--primary-soft);
   padding:4px 10px;border-radius:6px;letter-spacing:.02em;
 }
 .card-sub{font-size:13px;color:var(--text-3);margin-bottom:14px;font-weight:500}
