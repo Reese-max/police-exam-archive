@@ -130,9 +130,9 @@ select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(-
 
 .q-card{padding:26px 28px;margin-top:16px}
 .q-head{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-.q-num{font-size:13px;font-weight:800;color:var(--card);background:var(--primary);padding:5px 14px;border-radius:6px}
-.q-meta{font-size:13px;color:var(--text-3);font-weight:600}
-.flag-btn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-family:inherit;font-size:13px;font-weight:700;color:var(--text-2);background:var(--card-2);border:1.5px solid var(--border-strong);border-radius:6px;padding:6px 14px;cursor:pointer;transition:.18s}
+.q-num{flex-shrink:0;white-space:nowrap;font-size:13px;font-weight:800;color:var(--card);background:var(--primary);padding:5px 14px;border-radius:6px}
+.q-meta{flex:1;min-width:0;font-size:13px;color:var(--text-3);font-weight:600}
+.flag-btn{flex-shrink:0;white-space:nowrap;min-height:44px;margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-family:inherit;font-size:13px;font-weight:700;color:var(--text-2);background:var(--card-2);border:1.5px solid var(--border-strong);border-radius:6px;padding:6px 14px;cursor:pointer;transition:.18s}
 .flag-btn:hover{border-color:var(--warm);color:var(--warm-ink)}
 .flag-btn.on{background:var(--warm-soft);border-color:var(--warm);color:var(--warm-ink)}
 .q-passage{font-size:15.5px;line-height:1.85;margin-bottom:20px;padding:18px;background:var(--card-2);border:1px solid var(--border);border-radius:var(--radius);white-space:pre-wrap}.q-passage mark{font-weight:800;color:var(--primary-hover);background:var(--primary-soft);padding:1px 4px;border-radius:4px}.q-stem{font-size:17px;font-weight:600;line-height:1.7;margin-bottom:20px}
@@ -229,6 +229,10 @@ footer strong{color:var(--text-2);font-weight:700}
   .res-actions{flex-direction:column}
   .resume-banner{flex-direction:column;align-items:stretch}
   .resume-actions button{flex:1}
+  .queue-list-item{flex-direction:column;align-items:flex-start;gap:2px}
+  .queue-list-item .qid{max-width:100%}
+  .queue-list-item .qreason{margin-left:0;text-align:left;overflow-wrap:anywhere}
+  .flag-btn{padding-right:8px;padding-left:8px}
   .mini-grid{grid-template-columns:repeat(8,1fr)}
   .timer-bar{flex-wrap:wrap}
   .nav-btns{margin-left:0;width:100%;justify-content:flex-end;margin-top:4px}
