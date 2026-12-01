@@ -71,7 +71,8 @@ body{background:var(--bg) !important;font-feature-settings:"tnum" 1}
 .mc-opt{border-radius:8px !important;transition:background .15s,border-color .15s}
 .exam-section-marker{color:var(--accent) !important;font-weight:700}
 .sidebar{box-shadow:var(--shadow-md)}
-.sidebar-home{color:var(--accent) !important;font-weight:600}
+.sidebar-home{color:#7db892 !important;font-weight:600}
+.sidebar-home:focus-visible,.sidebar-link:focus-visible,.sidebar-year:focus-visible{outline-color:#7db892}
 .dark-toggle,.back-to-top{border-radius:50% !important;box-shadow:var(--shadow-md)}
 
 /* === 圖片選項 === */
