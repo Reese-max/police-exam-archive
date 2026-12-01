@@ -30,6 +30,20 @@
   }
 }
 
+/* a native select sizes itself to its longest option (790px here): never wider than the toolbar */
+.toolbar-select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .toolbar-select {
+    flex: 1 1 16rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 .subject-header h3 {
   line-height: 1.5;
   overflow-wrap: anywhere;
