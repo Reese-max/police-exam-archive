@@ -108,7 +108,7 @@ select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(-
 .queue-list{margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto}
 .queue-list:empty{display:none}
 .queue-list-item{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:var(--radius-sm);background:var(--card-2);font-size:12.5px}
-.queue-list-item .qid{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--text-2);white-space:nowrap}
+.queue-list-item .qid{min-width:0;overflow-wrap:anywhere;font-weight:700;color:var(--text-2)}
 .queue-list-item .qreason{margin-left:auto;color:var(--primary);font-weight:700;text-align:right}
 .review-tools-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
 .review-tools-actions .btn{flex:0 1 auto;padding:10px 14px;font-size:13.5px}
@@ -640,6 +640,12 @@ function saveReviewSettingsFromForm(){
   refreshReviewQueue();
 }
 
+function queueLabel(item){
+  const q = item.question || {};
+  // some records carry the subject in cat, so only show cat when it adds information
+  return q.yr && q.sub ? q.yr + ' 年' + (q.no ? ' 第 ' + q.no + ' 題' : '') + (q.cat && q.cat !== q.sub ? '｜' + q.cat : '') + '｜' + q.sub : item.questionId;
+}
+
 function refreshReviewQueue(){
   if(!indexReady) return;
   const reviewPool = SearchEngine.search('', {type:'choice', ans:''}, 99999).filter(q =>
@@ -650,7 +656,7 @@ function refreshReviewQueue(){
   $('queueCount').textContent = count + ' 題';
   $('reviewStartBtn').disabled = count === 0;
   $('reviewQueueList').innerHTML = reviewQueue.items.slice(0, 12).map(item=>
-    '<li class="queue-list-item"><span class="qid">' + _esc(item.questionId) + '</span><span class="qreason">' + _esc(item.reasonCodes.join(' · ')) + '</span></li>'
+    '<li class="queue-list-item"><span class="qid">' + _esc(queueLabel(item)) + '</span><span class="qreason">' + _esc(item.reasonCodes.join(' · ')) + '</span></li>'
   ).join('');
   const status = $('queueStatus');
   status.classList.toggle('overload', reviewQueue.overload);
