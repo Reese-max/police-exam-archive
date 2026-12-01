@@ -58,6 +58,10 @@ body{background:var(--bg) !important;font-feature-settings:"tnum" 1}
 .toolbar-btn{border-radius:var(--r-sm) !important;transition:border-color .2s,background .2s,color .2s}
 .toolbar-btn.active{background:var(--feature-bg) !important;color:var(--feature-text) !important;border-color:transparent !important}
 .toolbar-select{border-radius:var(--r-sm) !important}
+
+/* Keep native subject selects within the toolbar on every category page. */
+.toolbar-select{min-width:0;max-width:100%;}
+@media (min-width:769px) and (max-width:1024px){.toolbar-select{flex:1 1 16rem;}}
 .practice-score{border-radius:var(--r) !important}
 .export-panel{border-radius:var(--r) !important;box-shadow:var(--shadow-md)}
 .export-option{border-radius:var(--r-sm) !important}
