@@ -58,7 +58,7 @@ law_min_score = None
 _answer_cache = {}
 _answer_requests = deque()
 # "[題1]" anywhere, or a bare "題 3" only at the start; "選擇題 5 題", "題 107 年…" and
-# "條 10 …" are new questions (at most 5 questions and 3 articles are listed).
+# "條 10 …" are new questions (a bare number stays one digit, so "題 12" needs brackets).
 _SOURCE_REFERENCE = re.compile(r"[\[［【](?:題|條)\s*\d+[\]］】]|^\s*(?:題|條)\s*\d(?!\s*[\d年])")
 # "申論：…" plus the ways people actually ask, e.g. "請幫我寫一篇申論題：…"; the colon keeps
 # questions about essays ("申論題怎麼準備？") out of essay mode
@@ -80,8 +80,8 @@ _FOLLOW_UP = re.compile(
 _LAW_WORD = re.compile(r"法|條例|通則|規則|辦法|細則|標準")
 # 「出三題考我」「考考我」「給我5題練習」: the answer is asked to hold the answers back, so must the sources.
 _QUIZ = re.compile(
-    r"考(?:考)?我(?!們)|測驗我|(?:出|給我|來)\s*[一二兩三四五六七八九十幾0-9０-９]+\s*[個道]?\s*"
-    r"(?:選擇|申論|練習|模擬|測驗)?\s*題|(?:不要|先別|別|不用)先?(?:給|公布|告訴|說|講)?我?答案")
+    r"考(?:考)?我(?!們)|測驗我|(?:出|給我|來)\s*(?:[一二兩三四五六七八九十百千幾0-9０-９]+|全部|所有)的?\s*[個道]?\s*"
+    r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題|(?:不要|先別|別|不用)先?(?:給|公布|告訴|說|講)?我?答案")
 _ANSWER_LINES = ("答案：", "注意：", "考選部答案 PDF：", "原始答案 PDF：", "更正查詢：")
 # Exam years (民國 100–119, or 西元 2011–2030): "112年", "110到112年", "111、112年", "2023年".
 # "112年以前" is open-ended and "3年以下" is not a year, so neither filters.
@@ -94,6 +94,38 @@ _YEAR_STEP = re.compile(rf"({_YEAR_NUMBER})|(到|至|~|～|-|－)")
 # "那113年跟剛才比較呢" still needs the earlier year
 _COMPARE = re.compile(r"比較|相比|對照|差異|差別|不同|一樣")
 _NO_YEAR = "考題資料中沒有"
+# 「列出20題」「出十題考我」「全部列出」 pick how many questions to retrieve; "第3題" points at one.
+# 30 real questions plus 3 articles measured 6.5k-10k chars, inside answer.py's 12k-char context.
+MAX_QUESTIONS = 30
+_COUNT = re.compile(
+    r"(?<![第0-9０-９一二兩三四五六七八九十百千])(?<!第\s)"
+    r"([0-9０-９]+|[一二兩三四五六七八九十百千]{1,5})\s*[個道]?\s*"
+    r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題|(?:全部|所有)的?(?:考古題|考題|試題|題目)|全部列出|列出全部")
+_TOO_MANY = f"一次最多列出 {MAX_QUESTIONS} 題"
+_CHINESE_DIGITS = {**{digit: value for value, digit in enumerate("零一二三四五六七八九")}, "兩": 2}
+
+
+def _requested_count(query):
+    """How many questions the user asked for; None when they did not say."""
+    # the last one wins: a follow-up "再出3題" or "不要全部列出，只要3題" overrides what came before
+    found = None
+    for found in _COUNT.finditer(query):
+        pass
+    if not found:
+        return None
+    number = found.group(1)
+    if not number:
+        return MAX_QUESTIONS + 1  # 「全部」: as many as allowed, and say where it stopped
+    if number.isdigit():
+        return int(number) or None
+    if "百" in number or "千" in number:
+        return MAX_QUESTIONS + 1
+    tens, ten, ones = number.partition("十")
+    if not ten:
+        return _CHINESE_DIGITS.get(number) if len(number) == 1 else None
+    if len(tens) > 1 or len(ones) > 1:
+        return None
+    return (_CHINESE_DIGITS.get(tens, 1) if tens else 1) * 10 + (_CHINESE_DIGITS.get(ones, 0) if ones else 0)
 
 
 def _exam_years(query):
@@ -641,14 +673,20 @@ def _carry_law(query, earlier):
 def _search_data(query, laws=None):
     started = time.perf_counter()
     years = _exam_years(query)
-    # the filter carries the year; left in the text, "112年" only blurs keyword matching
-    results = (retriever.search(_EXAM_YEARS.sub(" ", query).strip() or query, k=5, mode=mode,
+    # an essay's own text ("某次測驗共有30題") is not a request for more questions
+    requested = _requested_count(query) if laws is None else None
+    k = min(requested or 5, MAX_QUESTIONS)
+    # the filter and k carry the year and count; left in the text, "112年"/"20題" only blur keyword matching
+    plain = (_COUNT.sub(" ", query).strip() or query) if requested else query
+    results = (retriever.search(_EXAM_YEARS.sub(" ", plain).strip() or plain, k=k, mode=mode,
                                 **options, years=years)
-               if years else retriever.search(query, k=5, mode=mode, **options))
+               if years else retriever.search(plain, k=k, mode=mode, **options))
     warning = ""
     if years and not results:
-        results = retriever.search(query, k=5, mode=mode, **options)
+        results = retriever.search(plain, k=k, mode=mode, **options)
         warning = f"{_NO_YEAR}{'、'.join(map(str, sorted(years)))}年的相關題目，以下為其他年份的考題。\n\n"
+    if requested and requested > MAX_QUESTIONS and len(results) == MAX_QUESTIONS:
+        warning += f"{_TOO_MANY}，以下為最相關的題目。\n\n"
     law_results = []
     if law_k and hasattr(retriever, "search_laws"):
         law_options = {key: options[key] for key in (
@@ -958,8 +996,7 @@ def chat(message, history, fresh=False):
         web = answer_result.get("web") or []
         judgments = answer_result.get("judgments") or []
         parts = []
-        if warning.startswith(_NO_YEAR):
-            parts.append(warning.split("\n\n")[0])
+        parts.extend(notice for notice in warning.split("\n\n") if notice.startswith((_NO_YEAR, _TOO_MANY)))
         if answer_result.get("grounded"):
             parts.append(_safe_model_text(answer_result["grounded"]))
         if any(isinstance(citation, str) and citation.startswith("[網")
