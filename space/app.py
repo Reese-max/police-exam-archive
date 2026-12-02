@@ -60,7 +60,11 @@ _answer_requests = deque()
 # "[題1]" anywhere, or a bare "題 3" only at the start; "選擇題 5 題", "題 107 年…" and
 # "條 10 …" are new questions (at most 5 questions and 3 articles are listed).
 _SOURCE_REFERENCE = re.compile(r"[\[［【](?:題|條)\s*\d+[\]］】]|^\s*(?:題|條)\s*\d(?!\s*[\d年])")
-_ESSAY_PREFIX = re.compile(r"^\s*申論(?:題)?\s*[：:]\s*(.+)", re.DOTALL)
+# "申論：…" plus the ways people actually ask, e.g. "請幫我寫一篇申論題：…"; the colon keeps
+# questions about essays ("申論題怎麼準備？") out of essay mode
+_ESSAY_PREFIX = re.compile(
+    r"^\s*(?:(?:可以|能不能|能否)?(?:請|麻煩)?(?:幫我|替我|你)?(?:寫|擬|作答|回答)?(?:一篇|一題|一份|這題)?)?"
+    r"\s*申論(?:題)?(?:的?擬答)?\s*[：:]\s*(.+)", re.DOTALL)
 # Guard common compounds so only connector uses of these single characters split subjects.
 _ESSAY_PAIR_CONNECTOR = re.compile(
     r"\s*(?:(?<!涉)(?<!以)及(?![時於以])|(?<!參)(?<!給)與(?!其)|和(?!解)|暨|、)\s*"
