@@ -1361,6 +1361,11 @@ def test_history_answers_bypass_cache_but_first_question_cache_avoids_repeat_cal
     assert len(app._answer_requests) == 1
     assert list(app._answer_cache) == ["第一則問題".casefold()]
 
+    # 重新生成 asks again on purpose: a new answer, counted against the hourly limit
+    list(app.chat("第一則問題", [], True))
+    assert len(calls) == 4
+    assert len(app._answer_requests) == 2
+
 
 def test_chat_limit_falls_back_to_search_results(app, monkeypatch):
     monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")

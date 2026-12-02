@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { citationId, linkCitations, padBold, parseSources, prepareAnswer, splitReply } from './gradio.ts'
+import { citationId, isPending, linkCitations, padBold, parseSources, prepareAnswer, splitReply } from './gradio.ts'
+
+test('isPending tells a progress line from an answer', () => {
+  assert.equal(isPending(''), true)
+  assert.equal(isPending('已完成檢索（5 題考題、3 條條文），正在整理回答…'), true)
+  assert.equal(isPending('已完成檢索（0 題考題、0 條條文），正在撰寫申論擬答並排版，通常需要 1–2 分鐘…'), true)
+  assert.equal(isPending('結論：可以拒絕。[條1]'), false)
+  // an answer that happens to mention retrieval is still an answer
+  assert.equal(isPending('依本次資料，已完成檢索的條文顯示…'), false)
+})
 
 test('splitReply keeps a progress-only assistant message as text', () => {
   assert.deepEqual(

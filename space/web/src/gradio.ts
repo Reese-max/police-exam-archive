@@ -13,6 +13,10 @@ export type GradioMessage = {
 
 type StreamEvent = { event: string; data: string }
 
+// No answer yet: nothing streamed, or only space/app.py's "已完成檢索（…），正在…" progress line.
+export const isPending = (text: string) =>
+  !text.trim() || text.trimStart().startsWith('已完成檢索（')
+
 export function splitReply(messages: GradioMessage[]): GradioReply {
   let lastUserIndex = -1
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -98,6 +102,7 @@ export async function* streamChat(
   question: string,
   history: GradioMessage[],
   signal: AbortSignal,
+  fresh = false,
 ): AsyncGenerator<GradioReply> {
   const root = getApiRoot()
   let response: Response
@@ -105,7 +110,7 @@ export async function* streamChat(
     response = await fetch(`${root}/gradio_api/call/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: [question, history] }),
+      body: JSON.stringify({ data: [question, history, fresh] }),
       signal,
     })
   } catch (error) {
