@@ -117,6 +117,17 @@ def test_think_is_removed_and_reasoning_content_is_ignored(evidence, monkeypatch
     assert "內部推理" not in result["text"] and "忽略我" not in result["text"]
 
 
+def test_simplified_characters_in_replies_become_traditional(evidence, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "test-key")
+    client = FakeClient("依必要性采取措施，沒收现场物品，这时可以采用。[題1]")
+    result = answer.generate_answer("查詢", *evidence, client=client)
+    assert result["text"] == "依必要性採取措施，沒收現場物品，這時可以採用。[題1]"
+    # traditional words that OpenCC's s2t would rewrite stay as written
+    for text in ("強制出境", "自公布日施行", "准許", "占有人", "村里", "雇主", "皇后", "風采", "干涉",
+                 "發霉", "山峰", "咨請立法院", "涂爾幹", "里長"):
+        assert answer.to_traditional(text) == text
+
+
 def test_api_key_is_not_sent_in_question_or_returned(evidence, monkeypatch):
     key = "sensitive-api-key"
     monkeypatch.setenv("RAG_LLM_API_KEY", key)

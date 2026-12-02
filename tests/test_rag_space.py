@@ -175,7 +175,7 @@ def test_space_package_is_self_contained_and_does_not_overwrite(tmp_path):
     assert all((target / name).is_file() for name in (
         "app.py", "README.md", "requirements.txt", "scripts/rag/query.py", "scripts/rag/answer.py",
         "scripts/rag/retrieval.py", "scripts/rag/model_identity.py", "scripts/rag/build_corpus.py", "rag/bench_report.json",
-        "rag/abbreviations.json"))
+        "rag/abbreviations.json", "rag/simplified_chars.json"))
     isolated = subprocess.run([sys.executable, "-I", "-c", """
 import pathlib, sys
 root = pathlib.Path(sys.argv[1]).resolve()
@@ -1286,6 +1286,88 @@ def test_follow_up_searches_with_the_topic_it_leans_on(app, monkeypatch):
     assert [query for query, _ in searched] == [
         "警察可以隨便搜我的包包嗎？ 那如果我拒絕呢？ 為什麼？", "酒駕拒測罰多少",
         "警察職權行使法第5條 那第7條呢？ 那如果我拒絕呢？"]
+
+
+@pytest.mark.parametrize("query, years", [
+    ("112年警察職權行使法考了哪些題目", {112}),
+    ("民國 113 年刑法申論題", {113}),
+    ("110到112年的考題", {110, 111, 112}),
+    ("110年至111年", {110, 111}),
+    ("2023年考題", {112}),
+    ("處3年以下有期徒刑", set()),
+    ("刑法第112條", set()),
+    ("111、112年考題", {111, 112}),
+    ("112年度考題", {112}),
+    ("112年以前的考題", set()),
+    ("112年度以前", set()),
+    ("警察職權行使法第2條", set()),
+])
+def test_exam_years(app, query, years):
+    assert app._exam_years(query) == years
+
+
+def test_search_filters_by_the_named_year_and_says_when_it_has_none(app, monkeypatch):
+    calls = []
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            calls.append(kwargs.get("years"))
+            return [] if kwargs.get("years") == {99 + 6} else [{"question_id": "x"}]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    assert app._search_data("112年考題")[0] == [{"question_id": "x"}]
+    assert app._search_data("查證身分")[3] == ""
+    results, _, _, warning = app._search_data("105年考題")
+    assert results == [{"question_id": "x"}]
+    assert warning.startswith("考題資料中沒有105年的相關題目")
+    assert calls == [{112}, None, {105}, None]
+
+
+def test_answer_says_when_the_named_year_has_no_questions(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    questions, statutes = _chat_evidence()
+    monkeypatch.setattr(app, "_search_data", lambda query, law_count=None: (
+        questions, statutes, 1.0, "考題資料中沒有119年的相關題目，以下為其他年份的考題。\n\n"))
+    app._answer_cache.clear()
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "回答。[題1]", "supplement": "",
+        "citations": ["[題1]"], "invalid_citations": []})
+    _, messages = _run_chat(app, "119年考題")
+    assert messages[1]["content"].startswith("考題資料中沒有119年的相關題目，以下為其他年份的考題。\n\n回答。")
+
+
+def test_follow_up_with_its_own_year_replaces_the_earlier_year(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    searched = _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "回答。[題1]", "supplement": "",
+        "citations": ["[題1]"], "invalid_citations": []})
+    history = [{"role": "user", "content": "112年警察職權行使法考了什麼"},
+               {"role": "assistant", "content": "答"}]
+    _run_chat(app, "那113年呢？", history)
+    _run_chat(app, "那113年跟剛才比較呢？", history)
+    assert [query for query, _ in searched] == [
+        "警察職權行使法考了什麼 那113年呢？", "112年警察職權行使法考了什麼 那113年跟剛才比較呢？"]
+
+
+@pytest.mark.parametrize("message, quiz", [
+    ("出三題考我", True), ("請出3個選擇題練習", True), ("先不要公布答案", True), ("考考我警察職權行使法", True), ("給我5題練習", True), ("來兩道題", True),
+    ("警察可以搜包包嗎", False), ("這題出自哪一年？", False), ("第一題答案是B對嗎？", False),
+    ("這題在考我們什麼觀念", False),
+])
+def test_quiz_requests_hide_answers_in_sources(app, monkeypatch, message, quiz):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "依題庫出題。[題1]", "supplement": "1. 題目",
+        "citations": ["[題1]"], "invalid_citations": []})
+    _, messages = _run_chat(app, message)
+    sources = messages[-1]["content"]
+    assert "題幹：查證身分題" in sources and "(A) 依法查證" in sources
+    assert ("答案：" in sources) is not quiz
+    assert sources.startswith("答案已隱藏") is quiz
 
 
 def test_follow_up_retrieval_keeps_first_results_when_retry_remains_low_confidence(

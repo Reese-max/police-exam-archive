@@ -423,6 +423,7 @@ class Retriever:
         self.vector_ids = None
         self.matrix = None
         self.question_ids = None
+        self.question_years = None
         self.link_questions = None
         self.link_vectors = None
         self.law_ids = None
@@ -449,7 +450,7 @@ class Retriever:
             return None
 
     def _clear_vectors(self):
-        self.vector_ids = self.matrix = self.question_ids = None
+        self.vector_ids = self.matrix = self.question_ids = self.question_years = None
         self.link_questions = self.link_vectors = None
         self.law_ids = self.law_matrix = None
 
@@ -571,15 +572,25 @@ class Retriever:
 
     def search(self, query, *, k=5, mode="hybrid", keyword_weight=DEFAULT_KEYWORD_WEIGHT,
                vector_weight=DEFAULT_VECTOR_WEIGHT, rrf_k=60, phrase_priority=True,
-               expand_abbreviations=False, candidates=50, min_vector_score=None, reranker=None):
+               expand_abbreviations=False, candidates=50, min_vector_score=None, reranker=None,
+               years=None):
+        """years: only questions that appeared in one of these exam years (民國), e.g. {112}."""
         with self._snapshot():
             return self._search_snapshot(query, k=k, mode=mode, keyword_weight=keyword_weight,
                 vector_weight=vector_weight, rrf_k=rrf_k, phrase_priority=phrase_priority,
                 expand_abbreviations=expand_abbreviations, candidates=candidates,
-                min_vector_score=min_vector_score, reranker=reranker)
+                min_vector_score=min_vector_score, reranker=reranker, years=years)
+
+    def _years_snapshot(self):
+        if self.question_years is None:
+            self.question_years = {
+                identifier: {item.get("year") for item in json.loads(doc).get("appears_in", [])}
+                for identifier, doc in self.connection.execute("SELECT question_id, doc_json FROM questions")}
+        return self.question_years
 
     def _search_snapshot(self, query, *, k, mode, keyword_weight, vector_weight, rrf_k,
-                         phrase_priority, expand_abbreviations, candidates, min_vector_score, reranker):
+                         phrase_priority, expand_abbreviations, candidates, min_vector_score, reranker,
+                         years=None):
         if mode not in ("keyword", "vector", "hybrid"):
             raise ValueError(f"Unknown retrieval mode: {mode}")
         if k <= 0:
@@ -592,22 +603,32 @@ class Retriever:
         if candidates <= 0:
             raise ValueError("candidates 必須大於 0")
         limit = max(k, candidates, 20 if reranker else 0)
+        allowed = None
+        if years:
+            wanted = set(years)
+            allowed = {identifier for identifier, seen in self._years_snapshot().items() if seen & wanted}
+            # Rank the whole index, then keep that year: a top-50 cut holds only a few of them.
+            limit = len(self.question_years)
         queries = expand_query(query) if expand_abbreviations else [query]
         keywords = [keyword_search(self.connection, q, limit) for q in queries] if mode != "vector" else []
+        if allowed is not None:
+            keywords = [[row for row in ranking if row[0] in allowed] for ranking in keywords]
         keyword = (keywords[0] if len(keywords) == 1 else
                    rrf([[row[0] for row in ranking] for ranking in keywords], k=rrf_k)) if keywords else []
         if mode == "keyword":
             ranking = keyword
         elif mode == "vector":
-            ranking = self.vector_search(queries, limit)
+            ranking = [row for row in self.vector_search(queries, limit) if allowed is None or row[0] in allowed]
         else:
-            vector = self.vector_search(queries, limit)
+            vector = [row for row in self.vector_search(queries, limit) if allowed is None or row[0] in allowed]
             top1_vector_score = vector[0][1] if vector else None
             ranking = rrf([[row[0] for row in keyword], [row[0] for row in vector]],
                           k=rrf_k, weights=[keyword_weight, vector_weight])
         exact = set()
         if mode == "hybrid" or (mode == "keyword" and phrase_priority):
             exact = set().union(*(phrase_ids(self.connection, q, limit) for q in queries))
+            if allowed is not None:
+                exact &= allowed
         keyword_phrase_hit = bool(exact)
         if phrase_priority and mode != "vector":
             # Preserve keyword's exact-hit order: weak vectors cannot displace it.
