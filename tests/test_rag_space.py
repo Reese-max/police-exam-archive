@@ -1610,6 +1610,15 @@ def _space_essay_result(*, files=None, unverified=None):
     }
 
 
+def test_essay_prefix_accepts_how_people_ask(app):
+    for text in ("申論：論比例原則", "申論題: 論比例原則", "請幫我寫一篇申論題：論比例原則",
+                 "幫我寫申論：論比例原則", "麻煩擬一題申論擬答：論比例原則", "寫一篇申論：論比例原則",
+                 "可以幫我寫一篇申論題：論比例原則", "請幫我寫一篇申論題的擬答：論比例原則"):
+        assert app._ESSAY_PREFIX.match(text).group(1) == "論比例原則", text
+    for text in ("申論題怎麼準備？", "請比較申論與測驗：哪個難", "論比例原則：申論"):
+        assert not app._ESSAY_PREFIX.match(text), text
+
+
 def test_essay_prefix_is_ordinary_chat_when_disabled(app, monkeypatch):
     monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
     monkeypatch.setenv("RAG_ESSAY_MCP_URL", "")
