@@ -39,8 +39,9 @@ sys.path.insert(0, str(ROOT / "scripts/rag"))
 from query import (LOW_CONFIDENCE_NOTICE, MOEX_CORRECTION_INFO_URL, _is_official_exam_pdf,
                    format_law_modified_date, format_results, is_official_law_url,
                    truncate_law_content)
-from retrieval import (LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_INDEX_WARNING, Retriever, add_search_arguments,
-                       embedding_text_version, load_abbreviations, parse_search_args, search_arguments)
+from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_INDEX_WARNING, Retriever,
+                       add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
+                       load_abbreviations, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
                     essay_enabled, generate_chat_answer, generate_essay)
 
@@ -65,6 +66,7 @@ _ESSAY_PAIR_CONNECTOR = re.compile(
     r"\s*(?:(?<!涉)(?<!以)及(?![時於以])|(?<!參)(?<!給)與(?!其)|和(?!解)|暨|、)\s*"
 )
 _ESSAY_ARTICLE_REFERENCE = re.compile(r"第\s*\d+(?:[-－]\d+)?\s*條")
+_NAMED_LAW = re.compile(r"(?:法|條例|通則|規則|辦法|細則|標準)\s*第")
 _ESSAY_LEGAL_TOPIC = re.compile(
     r"行政罰|刑罰|刑法|行政處分|處分|撤銷|廢止|強制|羈押|保護令|原則|"
     r"管束|臨檢|拘提|逮捕|搜索|扣押|罰鍰|裁罰|正當程序"
@@ -319,7 +321,15 @@ def _render_questions(results, *, include_notice=True, include_numbers=False):
     for index, item in enumerate(results, 1):
         if include_numbers:
             lines.append(escape(f"[題{index}]"))
-        for line in format_results([item], include_notice=False).splitlines():
+        for position, line in enumerate(format_results([item], include_notice=False).splitlines()):
+            if position == 0:
+                # the CLI header carries the internal question id; readers only need the kind of question
+                kind = {"choice": "選擇題", "essay": "申論題"}.get(item.get("type"), "")
+                if include_numbers:
+                    lines.extend([kind] if kind else [])
+                else:
+                    lines.append(escape(f"{index}. {kind}".rstrip()))
+                continue
             line = line.replace("（完整內容見 --json）", "").replace("，詳見 --json 的 answer_conflicts", "")
             if line.startswith("題幹："):
                 if item.get("passage"):
@@ -389,9 +399,7 @@ def _essay_law_names():
 
 
 def _essay_law_aliases():
-    aliases = dict(load_abbreviations())
-    aliases.setdefault("刑法", "中華民國刑法")
-    return aliases
+    return law_aliases()
 
 
 def _essay_law_spans(query, law_names):
@@ -565,6 +573,19 @@ def _search_essay_laws(query, k, law_options):
     rankings = [retriever.search_laws(
         item, k=k, min_vector_score=law_min_score, **law_options) for item in queries]
     return rankings[0] if len(rankings) == 1 else _merge_essay_laws(rankings, k, target_laws)
+
+
+def _carry_law(query, earlier):
+    """「那第 7 條呢？」 asks about the law the previous question named."""
+    if not earlier or not ARTICLE_REFERENCE.search(query):
+        return query
+    names, aliases = _essay_law_names(), _essay_law_aliases()
+    # a law named in this question, even one the index lacks (公懲法第7條), is never replaced by an earlier one
+    if (cited_articles(query, names, aliases) or _NAMED_LAW.search(query)
+            or any(alias in query for alias in aliases)):
+        return query
+    law = last_named_law(earlier, names, aliases)
+    return f"{law}{query}" if law else query
 
 
 def _search_data(query, laws=None):
@@ -769,8 +790,8 @@ def _chat_sources(results, laws, web=(), judgments=()):
             "metadata": {"title": title}}
 
 
-def _search_turn(question, earlier=None, laws=None):
-    found = executor.submit(_search_data, question, laws).result()
+def _search_turn(question, earlier=None, laws=None, context=None):
+    found = executor.submit(lambda: _search_data(_carry_law(question, context or earlier), laws)).result()
     if earlier and _low_confidence_without_laws(*found[:2]):
         retry = executor.submit(_search_data, f"{earlier} {question}", laws).result()
         if not _low_confidence_without_laws(*retry[:2]):
@@ -811,11 +832,13 @@ def chat(message, history):
             results, law_results, elapsed_ms, warning = _search_turn(
                 asked.group(1).strip(), laws=ESSAY_LAW_K)
         else:
+            # replay with the context that turn had, so a carried law (那第7條呢) resolves the same way
             results, law_results, elapsed_ms, warning = _search_turn(
-                questions[-1], questions[-2] if len(questions) > 1 else None)
+                questions[-1], questions[-2] if len(questions) > 1 else None,
+                context="\n".join(questions[-4:-1]))
     else:
         results, law_results, elapsed_ms, warning = _search_turn(
-            message, questions[-1] if questions else None)
+            message, questions[-1] if questions else None, context="\n".join(questions[-3:]))
 
     progress = {"role": "assistant",
                 "content": (f"已完成檢索（{len(results)} 題考題、{len(law_results)} 條條文），"

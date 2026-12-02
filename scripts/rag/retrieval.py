@@ -103,6 +103,61 @@ def load_abbreviations():
     return json.loads((ROOT / "rag/abbreviations.json").read_text(encoding="utf-8"))
 
 
+_NUMBER = r"[0-9０-９]+|[零〇一二兩三四五六七八九十百千]+"
+# 第3-1條, 第3之1條 and the official 第3條之1 all name the same article
+ARTICLE_REFERENCE = re.compile(
+    rf"第\s*({_NUMBER})(?:\s*[-－之]\s*({_NUMBER}))?\s*條(?:\s*之\s*({_NUMBER}))?")
+_CHINESE_DIGITS = dict(zip("零〇一二兩三四五六七八九", (0, 0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9)))
+_CHINESE_UNITS = {"十": 10, "百": 100, "千": 1000}
+
+
+def _article_number(text):
+    if text.isdigit():
+        return int(text)
+    if not any(char in _CHINESE_UNITS for char in text):  # 一〇八 is read digit by digit
+        return int("".join(str(_CHINESE_DIGITS[char]) for char in text))
+    total = digit = 0
+    for char in text:
+        if char in _CHINESE_DIGITS:
+            digit = _CHINESE_DIGITS[char]
+        else:
+            total += (digit or 1) * _CHINESE_UNITS[char]
+            digit = 0
+    return total + digit
+
+
+def law_aliases():
+    """Abbreviation -> full law name, with 刑法 for 中華民國刑法, which the abbreviation list leaves out."""
+    aliases = dict(load_abbreviations())
+    aliases.setdefault("刑法", "中華民國刑法")
+    return aliases
+
+
+def last_named_law(text, law_names, aliases):
+    """The law named last in text, by full name or abbreviation; None when none is named."""
+    names = set(law_names)
+    labels = [(name, name) for name in names]
+    labels += [(alias, name) for alias, name in aliases.items() if name in names]
+    # the longest label wins a tie at the same end (刑法 vs 中華民國刑法)
+    hits = [(text.rfind(label) + len(label), len(label), name) for label, name in labels if label in text]
+    return max(hits)[2] if hits else None
+
+
+def cited_articles(query, law_names, aliases):
+    """(law_name, article_no) for each article the query names outright, e.g. 警察職權行使法第 8 條."""
+    cited = []
+    for match in ARTICLE_REFERENCE.finditer(query):
+        # usually the law precedes the number; 第8條（警察職權行使法） names it after
+        law = (last_named_law(query[:match.start()], law_names, aliases)
+               or last_named_law(query, law_names, aliases))
+        if law:
+            number = str(_article_number(match[1]))
+            if match[2] or match[3]:
+                number += f"-{_article_number(match[2] or match[3])}"
+            cited.append((law, f"第{number}條"))
+    return cited
+
+
 def expand_query(query, abbreviations=None):
     """One longest-first, nonrecursive substitution; always retain the original."""
     aliases = load_abbreviations() if abbreviations is None else abbreviations
@@ -618,6 +673,15 @@ class Retriever:
         if not total:
             return []
 
+        names = [row[0] for row in self.connection.execute("SELECT DISTINCT law_name FROM law_articles")]
+        cited = []
+        for law_name, article_no in cited_articles(query, names, law_aliases()):
+            row = self.connection.execute(
+                "SELECT id FROM law_articles WHERE law_name=? AND article_no=?", (law_name, article_no)
+            ).fetchone()
+            if row and row[0] not in cited:
+                cited.append(row[0])
+
         queries = expand_query(query) if expand_abbreviations else [query]
         limit = max(k, candidates)
         keyword_runs = [law_keyword_search(self.connection, item, limit) for item in queries]
@@ -625,7 +689,7 @@ class Retriever:
                    rrf([[row[0] for row in ranking] for ranking in keyword_runs], k=rrf_k))
         vector = self._law_vector_search_snapshot(queries, limit)
         # Off-topic queries still match some article; hide the block when the best article is weak.
-        if vector and min_vector_score is not None and vector[0][1] < min_vector_score:
+        if vector and min_vector_score is not None and vector[0][1] < min_vector_score and not cited:
             return []
         if vector:
             ranking = rrf(
@@ -634,6 +698,13 @@ class Retriever:
             )
         else:
             ranking = keyword
+
+        if cited:
+            # an article named outright comes first, whatever the fuzzy ranking thought of it
+            scores = dict(ranking)
+            top = ranking[0][1] if ranking else 1.0
+            ranking = [(item, scores.get(item, top)) for item in cited] + [
+                row for row in ranking if row[0] not in cited]
 
         results = []
         for rank, (identifier, score) in enumerate(ranking[:k], 1):
