@@ -64,6 +64,10 @@ def test_render_does_not_show_cli_only_hints(app):
     assert rendered.startswith("找不到高度相關的考題，以下結果僅供參考")
     assert "原始答案存在歧異" in rendered and "另有 1 筆出處" in rendered
     assert "--json" not in rendered and "answer_conflicts" not in rendered
+    assert "1. 申論題" in rendered and "[essay]" not in rendered
+    numbered = app._render_questions([dict(item, question_id="55bf5ca605670681", type="choice")],
+                                     include_numbers=True)
+    assert "[題1]  \n選擇題" in numbered and "55bf5ca605670681" not in numbered
 
 
 def test_law_rendering_truncates_content_and_rejects_non_official_links(app):
@@ -948,6 +952,48 @@ def test_general_search_keeps_single_law_query(app):
 
     assert [text for text, _ in law_calls] == [query]
     assert law_calls[0][1]["min_vector_score"] == 0.4
+
+
+def test_article_followup_carries_the_law_named_earlier(app):
+    import sqlite3
+    connection = sqlite3.connect(":memory:", check_same_thread=False)
+    connection.execute("CREATE TABLE law_articles (law_name TEXT)")
+    connection.executemany("INSERT INTO law_articles VALUES (?)", [("警察法",), ("警察職權行使法",)])
+    calls = []
+    app.retriever = type("Retriever", (), {
+        "meta": None, "connection": connection,
+        "search": lambda self, *args, **kwargs: [],
+        "search_laws": lambda self, text, **kwargs: calls.append(text) or [],
+    })()
+    app.mode, app.options, app.law_k, app.law_min_score = "hybrid", {}, 3, None
+
+    app._search_turn("那第 7 條呢？", context="警察法第2條\n警察職權行使法第 6 條規定什麼？")
+    app._search_turn("那第 7 條呢？")
+    app._search_turn("警察法第 7 條呢？", context="警察職權行使法第 6 條")
+    app._search_turn("查證身分要件", context="警察職權行使法第 6 條")
+    app._search_turn("公懲法第7條", context="警察職權行使法第 6 條")
+    app._search_turn("國安法第7條", context="警察職權行使法第 6 條")
+
+    assert calls == ["警察職權行使法那第 7 條呢？", "那第 7 條呢？", "警察法第 7 條呢？", "查證身分要件",
+                     "公懲法第7條", "國安法第7條"]
+
+
+def test_source_followup_replays_the_carried_law(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    questions, laws = _chat_evidence()
+    searched = _set_chat_search(app, monkeypatch, questions, laws)
+    carried = []
+    monkeypatch.setattr(app, "_carry_law", lambda query, earlier: carried.append((query, earlier)) or query)
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "說明。[條1]", "supplement": "",
+        "citations": ["[條1]"], "invalid_citations": []})
+    history = []
+    for text in ("警察職權行使法第6條", "為什麼？", "那第7條呢？"):
+        history += [{"role": "user", "content": text}, {"role": "assistant", "content": "答"}]
+
+    _run_chat(app, "[條1] 是什麼意思？", history)
+
+    assert carried[0] == ("那第7條呢？", "警察職權行使法第6條\n為什麼？")
 
 
 def test_essay_source_followup_reuses_decomposed_law_search(app, monkeypatch):

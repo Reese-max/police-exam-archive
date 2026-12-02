@@ -11,7 +11,7 @@ from scripts.rag import fetch_laws
 from scripts.rag.build_index import build_index
 from scripts.rag.eval_laws import compute_metrics
 from scripts.rag.query import format_laws, format_results, main as query_main
-from scripts.rag.retrieval import Retriever
+from scripts.rag.retrieval import Retriever, cited_articles
 
 
 class FakeEmbedder:
@@ -336,3 +336,41 @@ def test_law_search_reuses_identity_verified_by_question_vectors(tmp_path, monke
     finally:
         retriever.close()
     assert len(calls) == 1
+
+
+def test_cited_articles_reads_the_law_named_before_each_number():
+    names = ("警察法", "警察職權行使法", "中華民國刑法")
+    aliases = {"警職法": "警察職權行使法", "刑法": "中華民國刑法", "外號": "不存在的法"}
+    assert cited_articles("警察職權行使法第 8 條規定什麼？", names, aliases) == [("警察職權行使法", "第8條")]
+    assert cited_articles("比較警察法第二十條與警職法第7之1條", names, aliases) == [
+        ("警察法", "第20條"), ("警察職權行使法", "第7-1條")]
+    assert cited_articles("中華民國刑法第２７１條", names, aliases) == [("中華民國刑法", "第271條")]
+    assert cited_articles("那第 7 條呢？", names, aliases) == []
+    assert cited_articles("外號第3條", names, aliases) == []
+    assert cited_articles("警職法第3條之1與第3之2條", names, aliases) == [
+        ("警察職權行使法", "第3-1條"), ("警察職權行使法", "第3-2條")]
+    assert cited_articles("刑法第一〇八條、第一千條", names, aliases) == [
+        ("中華民國刑法", "第108條"), ("中華民國刑法", "第1000條")]
+    assert cited_articles("第8條（警察職權行使法）", names, aliases) == [("警察職權行使法", "第8條")]
+
+
+def test_law_aliases_cover_the_criminal_code():
+    from scripts.rag.retrieval import law_aliases
+    assert law_aliases()["刑法"] == "中華民國刑法"
+
+
+def test_an_article_named_outright_ranks_first(tmp_path):
+    corpus, laws_path, db = (tmp_path / "corpus.jsonl", tmp_path / "laws.jsonl",
+                             tmp_path / "index.sqlite")
+    write_corpus(corpus)
+    eighth = dict(law_record(identifier="law:A1234567:8", content="消防勤務規定"), article_no="第8條")
+    write_laws(laws_path, [law_record(), eighth])
+    build_index(corpus, db, embed=False, laws=laws_path)
+    retriever = Retriever(db)
+    try:
+        assert [row["id"] for row in retriever.search_laws("測試法第八條 警察查證身分", k=2)] == [
+            "law:A1234567:8", "law:A1234567:37-1"]
+        assert retriever.search_laws("測試法第 37之1 條", k=1)[0]["id"] == "law:A1234567:37-1"
+        assert retriever.search_laws("測試法第99條", k=1) == []
+    finally:
+        retriever.close()
