@@ -78,6 +78,39 @@ _FOLLOW_UP = re.compile(
     r"|請?(?:再|改|換|用|寫)|可以(?:再|寫|說|講|舉|簡|詳|改|換|用))"
     r"|也一樣|也可以|也要|這樣|那樣|上述|剛才|剛剛|上一題|這題|那題|第\s*[一二三四五六七八九十0-9０-９]+\s*題")
 _LAW_WORD = re.compile(r"法|條例|通則|規則|辦法|細則|標準")
+# 「出三題考我」「考考我」「給我5題練習」: the answer is asked to hold the answers back, so must the sources.
+_QUIZ = re.compile(
+    r"考(?:考)?我(?!們)|測驗我|(?:出|給我|來)\s*[一二兩三四五六七八九十幾0-9０-９]+\s*[個道]?\s*"
+    r"(?:選擇|申論|練習|模擬|測驗)?\s*題|(?:不要|先別|別|不用)先?(?:給|公布|告訴|說|講)?我?答案")
+_ANSWER_LINES = ("答案：", "注意：", "考選部答案 PDF：", "原始答案 PDF：", "更正查詢：")
+# Exam years (民國 100–119, or 西元 2011–2030): "112年", "110到112年", "111、112年", "2023年".
+# "112年以前" is open-ended and "3年以下" is not a year, so neither filters.
+_YEAR_NUMBER = r"(?:1[01]\d|20[1-3]\d)"
+_YEAR_JOIN = r"到|至|~|～|-|－|、|,|，|和|與|及"
+_EXAM_YEARS = re.compile(
+    rf"(?<!\d)(?:民國\s*)?({_YEAR_NUMBER}(?:\s*年?\s*(?:{_YEAR_JOIN})\s*{_YEAR_NUMBER})*)\s*年度?"
+    r"(?!度?\s*(?:以前|之前|以後|之後|以來|起|至今|迄今|前|後))")
+_YEAR_STEP = re.compile(rf"({_YEAR_NUMBER})|(到|至|~|～|-|－)")
+# "那113年跟剛才比較呢" still needs the earlier year
+_COMPARE = re.compile(r"比較|相比|對照|差異|差別|不同|一樣")
+_NO_YEAR = "考題資料中沒有"
+
+
+def _exam_years(query):
+    years = set()
+    for group in _EXAM_YEARS.findall(query):
+        previous, ranged = None, False
+        for number, dash in _YEAR_STEP.findall(group):
+            if dash:
+                ranged = True
+                continue
+            year = int(number) - 1911 if int(number) > 1000 else int(number)
+            years.update(range(min(previous, year), max(previous, year) + 1)
+                         if ranged and previous else {year})
+            previous, ranged = year, False
+    return years
+
+
 _ESSAY_LEGAL_TOPIC = re.compile(
     r"行政罰|刑罰|刑法|行政處分|處分|撤銷|廢止|強制|羈押|保護令|原則|"
     r"管束|臨檢|拘提|逮捕|搜索|扣押|罰鍰|裁罰|正當程序"
@@ -323,7 +356,7 @@ def initialize(db):
     law_min_score = args.law_min_vector_score
 
 
-def _render_questions(results, *, include_notice=True, include_numbers=False):
+def _render_questions(results, *, include_notice=True, include_numbers=False, hide_answers=False):
     lines = []
     if not results:
         return "查無符合題目。"
@@ -340,6 +373,8 @@ def _render_questions(results, *, include_notice=True, include_numbers=False):
                     lines.extend([kind] if kind else [])
                 else:
                     lines.append(escape(f"{index}. {kind}".rstrip()))
+                continue
+            if hide_answers and line.startswith(_ANSWER_LINES):
                 continue
             line = line.replace("（完整內容見 --json）", "").replace("，詳見 --json 的 answer_conflicts", "")
             if line.startswith("題幹："):
@@ -605,7 +640,15 @@ def _carry_law(query, earlier):
 
 def _search_data(query, laws=None):
     started = time.perf_counter()
-    results = retriever.search(query, k=5, mode=mode, **options)
+    years = _exam_years(query)
+    # the filter carries the year; left in the text, "112年" only blurs keyword matching
+    results = (retriever.search(_EXAM_YEARS.sub(" ", query).strip() or query, k=5, mode=mode,
+                                **options, years=years)
+               if years else retriever.search(query, k=5, mode=mode, **options))
+    warning = ""
+    if years and not results:
+        results = retriever.search(query, k=5, mode=mode, **options)
+        warning = f"{_NO_YEAR}{'、'.join(map(str, sorted(years)))}年的相關題目，以下為其他年份的考題。\n\n"
     law_results = []
     if law_k and hasattr(retriever, "search_laws"):
         law_options = {key: options[key] for key in (
@@ -618,7 +661,6 @@ def _search_data(query, laws=None):
                 query, k=law_k, min_vector_score=law_min_score, **law_options)
     elapsed_ms = (time.perf_counter() - started) * 1000
     meta = getattr(retriever, "meta", None)
-    warning = ""
     if any(item.get("low_confidence") for item in results):
         warning += LOW_CONFIDENCE_NOTICE + "\n\n"
     if (mode != "keyword" and meta is not None
@@ -755,7 +797,7 @@ def _essay_reply(essay):
     return "\n\n".join(parts)
 
 
-def _chat_sources(results, laws, web=(), judgments=()):
+def _chat_sources(results, laws, web=(), judgments=(), hide_answers=False):
     if not results and not laws and not web and not judgments:
         return None
     title = f"檢索到的考題與條文（{len(results)} 題、{len(laws)} 條"
@@ -765,9 +807,10 @@ def _chat_sources(results, laws, web=(), judgments=()):
         title += f"、裁判 {len(judgments)} 筆"
     title += "）"
     pieces = []
-    questions = _render_questions(results, include_notice=False, include_numbers=True)
+    questions = _render_questions(results, include_notice=False, include_numbers=True,
+                                  hide_answers=hide_answers)
     if results:
-        pieces.append(questions)
+        pieces.append(("答案已隱藏，作答後再問我對答案。  \n" if hide_answers else "") + questions)
     statutes = render_laws(laws, include_numbers=True)
     if statutes:
         pieces.append(statutes)
@@ -830,6 +873,8 @@ def _topic(questions):
 
 
 def _search_turn(question, earlier=None, laws=None, context=None):
+    if earlier and _exam_years(question) and not _COMPARE.search(question):
+        earlier = _EXAM_YEARS.sub("", earlier)  # "那113年呢？" replaces the year, not adds to it
     if earlier and _is_follow_up(question):
         return executor.submit(_search_data, f"{earlier} {question}", laws).result()
     found = executor.submit(lambda: _search_data(_carry_law(question, context or earlier), laws)).result()
@@ -913,6 +958,8 @@ def chat(message, history, fresh=False):
         web = answer_result.get("web") or []
         judgments = answer_result.get("judgments") or []
         parts = []
+        if warning.startswith(_NO_YEAR):
+            parts.append(warning.split("\n\n")[0])
         if answer_result.get("grounded"):
             parts.append(_safe_model_text(answer_result["grounded"]))
         if any(isinstance(citation, str) and citation.startswith("[網")
@@ -937,7 +984,8 @@ def chat(message, history, fresh=False):
             source_results = [] if low_confidence_without_laws else results[:seen.get("題", 0)]
             source_laws = [] if low_confidence_without_laws else law_results[:seen.get("條", 0)]
             source_message = _chat_sources(
-                source_results, source_laws, web=web, judgments=judgments)
+                source_results, source_laws, web=web, judgments=judgments,
+                hide_answers=bool(_QUIZ.search(message)))
             if source_message:
                 messages.append(source_message)
     else:

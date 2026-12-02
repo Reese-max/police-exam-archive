@@ -17,6 +17,7 @@ FILES = {
     "scripts/rag/build_corpus.py": "scripts/rag/build_corpus.py",
     "rag/bench_report.json": "rag/bench_report.json",
     "rag/abbreviations.json": "rag/abbreviations.json",
+    "rag/simplified_chars.json": "rag/simplified_chars.json",
 }
 
 

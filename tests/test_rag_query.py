@@ -144,6 +144,27 @@ def test_vector_and_hybrid_with_fake_embedder(tmp_path):
         retriever.close()
 
 
+def test_years_filter_ranks_the_whole_index_then_keeps_those_years(tmp_path):
+    corpus, db = tmp_path / "corpus.jsonl", tmp_path / "index.sqlite"
+    year = lambda y: [{"path": f"行政警察/{y}年/警察法規", "category": "行政警察", "year": y,
+                       "subject": "警察法規", "number": 1}]
+    # 30 strong 114 matches push the single 112 one past a candidates=5 cut
+    docs = [document(f"n{i:02}", "警察查證身分 警察查證身分") for i in range(30)]
+    docs.append(document("old", "警察查證身分的要件", appears_in=year(112)))
+    docs.append(document("both", "其他題目", appears_in=year(111) + year(112)))
+    write_corpus(corpus, docs)
+    build_index(corpus, db, embed=False)
+    retriever = Retriever(db)
+    try:
+        assert "old" not in [row["question_id"] for row in retriever.search("查證身分", mode="keyword", candidates=5)]
+        filtered = retriever.search("查證身分", mode="keyword", candidates=5, years={112})
+        assert [row["question_id"] for row in filtered] == ["old"]
+        assert {row["question_id"] for row in retriever.search("題目", mode="keyword", years={111})} == {"both"}
+        assert retriever.search("查證身分", mode="keyword", years={99}) == []
+    finally:
+        retriever.close()
+
+
 def test_min_vector_score_is_opt_in_and_exact_phrase_prevents_low_confidence(tmp_path):
     corpus, db = tmp_path / "corpus.jsonl", tmp_path / "index.sqlite"
     write_corpus(corpus, [document("a", "警察法規特殊片語")])
