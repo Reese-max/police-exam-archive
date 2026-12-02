@@ -1243,10 +1243,49 @@ def test_follow_up_retrieval_retries_with_previous_question_and_uses_good_retry(
                {"role": "assistant", "content": "上一輪回覆"},
                {"role": "assistant", "content": "舊來源", "metadata": {"title": "檢索來源"}}]
 
-    _, messages = _run_chat(app, "何種情況？", history)
+    _, messages = _run_chat(app, "查證身分的程序有哪些", history)
 
-    assert calls == ["何種情況？", "警察查證身分 何種情況？"]
+    assert calls == ["查證身分的程序有哪些", "警察查證身分 查證身分的程序有哪些"]
     assert "合併查詢找到的題目" in messages[-1]["content"]
+
+
+@pytest.mark.parametrize(("question", "expected"), [
+    ("那如果我拒絕呢？", True), ("第一題答案是B對嗎？", True), ("可以寫短一點嗎？", True),
+    ("機車也一樣嗎", True), ("誰來裁處？", True), ("舉個考題例子", True), ("寫短一點", True),
+    ("那第7條呢？", False), ("臨檢一定要帶身分證嗎", False), ("酒駕拒測罰多少", False),
+    ("集遊法", False), ("比例原則", False), ("家暴法保護令有哪些", False),
+    ("酒駕可以拒測嗎", False), ("What can police do at a DUI checkpoint?", False),
+])
+def test_follow_up_detection(app, question, expected):
+    assert bool(app._is_follow_up(question)) is expected
+
+
+def test_follow_up_searches_with_the_topic_it_leans_on(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    searched = _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "回答。[題1]", "supplement": "",
+        "citations": ["[題1]"], "invalid_citations": []})
+    history = []
+    for text in ("臨檢一定要帶身分證嗎", "警察可以隨便搜我的包包嗎？", "那如果我拒絕呢？"):
+        history += [{"role": "user", "content": text}, {"role": "assistant", "content": "答"}]
+
+    _run_chat(app, "為什麼？", history)
+    _run_chat(app, "酒駕拒測罰多少", history)
+
+    import sqlite3
+    # opened on the executor thread: a lookup from the chat thread would raise
+    connection = app.executor.submit(sqlite3.connect, ":memory:").result()
+    app.executor.submit(lambda: (
+        connection.execute("CREATE TABLE law_articles (law_name TEXT)"),
+        connection.execute("INSERT INTO law_articles VALUES ('警察職權行使法')"))).result()
+    monkeypatch.setattr(app, "retriever", type("Retriever", (), {"connection": connection})())
+    after_article = [{"role": "user", "content": text} for text in ("警察職權行使法第5條", "那第7條呢？")]
+    _run_chat(app, "那如果我拒絕呢？", after_article)
+
+    assert [query for query, _ in searched] == [
+        "警察可以隨便搜我的包包嗎？ 那如果我拒絕呢？ 為什麼？", "酒駕拒測罰多少",
+        "警察職權行使法第5條 那第7條呢？ 那如果我拒絕呢？"]
 
 
 def test_follow_up_retrieval_keeps_first_results_when_retry_remains_low_confidence(
@@ -1559,7 +1598,8 @@ def test_numbered_follow_up_repeats_the_expanded_search_of_the_previous_turn(app
 
     _, messages = _run_chat(app, "[題1] 的理由是什麼？", history)
 
-    assert searched == ["要帶證件嗎", "警察攔檢 要帶證件嗎"]
+    # a short follow-up searches with its topic directly
+    assert searched == ["警察攔檢 要帶證件嗎"]
     assert "題幹：重查結果" in messages[-1]["content"]
 
 

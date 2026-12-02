@@ -71,6 +71,13 @@ _ESSAY_PAIR_CONNECTOR = re.compile(
 )
 _ESSAY_ARTICLE_REFERENCE = re.compile(r"第\s*\d+(?:[-－]\d+)?\s*條")
 _NAMED_LAW = re.compile(r"(?:法|條例|通則|規則|辦法|細則|標準)\s*第")
+# 「那如果我拒絕呢？」「機車也一樣嗎」「第一題答案是B對嗎」 lean on the previous question for
+# their topic; searched alone they match unrelated articles (民法 for 拒絕).
+_FOLLOW_UP = re.compile(
+    r"^\s*(?:那|如果|假如|萬一|要是|為什麼|為何|所以|可是|但是|不過|還有|然後|另外|再|也|舉(?:個|例)"
+    r"|請?(?:再|改|換|用|寫)|可以(?:再|寫|說|講|舉|簡|詳|改|換|用))"
+    r"|也一樣|也可以|也要|這樣|那樣|上述|剛才|剛剛|上一題|這題|那題|第\s*[一二三四五六七八九十0-9０-９]+\s*題")
+_LAW_WORD = re.compile(r"法|條例|通則|規則|辦法|細則|標準")
 _ESSAY_LEGAL_TOPIC = re.compile(
     r"行政罰|刑罰|刑法|行政處分|處分|撤銷|廢止|強制|羈押|保護令|原則|"
     r"管束|臨檢|拘提|逮捕|搜索|扣押|罰鍰|裁罰|正當程序"
@@ -579,16 +586,20 @@ def _search_essay_laws(query, k, law_options):
     return rankings[0] if len(rankings) == 1 else _merge_essay_laws(rankings, k, target_laws)
 
 
+def _names_law(query):
+    names, aliases = _essay_law_names(), _essay_law_aliases()
+    return bool(cited_articles(query, names, aliases) or _NAMED_LAW.search(query)
+                or any(alias in query for alias in aliases))
+
+
 def _carry_law(query, earlier):
     """「那第 7 條呢？」 asks about the law the previous question named."""
     if not earlier or not ARTICLE_REFERENCE.search(query):
         return query
-    names, aliases = _essay_law_names(), _essay_law_aliases()
     # a law named in this question, even one the index lacks (公懲法第7條), is never replaced by an earlier one
-    if (cited_articles(query, names, aliases) or _NAMED_LAW.search(query)
-            or any(alias in query for alias in aliases)):
+    if _names_law(query):
         return query
-    law = last_named_law(earlier, names, aliases)
+    law = last_named_law(earlier, _essay_law_names(), _essay_law_aliases())
     return f"{law}{query}" if law else query
 
 
@@ -794,7 +805,33 @@ def _chat_sources(results, laws, web=(), judgments=()):
             "metadata": {"title": title}}
 
 
+def _is_follow_up(question):
+    # an article lookup (那第7條呢) is handled by _carry_law
+    if ARTICLE_REFERENCE.search(question):
+        return False
+    if _FOLLOW_UP.search(question):
+        return True
+    # a short question with no law of its own (誰來裁處？); a bare topic (比例原則) is a new question
+    return (len(re.sub(r"[\s\W_]+", "", question)) <= 6 and re.search(r"[嗎呢?？]\s*$", question)
+            and not _LAW_WORD.search(question)
+            and not any(alias in question for alias in _essay_law_aliases()))
+
+
+def _topic(questions):
+    """The previous question, reaching back past follow-ups (那如果我拒絕呢 → 為什麼？)."""
+    picked = []
+    for question in reversed(questions[-5:]):
+        picked.insert(0, question)
+        # 那第7條呢 borrowed its law from the question before it
+        borrowed = ARTICLE_REFERENCE.search(question) and not _names_law(question)
+        if not (_is_follow_up(question) or borrowed):
+            break
+    return " ".join(picked) or None
+
+
 def _search_turn(question, earlier=None, laws=None, context=None):
+    if earlier and _is_follow_up(question):
+        return executor.submit(_search_data, f"{earlier} {question}", laws).result()
     found = executor.submit(lambda: _search_data(_carry_law(question, context or earlier), laws)).result()
     if earlier and _low_confidence_without_laws(*found[:2]):
         retry = executor.submit(_search_data, f"{earlier} {question}", laws).result()
@@ -838,11 +875,12 @@ def chat(message, history):
         else:
             # replay with the context that turn had, so a carried law (那第7條呢) resolves the same way
             results, law_results, elapsed_ms, warning = _search_turn(
-                questions[-1], questions[-2] if len(questions) > 1 else None,
+                questions[-1], executor.submit(_topic, questions[:-1]).result(),
                 context="\n".join(questions[-4:-1]))
     else:
+        # _topic reads law names from SQLite, which only the executor thread may touch
         results, law_results, elapsed_ms, warning = _search_turn(
-            message, questions[-1] if questions else None, context="\n".join(questions[-3:]))
+            message, executor.submit(_topic, questions).result(), context="\n".join(questions[-3:]))
 
     progress = {"role": "assistant",
                 "content": (f"已完成檢索（{len(results)} 題考題、{len(law_results)} 條條文），"
