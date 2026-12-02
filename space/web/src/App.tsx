@@ -11,7 +11,7 @@ import {
   Thread,
   type ThreadComponents,
 } from '@/components/assistant-ui/elements/thread.aui'
-import { streamChat } from './gradio'
+import { isPending, streamChat } from './gradio'
 
 const suggestionTexts = [
   '警察何時可以查證身分？',
@@ -29,8 +29,19 @@ const getText = (message: ThreadMessage) =>
     .map((part) => part.text)
     .join('')
 
+// Questions already answered once: running one again is 重新生成, which must skip the answer cache.
+const answered = new Set<string>()
+
+const stoppedEarly = (message: ThreadMessage) =>
+  message.role === 'assistant' &&
+  message.status?.type === 'incomplete' &&
+  message.status.reason === 'cancelled' &&
+  isPending(getText(message))
+
 const adapter: ChatModelAdapter = {
-  async *run({ messages, abortSignal }) {
+  async *run({ messages, abortSignal, unstable_parentId }) {
+    const fresh = unstable_parentId != null && answered.has(unstable_parentId)
+    if (unstable_parentId != null) answered.add(unstable_parentId)
     let questionIndex = -1
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       if (messages[index].role === 'user') {
@@ -44,14 +55,16 @@ const adapter: ChatModelAdapter = {
     const history = messages.flatMap((message, index) => {
       if (
         index === questionIndex ||
-        (message.role !== 'user' && message.role !== 'assistant')
+        (message.role !== 'user' && message.role !== 'assistant') ||
+        // a progress line is not something the assistant said
+        stoppedEarly(message)
       ) {
         return []
       }
       return [{ role: message.role, content: getText(message) }]
     })
 
-    for await (const reply of streamChat(question, history, abortSignal)) {
+    for await (const reply of streamChat(question, history, abortSignal, fresh)) {
       yield {
         content: [
           { type: 'text', text: reply.text },

@@ -8,7 +8,7 @@ import { File, getFileHref } from "@/components/assistant-ui/elements/file";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
 import { Image } from "@/components/assistant-ui/elements/image";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
-import { prepareAnswer } from "@/gradio";
+import { isPending, prepareAnswer } from "@/gradio";
 import {
   Reasoning,
   ReasoningContent,
@@ -600,6 +600,13 @@ const Elapsed: FC = () => {
 
 const AssistantMessage: FC = () => {
   const running = useAuiState((s) => s.message.status?.type === "running");
+  // 停止 before the answer arrived leaves only the progress line; say it stopped instead.
+  const stopped = useAuiState(
+    (s) =>
+      s.message.status?.type === "incomplete" &&
+      s.message.status.reason === "cancelled" &&
+      s.message.content.every((part) => part.type !== "text" || isPending(part.text)),
+  );
   const {
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
@@ -658,7 +665,7 @@ const AssistantMessage: FC = () => {
                 );
               }
               case "text":
-                return <MarkdownText preprocess={prepareAnswer} />;
+                return stopped ? null : <MarkdownText preprocess={prepareAnswer} />;
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":
@@ -693,6 +700,7 @@ const AssistantMessage: FC = () => {
           }}
         </MessagePrimitive.GroupedParts>
         {running && <Elapsed />}
+        {stopped && <p className="text-muted-foreground">已停止產生回答。</p>}
         <MessageError />
       </div>
 

@@ -840,7 +840,8 @@ def _search_turn(question, earlier=None, laws=None, context=None):
     return found
 
 
-def chat(message, history):
+def chat(message, history, fresh=False):
+    """`fresh`: the frontend's 重新生成 asks for a new answer rather than the cached one."""
     messages = list(history or [])
     if not message or not message.strip():
         messages.extend([{"role": "user", "content": message or ""},
@@ -891,7 +892,7 @@ def chat(message, history):
     answer_result = _cached_chat_answer(
         essay_question if is_essay else message,
         results, law_results, history=conversation,
-        use_cache=not conversation and not is_essay,
+        use_cache=not conversation and not is_essay and not fresh,
         generate=generate_essay if is_essay else None,
     )
     if is_essay and answer_result.get("status") == "ok" and not answer_result.get("essay"):
@@ -999,7 +1000,8 @@ def main():
             submit = gr.Button("送出", variant="primary", scale=1)
         # One shared group: up to 30 people wait on the model at once; retrieval stays on `executor`.
         # One listener for both triggers: a second one would need api_name=False, removed in Gradio 6.
-        gr.on([question.submit, submit.click], chat, inputs=[question, chatbot],
+        fresh = gr.Checkbox(value=False, visible=False)
+        gr.on([question.submit, submit.click], chat, inputs=[question, chatbot, fresh],
               outputs=[chatbot, question], api_name="chat", concurrency_limit=30, concurrency_id="chat")
     host = os.environ.get("RAG_HOST", "0.0.0.0" if os.environ.get("SPACE_ID") else "127.0.0.1")
     demo.queue(default_concurrency_limit=1).launch(
