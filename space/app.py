@@ -18,6 +18,7 @@ import sys
 import tempfile
 from threading import Lock
 import time
+import unicodedata
 from urllib.parse import quote
 from urllib.request import urlopen
 import warnings
@@ -37,7 +38,7 @@ WEB = HERE / "web" / "dist"
 ROOT = HERE if (HERE / "scripts/rag/retrieval.py").is_file() else HERE.parent
 sys.path.insert(0, str(ROOT / "scripts/rag"))
 from query import (LOW_CONFIDENCE_NOTICE, MOEX_CORRECTION_INFO_URL, _is_official_exam_pdf,
-                   format_law_modified_date, format_results, is_official_law_url,
+                   format_law_modified_date, format_results, group_citations, is_official_law_url,
                    truncate_law_content)
 from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_INDEX_WARNING, Retriever,
                        add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
@@ -800,7 +801,7 @@ def _carry_law(query, earlier):
     return f"{law}{query}" if law else query
 
 
-def _search_data(query, laws=None):
+def _search_data(query, laws=None, *, choice_only=False):
     started = time.perf_counter()
     years = _exam_years(query)
     categories = _exam_categories(query)
@@ -810,6 +811,8 @@ def _search_data(query, laws=None):
     # the filters and k carry the year, track and count; left in the text, "112年"/"行政警察"/"20題"
     # only blur keyword matching, and "列出…的考題" keeps the law name from matching as a phrase at all
     plain = _LISTING.sub(" ", _COUNT.sub(" ", query) if requested else query).strip() or query
+    if choice_only:
+        plain = _QUIZ.sub(" ", plain).strip() or plain
     text = plain
     topic = ""
     if years or categories:
@@ -817,29 +820,38 @@ def _search_data(query, laws=None):
         # the track words and drop only the year, or keyword/vector matching has nothing left at all.
         topic = _drop_filters(plain, bool(categories))
         text = topic or _drop_filters(plain, False) or plain
-    results = retriever.search(text, k=k, mode=mode, **options,
-                               years=years or None, categories=categories or None)
+    def make_search_options(**filters):
+        search_options = dict(options, **filters)
+        if choice_only:
+            search_options["question_types"] = {"choice"}
+        return search_options
+
+    search_options = make_search_options(years=years or None, categories=categories or None)
+    results = retriever.search(text, k=k, mode=mode, **search_options)
     warning = ""
     if categories and not results:
         named = _named_categories(query)
         year_note = f"{'、'.join(map(str, sorted(years)))}年" if years else ""
         if years:
             # keep the year, drop the track: that track may simply have run no exam that year
-            results = retriever.search(text, k=k, mode=mode, **options, years=years)
+            results = retriever.search(text, k=k, mode=mode, **make_search_options(years=years))
             if results:
                 warning = f"{_NO_YEAR}{year_note}{named}的相關題目，以下為同年度其他類科的考題。\n\n"
         if not results and years:
             # then the track in other years, before giving up both
-            results = retriever.search(text, k=k, mode=mode, **options, categories=categories)
+            results = retriever.search(text, k=k, mode=mode, **make_search_options(categories=categories))
             if results:
                 warning = f"{_NO_YEAR}{year_note}{named}的相關題目，以下為{named}其他年度的考題。\n\n"
         if not results:
-            results = retriever.search(plain, k=k, mode=mode, **options)
+            results = retriever.search(plain, k=k, mode=mode, **make_search_options())
             warning = (f"{_NO_YEAR}{year_note}{named}的相關題目，以下為不限年度與類科的考題。\n\n"
                        if years else f"{_NO_YEAR}{named}的相關題目，以下為其他類科的考題。\n\n")
     elif years and not results:
-        results = retriever.search(plain, k=k, mode=mode, **options)
-        warning = f"{_NO_YEAR}{'、'.join(map(str, sorted(years)))}年的相關題目，以下為其他年份的考題。\n\n"
+        results = retriever.search(plain, k=k, mode=mode, **make_search_options())
+        if results:
+            warning = f"{_NO_YEAR}{'、'.join(map(str, sorted(years)))}年的相關題目，以下為其他年份的考題。\n\n"
+    if choice_only:
+        results = [item for item in results if item.get("type") == "choice"][:k]
     if years or categories:
         # show the paper that matched first: a shared paper lists up to 30 tracks
         def matches(appearance):
@@ -1087,7 +1099,11 @@ def _topic(questions):
     return " ".join(picked) or None
 
 
-def _search_turn(question, earlier=None, laws=None, context=None):
+def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only=False):
+    def run(query):
+        kwargs = {"choice_only": True} if choice_only else {}
+        return executor.submit(_search_data, query, laws, **kwargs).result()
+
     if earlier and _exam_years(question) and not _COMPARE.search(question):
         earlier = _EXAM_YEARS.sub("", earlier)  # "那113年呢？" replaces the year, not adds to it
     # "那外事警察呢？" has no 考題 of its own; the earlier question says it is about exam papers
@@ -1095,13 +1111,130 @@ def _search_turn(question, earlier=None, laws=None, context=None):
             and not _COMPARE.search(question)):
         earlier = _CATEGORY_PATTERN.sub(" ", earlier)  # "那外事警察呢？" replaces the track too
     if earlier and _is_follow_up(question):
-        return executor.submit(_search_data, f"{earlier} {question}", laws).result()
-    found = executor.submit(lambda: _search_data(_carry_law(question, context or earlier), laws)).result()
+        return run(f"{earlier} {question}")
+    found = run(_carry_law(question, context or earlier))
     if earlier and _low_confidence_without_laws(*found[:2]):
-        retry = executor.submit(_search_data, f"{earlier} {question}", laws).result()
+        retry = run(f"{earlier} {question}")
         if not _low_confidence_without_laws(*retry[:2]):
             return retry
     return found
+
+
+def _parse_quiz_answers(text):
+    """Return numbered A-D answers, or None when the whole message is not an answer."""
+    text = unicodedata.normalize("NFKC", text).strip().upper()
+    if re.fullmatch(r"[A-D](?:\s*[A-D])*", text):
+        return {index: value for index, value in enumerate(re.findall(r"[A-D]", text), 1)}
+    matches = list(re.finditer(r"(\d+)\s*[.:\-]?\s*([A-D])", text))
+    if not matches:
+        return None
+    cursor = 0
+    answers = {}
+    for match in matches:
+        separator = text[cursor:match.start()]
+        if separator and not re.fullmatch(r"[\s,;、]+", separator):
+            return None
+        number = int(match.group(1))
+        if number in answers:
+            return None
+        answers[number] = match.group(2)
+        cursor = match.end()
+    return answers if not text[cursor:].strip() else None
+
+
+def _quiz_answer_text(item):
+    status = item.get("answer_status")
+    if status == "free":
+        return "送分"
+    values = item.get("answer_values") or []
+    if status == "multiple" and not values and item.get("answer"):
+        values = re.split(r"\s*(?:或|、|/|,|，)\s*", str(item["answer"]))
+    if status == "multiple" and values:
+        return "或".join(str(value) for value in values)
+    return str(item.get("answer") or "未解析")
+
+
+def _quiz_citations(item):
+    citations = item.get("citations") or item.get("appears_in") or []
+    lines = []
+    groups = group_citations(citations)
+    for group in groups[:3]:
+        citation = group[0]
+        categories = "、".join(sorted({str(row.get("category")) for row in group if row.get("category")}))
+        details = "／".join((str(citation.get("year") or "未解析"), categories or "未解析",
+                             str(citation.get("subject") or "未解析")))
+        details += f"／第 {citation.get('number', '未解析')} 題"
+        urls = []
+        question_url = citation.get("question_pdf_url")
+        if _is_official_exam_pdf(question_url, file_type="Q"):
+            urls.append(f"[考選部試題 PDF]({quote(question_url, safe=':/?&=%#-._~+;,')})")
+        answer_urls = [row.get("answer_pdf_url") for row in group]
+        answer_url = next((url for url in answer_urls if _is_official_exam_pdf(url, file_type="M")), None)
+        if not _is_official_exam_pdf(answer_url, file_type="M"):
+            answer_url = next((url for url in item.get("answer_source_urls", [])
+                               if _is_official_exam_pdf(url, file_type="M")), None)
+        if _is_official_exam_pdf(answer_url, file_type="M"):
+            urls.append(f"[考選部答案 PDF]({quote(answer_url, safe=':/?&=%#-._~+;,')})")
+        else:
+            answer_url = next((url for url in answer_urls if _is_official_exam_pdf(url, file_type="S")), None)
+            if not _is_official_exam_pdf(answer_url, file_type="S"):
+                answer_url = next((url for url in item.get("answer_source_urls", [])
+                                   if _is_official_exam_pdf(url, file_type="S")), None)
+            if _is_official_exam_pdf(answer_url, file_type="S"):
+                urls.append(f"[考選部原始答案 PDF]({quote(answer_url, safe=':/?&=%#-._~+;,')})")
+        lines.append(details + ("；" + "、".join(urls) if urls else ""))
+    if len(groups) > 3:
+        lines.append(f"另有 {len(groups) - 3} 筆出處")
+    return "；".join(dict.fromkeys(lines)) or "出處未解析"
+
+
+def _render_quiz_questions(results, warning="", requested=5):
+    if not results:
+        return (warning + "\n\n" if warning else "") + "沒有找到符合條件的選擇題，請換個主題、年度或類科再試。"
+    lines = []
+    lines.extend(notice for notice in warning.split("\n\n")
+                 if notice.startswith((_NO_YEAR, _TOO_MANY, LOW_CONFIDENCE_NOTICE)))
+    for index, item in enumerate(results, 1):
+        citations = item.get("appears_in") or item.get("citations") or [{}]
+        citation = citations[0]
+        header = "／".join(str(citation.get(key) or "未解析")
+                           for key in ("year", "category", "subject"))
+        lines.append(f"第 {index} 題（{header}）")
+        if item.get("passage"):
+            lines.append("題組文章：" + escape(" ".join(item["passage"].split())))
+        lines.append("題幹：" + escape(" ".join(str(item.get("stem") or "").split())))
+        lines.extend(escape(f"({key}) {' '.join(str(value).split())}")
+                     for key, value in sorted(item.get("options", {}).items()))
+    requested = min(requested or 5, MAX_QUESTIONS)
+    if len(results) < requested:
+        lines.append(f"只找到 {len(results)} 題符合條件的選擇題。")
+    lines.append("請回覆答案，例如：1.A 2.C 3.B")
+    return "  \n".join(lines)
+
+
+def _grade_quiz(results, answers):
+    if not results:
+        return 0, "這次沒有檢索到可計分的題目，請重新出題。", []
+    score, lines, incorrect = 0, [], []
+    for index, item in enumerate(results, 1):
+        selected = answers.get(index)
+        status = item.get("answer_status")
+        accepted = item.get("answer_values") or [item.get("answer")]
+        accepted = {str(answer).strip().upper() for answer in accepted if answer is not None}
+        free = status == "free"
+        correct = free or (selected is not None and selected in accepted)
+        score += bool(correct)
+        yours = selected or "未作答"
+        official = _quiz_answer_text(item)
+        mark = "✓" if correct else "✗"
+        note = "（送分）" if free else "（未作答）" if selected is None else ""
+        lines.append(f"第 {index} 題：你的答案 {yours}，正確答案 {official} {mark}{note}；出處：{_quiz_citations(item)}")
+        if not correct and not free:
+            incorrect.append((index, selected, item))
+    summary = [f"得分：{score} / {len(results)}", *lines]
+    if score == len(results):
+        summary.append("全部答對，恭喜！可以再考一次。")
+    return score, "\n".join(summary), incorrect
 
 
 def chat(message, history, fresh=False):
@@ -1123,6 +1256,42 @@ def chat(message, history, fresh=False):
     questions = [item["content"] for item in conversation
                  if item["role"] == "user" and item["content"].strip()
                  and not _SOURCE_REFERENCE.search(item["content"])]
+    answers = _parse_quiz_answers(message)
+    previous_quiz = questions[-1] if questions and _QUIZ.search(questions[-1]) else None
+    if previous_quiz and answers is not None:
+        prior_questions = questions[:-1]
+        results, _, _, _ = _search_turn(
+            previous_quiz, executor.submit(_topic, prior_questions).result(),
+            context="\n".join(prior_questions[-3:]), choice_only=True)
+        _, report, incorrect = _grade_quiz(results, answers)
+        messages.append({"role": "assistant", "content": report})
+        if incorrect:
+            explanation_query = "\n".join(
+                f"使用者在第 {number} 題" +
+                (f"選了 {selected}、" if selected else "未作答，") +
+                f"正確答案 {_quiz_answer_text(item)}，請逐題解釋為什麼 " +
+                _quiz_answer_text(item) + " 正確" +
+                (f"、{selected} 錯在哪。" if selected else "。")
+                for number, selected, item in incorrect)
+            try:
+                explanation = _cached_chat_answer(
+                    explanation_query, [item for _, _, item in incorrect], [],
+                    history=(), use_cache=False)
+                if explanation.get("status") == "ok" and explanation.get("grounded"):
+                    messages[-1]["content"] += "\n\n錯題解析：\n" + _safe_model_text(explanation["grounded"])
+            except Exception:
+                pass
+        yield list(messages), ""
+        return
+
+    if _QUIZ.search(message):
+        earlier = executor.submit(_topic, questions).result()
+        results, _, _, warning = _search_turn(
+            message, earlier, context="\n".join(questions[-3:]), choice_only=True)
+        messages.append({"role": "assistant", "content": _render_quiz_questions(
+            results, warning, _requested_count(message))})
+        yield list(messages), ""
+        return
     essay_match = _ESSAY_PREFIX.match(message)
     essay_question = essay_match.group(1).strip() if essay_match else ""
     is_essay = bool(essay_question and essay_enabled())

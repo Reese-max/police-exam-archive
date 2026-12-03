@@ -573,15 +573,14 @@ class Retriever:
     def search(self, query, *, k=5, mode="hybrid", keyword_weight=DEFAULT_KEYWORD_WEIGHT,
                vector_weight=DEFAULT_VECTOR_WEIGHT, rrf_k=60, phrase_priority=True,
                expand_abbreviations=False, candidates=50, min_vector_score=None, reranker=None,
-               years=None, categories=None):
-        """years/categories: only questions with a single appears_in entry matching both —
-        exam years (民國) like {112} and index category names; either may be omitted."""
+               years=None, categories=None, question_types=None):
+        """Filter results by exam appearances and optional question types."""
         with self._snapshot():
             return self._search_snapshot(query, k=k, mode=mode, keyword_weight=keyword_weight,
                 vector_weight=vector_weight, rrf_k=rrf_k, phrase_priority=phrase_priority,
                 expand_abbreviations=expand_abbreviations, candidates=candidates,
                 min_vector_score=min_vector_score, reranker=reranker, years=years,
-                categories=categories)
+                categories=categories, question_types=question_types)
 
     def _appearances_snapshot(self):
         if self.question_appearances is None:
@@ -593,7 +592,7 @@ class Retriever:
 
     def _search_snapshot(self, query, *, k, mode, keyword_weight, vector_weight, rrf_k,
                          phrase_priority, expand_abbreviations, candidates, min_vector_score, reranker,
-                         years=None, categories=None):
+                         years=None, categories=None, question_types=None):
         if mode not in ("keyword", "vector", "hybrid"):
             raise ValueError(f"Unknown retrieval mode: {mode}")
         if k <= 0:
@@ -607,6 +606,8 @@ class Retriever:
             raise ValueError("candidates 必須大於 0")
         limit = max(k, candidates, 20 if reranker else 0)
         allowed = None
+        if question_types:
+            limit = self.connection.execute("SELECT count(*) FROM questions").fetchone()[0]
         if years or categories:
             wanted_years = set(years or ())
             wanted_categories = set(categories or ())
@@ -646,10 +647,14 @@ class Retriever:
             positions = {identifier: index for index, identifier in enumerate(promoted)}
             ranking.sort(key=lambda row: (0, positions[row[0]]) if row[0] in positions else (1, 0))
         results = []
-        for rank, (identifier, score) in enumerate(ranking[:max(k, 20) if reranker else k], 1):
+        wanted_types = set(question_types or ())
+        limit_ranked = (len(ranking) if wanted_types else max(k, 20) if reranker else k)
+        for rank, (identifier, score) in enumerate(ranking[:limit_ranked], 1):
             doc = json.loads(self.connection.execute(
                 "SELECT doc_json FROM questions WHERE question_id=?", (identifier,)
             ).fetchone()[0])
+            if wanted_types and doc.get("type") not in wanted_types:
+                continue
             sources = {item["path"]: item for item in doc.get("sources", [])}
             citations = [{**item, "question_pdf_url": sources.get(item["path"], {}).get("question_pdf_url"),
                           "answer_pdf_url": sources.get(item["path"], {}).get("answer_pdf_url")}
@@ -662,6 +667,8 @@ class Retriever:
                         and top1_vector_score < min_vector_score and not keyword_phrase_hit):
                     result["low_confidence"] = True
             results.append(result)
+            if not reranker and len(results) == k:
+                break
         if reranker and results:
             head = results[:20]
             scores = reranker.predict([(query, embedding_texts(doc)[0]) for doc in head])
