@@ -317,13 +317,20 @@ class ReasoningLimitError(ValueError):
 # Characters that exist only in simplified Chinese, from OpenCC's STCharacters (Apache-2.0):
 # entries whose own glyph is never a traditional reading, mapped to the TWVariants form; 雇
 # and 霉 are dropped since Taiwan law uses them. Ambiguous ones (后、干、里、采) are left alone,
-# so plain traditional text passes through unchanged.
-_TRADITIONAL = str.maketrans(json.loads(
-    (Path(__file__).resolve().parents[2] / "rag/simplified_chars.json").read_text(encoding="utf-8")))
+# so plain traditional text passes through unchanged. A simplified character with several traditional
+# forms (复 → 復／複／覆) is settled by the words in OpenCC's STPhrases that contain it, plus Taiwan
+# statute terms (复查 → 復查, 复议 → 覆議); those words hold a simplified-only character, so traditional
+# text never matches them.
+_SIMPLIFIED = json.loads(
+    (Path(__file__).resolve().parents[2] / "rag/simplified_chars.json").read_text(encoding="utf-8"))
+_TRADITIONAL = str.maketrans({key: value for key, value in _SIMPLIFIED.items() if len(key) == 1})
+_PHRASES = {key: value for key, value in _SIMPLIFIED.items() if len(key) > 1}
+_PHRASE_PATTERN = re.compile("|".join(map(re.escape, sorted(_PHRASES, key=len, reverse=True))))
 
 
 def to_traditional(text):
     """Model replies slip in simplified characters (现场、采取) despite the prompt."""
+    text = _PHRASE_PATTERN.sub(lambda match: _PHRASES[match.group()], text)
     return re.sub(r"采(?=[取用納集購])", "採", text.translate(_TRADITIONAL))
 
 

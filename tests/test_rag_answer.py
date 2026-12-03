@@ -126,6 +126,10 @@ def test_simplified_characters_in_replies_become_traditional(evidence, monkeypat
     for text in ("強制出境", "自公布日施行", "准許", "占有人", "村里", "雇主", "皇后", "風采", "干涉",
                  "發霉", "山峰", "咨請立法院", "涂爾幹", "里長"):
         assert answer.to_traditional(text) == text
+    # characters with several traditional forms follow the word they are in
+    assert answer.to_traditional("复议、复查、复审、复核、重复、答复、回复原状、恢复、10分钟、签名、抽签、头发、日历、尽量、词汇") == (
+        "覆議、復查、復審、複核、重複、答覆、回復原狀、恢復、10分鐘、簽名、抽籤、頭髮、日曆、儘量、詞彙")
+    assert answer.to_traditional("管制药品") == "管制藥品"  # a phrase never rewrites a traditional 制
 
 
 def test_api_key_is_not_sent_in_question_or_returned(evidence, monkeypatch):
