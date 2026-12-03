@@ -770,11 +770,12 @@ def _search_data(query, laws=None):
     # only blur keyword matching, and "列出…的考題" keeps the law name from matching as a phrase at all
     plain = _LISTING.sub(" ", _COUNT.sub(" ", query) if requested else query).strip() or query
     text = plain
+    topic = ""
     if years or categories:
         # A pure listing query ("112年行政警察的考題") is nothing but filters: keep the track
         # words and drop only the year, or keyword/vector matching has nothing left at all.
-        text = (" ".join(_CATEGORY_PATTERN.sub(" ", _EXAM_YEARS.sub(" ", plain)).split())
-                .strip("，、的與和及至到")
+        topic = " ".join(_CATEGORY_PATTERN.sub(" ", _EXAM_YEARS.sub(" ", plain)).split()).strip("，、的與和及至到")
+        text = (topic
                 or " ".join(_EXAM_YEARS.sub(" ", plain).split()).strip("，、的與和及至到")
                 or plain)
     results = retriever.search(text, k=k, mode=mode, **options,
@@ -795,6 +796,10 @@ def _search_data(query, laws=None):
     elif years and not results:
         results = retriever.search(plain, k=k, mode=mode, **options)
         warning = f"{_NO_YEAR}{'、'.join(map(str, sorted(years)))}年的相關題目，以下為其他年份的考題。\n\n"
+    if (years or categories) and not topic and not warning:
+        # Only filters were asked for, so every match is relevant; a weak text score is not a warning.
+        results = [{**item, "low_confidence": False} if item.get("low_confidence") else item
+                   for item in results]
     if requested and requested > MAX_QUESTIONS and len(results) == MAX_QUESTIONS:
         warning += f"{_TOO_MANY}，以下為最相關的題目。\n\n"
     law_results = []

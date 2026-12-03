@@ -2090,3 +2090,18 @@ def test_essay_error_uses_existing_retrieval_fallback(app, monkeypatch):
     assert "AI 回答暫時無法產生（模型服務連線逾時或失敗），以下是檢索結果：" \
         in messages[-1]["content"]
     assert "題幹：查證身分題" in messages[-1]["content"]
+
+
+def test_a_filter_only_listing_is_not_flagged_low_confidence(app, monkeypatch):
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            return [{"question_id": "x", "low_confidence": True}]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    results, _, _, warning = app._search_data("列出113年移民組的考題")
+    assert results == [{"question_id": "x", "low_confidence": False}] and not warning
+    # a topic of its own still gets the notice
+    results, _, _, warning = app._search_data("移民組的量子力學考題")
+    assert results[0]["low_confidence"] and app.LOW_CONFIDENCE_NOTICE in warning
