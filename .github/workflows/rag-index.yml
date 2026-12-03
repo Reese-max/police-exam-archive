@@ -6,6 +6,7 @@ on:
     paths:
       - '考古題庫/**'
       - 'rag/moex_catalog.json'
+      - 'rag/laws.jsonl'
       - 'scripts/rag/**'
       - 'space/requirements.txt'
       - '.github/workflows/rag-index.yml'

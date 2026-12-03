@@ -374,3 +374,14 @@ def test_an_article_named_outright_ranks_first(tmp_path):
         assert retriever.search_laws("測試法第99條", k=1) == []
     finally:
         retriever.close()
+
+
+def test_fetch_merges_law_and_order_sources_and_rejects_a_name_in_both():
+    law = {"UpdateDate": "2026/11/20", "Laws": [{"LawName": "測試法"}]}
+    order = {"UpdateDate": "2026/11/21", "Laws": [{"LawName": "測試辦法"}]}
+    merged = fetch_laws.merge_sources([law, order])
+    assert [item["LawName"] for item in merged["Laws"]] == ["測試法", "測試辦法"]
+    assert merged["UpdateDate"] == "2026/11/20 / 2026/11/21"
+    assert fetch_laws.merge_sources([law, {**order, "UpdateDate": "2026/11/20"}])["UpdateDate"] == "2026/11/20"
+    with pytest.raises(ValueError, match="重複"):
+        fetch_laws.merge_sources([law, {"UpdateDate": "x", "Laws": [{"LawName": "測試法"}]}])
