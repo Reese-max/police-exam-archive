@@ -24,8 +24,12 @@ import {
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { buildReportPayload } from "@/lib/report-error";
+import { reportStatus, submitErrorReport } from "@/gradio";
 import {
   ActionBarMorePrimitive,
   ActionBarPrimitive,
@@ -53,6 +57,7 @@ import {
   ChevronRightIcon,
   CopyIcon,
   DownloadIcon,
+  FlagIcon,
   MicIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -74,6 +79,7 @@ import {
   useState,
   type ComponentType,
   type FC,
+  type FormEvent,
   type PropsWithChildren,
 } from "react";
 
@@ -716,23 +722,84 @@ const AssistantMessage: FC = () => {
 };
 
 const AssistantActionBar: FC = () => {
+  const [reportEnabled, setReportEnabled] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportNote, setReportNote] = useState("");
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportResult, setReportResult] = useState<{
+    ok: boolean;
+    message: string;
+    url: string | null;
+  } | null>(null);
+  // Select the stored messages themselves: a selector returning a new object each time loops forever (React #185).
+  const current = useAuiState((s) => s.thread.messages[s.message.index]);
+  const previous = useAuiState((s) => s.thread.messages[s.message.index - 1]);
+  const reportContext = {
+    question:
+      previous?.role === "user"
+        ? previous.content.filter((part) => part.type === "text").map((part) => part.text).join("\n")
+        : "",
+    answer:
+      current?.role === "assistant"
+        ? current.content.filter((part) => part.type === "text").map((part) => part.text).join("\n")
+        : "",
+    sources:
+      current?.role === "assistant"
+        ? current.content.filter((part) => part.type === "reasoning").map((part) => part.text).join("\n")
+        : "",
+  };
+  const reportPayload = buildReportPayload(
+    reportContext.question,
+    reportContext.answer,
+    reportContext.sources,
+    reportNote,
+  );
+
+  useEffect(() => {
+    let active = true;
+    void reportStatus()
+      .then(({ enabled }) => {
+        if (active) setReportEnabled(enabled);
+      })
+      .catch(() => {
+        if (active) setReportEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const submitReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setReportSubmitting(true);
+    setReportResult(null);
+    try {
+      setReportResult(await submitErrorReport(reportPayload));
+    } catch {
+      setReportResult({ ok: false, message: "無法連線至回報服務，請稍後再試", url: null });
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
+
   return (
-    <ActionBarPrimitive.Root
-      hideWhenRunning
-      autohide="not-last"
-      className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200"
-    >
-      <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="複製" />}><AuiIf condition={(s) => s.message.isCopied}>
+    <>
+      <ActionBarPrimitive.Root
+        hideWhenRunning
+        autohide="not-last"
+        className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200"
+      >
+        <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="複製" />}><AuiIf condition={(s) => s.message.isCopied}>
                       <CheckIcon className="animate-in zoom-in-50 fade-in duration-200 ease-out" />
                     </AuiIf><AuiIf condition={(s) => !s.message.isCopied}>
                       <CopyIcon className="animate-in zoom-in-75 fade-in duration-150" />
                     </AuiIf></ActionBarPrimitive.Copy>
-      <AuiIf condition={(s) => s.thread.capabilities.feedback}>
+        <AuiIf condition={(s) => s.thread.capabilities.feedback}>
         <ActionBarPrimitive.FeedbackPositive render={<TooltipIconButton tooltip="有幫助" className="data-[submitted=true]:bg-accent data-[submitted=true]:text-accent-foreground" />}><ThumbsUpIcon /></ActionBarPrimitive.FeedbackPositive>
         <ActionBarPrimitive.FeedbackNegative render={<TooltipIconButton tooltip="沒有幫助" className="data-[submitted=true]:bg-accent data-[submitted=true]:text-accent-foreground" />}><ThumbsDownIcon /></ActionBarPrimitive.FeedbackNegative>
-      </AuiIf>
-      <ActionBarPrimitive.Reload render={<TooltipIconButton tooltip="重新生成" />}><RefreshCwIcon /></ActionBarPrimitive.Reload>
-      <ActionBarMorePrimitive.Root>
+        </AuiIf>
+        <ActionBarPrimitive.Reload render={<TooltipIconButton tooltip="重新生成" />}><RefreshCwIcon /></ActionBarPrimitive.Reload>
+        <ActionBarMorePrimitive.Root>
         <ActionBarMorePrimitive.Trigger render={<TooltipIconButton tooltip="更多" className="data-[state=open]:bg-accent" />}><MoreHorizontalIcon /></ActionBarMorePrimitive.Trigger>
         <ActionBarMorePrimitive.Content
           side="bottom"
@@ -740,11 +807,74 @@ const AssistantActionBar: FC = () => {
           sideOffset={6}
           className="aui-action-bar-more-content bg-popover text-popover-foreground data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:animate-out data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 min-w-[8rem] overflow-hidden rounded-xl border p-1.5"
         >
-          <ActionBarPrimitive.ExportMarkdown render={<ActionBarMorePrimitive.Item className="aui-action-bar-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none" />}><DownloadIcon className="size-4" />匯出為 Markdown
+            <ActionBarPrimitive.ExportMarkdown render={<ActionBarMorePrimitive.Item className="aui-action-bar-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none" />}><DownloadIcon className="size-4" />匯出為 Markdown
                               </ActionBarPrimitive.ExportMarkdown>
-        </ActionBarMorePrimitive.Content>
-      </ActionBarMorePrimitive.Root>
-    </ActionBarPrimitive.Root>
+            {reportEnabled && (
+              <ActionBarMorePrimitive.Item
+                className="aui-action-bar-more-item hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none"
+                onClick={() => {
+                  setReportNote("");
+                  setReportResult(null);
+                  setReportOpen(true);
+                }}
+              >
+                <FlagIcon className="size-4" aria-hidden="true" />
+                回報錯誤
+              </ActionBarMorePrimitive.Item>
+            )}
+          </ActionBarMorePrimitive.Content>
+        </ActionBarMorePrimitive.Root>
+      </ActionBarPrimitive.Root>
+      <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+        <DialogContent
+          animated={false}
+          className="max-h-[85dvh] overflow-y-auto sm:max-w-lg"
+          aria-describedby={undefined}
+        >
+          <form className="min-w-0 space-y-4" onSubmit={submitReport}>
+            <DialogHeader>
+              <DialogTitle>回報錯誤答案</DialogTitle>
+            </DialogHeader>
+            <div className="min-w-0 space-y-3">
+            <p className="text-muted-foreground">回報會公開在 GitHub，請勿填寫個人資料</p>
+            <div className="space-y-1">
+              <p className="font-medium">問句</p>
+              <p className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">{reportPayload.question || "（無問句）"}</p>
+            </div>
+            <div className="space-y-1">
+              <p className="font-medium">回答摘要</p>
+              <p className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">{reportPayload.answer.slice(0, 200)}{reportPayload.answer.length > 200 ? "…" : ""}</p>
+            </div>
+            <p>題目 ID 數：{reportPayload.question_ids.length}</p>
+            <label className="block space-y-1">
+              <span className="font-medium">補充說明（選填）</span>
+              <Textarea
+                value={reportNote}
+                maxLength={1000}
+                rows={4}
+                onChange={(event) => setReportNote(event.target.value)}
+                aria-label="補充說明"
+              />
+              <span className="text-muted-foreground block text-right text-xs">{reportNote.length}/1000</span>
+            </label>
+            {reportResult && (
+              <p role={reportResult.ok ? "status" : "alert"} className="break-words">
+                {reportResult.ok ? "已送出，感謝回報" : reportResult.message}
+                {reportResult.ok && reportResult.url && (
+                  <>：<a className="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring" href={reportResult.url} target="_blank" rel="noreferrer">查看 GitHub issue</a></>
+                )}
+              </p>
+            )}
+            </div>
+            <DialogFooter>
+              <Button type="submit" className="h-10" disabled={reportSubmitting}>
+                {reportSubmitting ? "送出中…" : "送出回報"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };
 

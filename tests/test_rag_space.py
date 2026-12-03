@@ -2563,3 +2563,142 @@ def test_the_matching_paper_is_shown_first(app, monkeypatch):
     results = app._search_data("列出112年行政警察的考題")[0]
     assert results[0]["appears_in"][0] == {"year": 112, "category": "行政警察"}
     assert shared["appears_in"][0]["category"] == "交通學系交通組"  # the retriever's copy is untouched
+
+
+def test_report_status_is_disabled_without_issue_token(app, monkeypatch):
+    monkeypatch.delenv("GITHUB_ISSUE_TOKEN", raising=False)
+    assert app.report_status() == {"enabled": False}
+    monkeypatch.setenv("GITHUB_ISSUE_TOKEN", "configured")
+    assert app.report_status() == {"enabled": True}
+
+
+def test_report_error_creates_redacted_truncated_labeled_issue(app, monkeypatch):
+    from contextlib import contextmanager
+
+    monkeypatch.setenv("GITHUB_ISSUE_TOKEN", "test-token")
+    monkeypatch.setenv("SPACE_COMMIT", "abc123")
+    calls = []
+
+    @contextmanager
+    def fake_urlopen(request, timeout):
+        calls.append((request, timeout, json.loads(request.data)))
+        yield SimpleNamespace(read=lambda: b'{"html_url":"https://github.com/Reese-max/police-exam-archive/issues/7"}')
+
+    monkeypatch.setattr(app, "urlopen", fake_urlopen)
+    response = app.report_error(
+        "請看 joe@example.com 0912345678 02-1234-5678 A123456789 " + "q" * 500,
+        "AI 回答 contact@example.org 0987654321 04-2222-3333 B123456789 " + "a" * 3000,
+        "補充 mail@example.net 0922333444 03-12345678 C123456789 " + "n" * 1000,
+        ["0123456789abcdef"],
+        SimpleNamespace(client=SimpleNamespace(host="203.0.113.4")),
+    )
+
+    assert response == {"ok": True, "message": "已送出，感謝回報",
+                        "url": "https://github.com/Reese-max/police-exam-archive/issues/7"}
+    request, timeout, payload = calls[0]
+    assert timeout == 15 and request.full_url == "https://api.github.com/repos/Reese-max/police-exam-archive/issues"
+    assert request.get_header("Authorization") == "Bearer test-token"
+    assert "test-token" not in request.data.decode("utf-8")
+    assert payload["labels"] == ["user-report"]
+    assert payload["title"].startswith("使用者回報：請看 [已遮蔽]")
+    assert "此回報由使用者從 AI 助理送出，內容公開" in payload["body"]
+    assert "題目 ID 清單" in payload["body"] and "`0123456789abcdef`" in payload["body"]
+    assert "<details>" in payload["body"] and "</details>" in payload["body"]
+    assert "### Space 版本\n`abc123`" in payload["body"]
+    for private_value in (
+        "joe@example.com", "0912345678", "02-1234-5678", "A123456789",
+        "contact@example.org", "0987654321", "04-2222-3333", "B123456789",
+        "mail@example.net", "0922333444", "03-12345678", "C123456789",
+    ):
+        assert private_value not in payload["body"]
+    question = "請看 joe@example.com 0912345678 02-1234-5678 A123456789 " + "q" * 500
+    answer = "AI 回答 contact@example.org 0987654321 04-2222-3333 B123456789 " + "a" * 3000
+    note = "補充 mail@example.net 0922333444 03-12345678 C123456789 " + "n" * 1000
+    body_question = payload["body"].split("### 使用者問句\n", 1)[1].split("\n\n###", 1)[0]
+    body_answer = payload["body"].split("### AI 回答\n<details>\n<summary>展開查看回答</summary>\n\n", 1)[1].split("\n\n</details>", 1)[0]
+    body_note = payload["body"].split("### 使用者補充\n", 1)[1].split("\n\n###", 1)[0]
+    assert body_question == app._redact_report_text(question[:500])
+    assert body_answer == app._redact_report_text(answer[:3000])
+    assert body_note == app._redact_report_text(note[:1000])
+
+
+def test_report_error_retries_without_label_after_422(app, monkeypatch):
+    from contextlib import contextmanager
+    from urllib.error import HTTPError
+
+    monkeypatch.setenv("GITHUB_ISSUE_TOKEN", "test-token")
+    calls = []
+
+    @contextmanager
+    def fake_urlopen(request, timeout):
+        calls.append(json.loads(request.data))
+        if len(calls) == 1:
+            raise HTTPError(request.full_url, 422, "missing label", {}, None)
+        yield SimpleNamespace(read=lambda: b'{"html_url":"https://github.com/Reese-max/police-exam-archive/issues/8"}')
+
+    monkeypatch.setattr(app, "urlopen", fake_urlopen)
+    result = app.report_error("問句", "回答", "", [], SimpleNamespace(client=SimpleNamespace(host="127.0.0.1")))
+
+    assert result["ok"] and calls[0]["labels"] == ["user-report"]
+    assert "labels" not in calls[1]
+
+
+def test_report_rate_limits_each_client_and_the_whole_site(app, monkeypatch):
+    from contextlib import contextmanager
+
+    monkeypatch.setenv("GITHUB_ISSUE_TOKEN", "test-token")
+    calls = []
+
+    @contextmanager
+    def fake_urlopen(request, timeout):
+        calls.append(request)
+        yield SimpleNamespace(read=lambda: b'{"html_url":"https://github.com/Reese-max/police-exam-archive/issues/1"}')
+
+    monkeypatch.setattr(app, "urlopen", fake_urlopen)
+    for _ in range(3):
+        assert app.report_error("q", "a", "", [], SimpleNamespace(client=SimpleNamespace(host="one")))["ok"]
+    limited = app.report_error("q", "a", "", [], SimpleNamespace(client=SimpleNamespace(host="one")))
+    assert limited["message"] == "回報太頻繁，請稍後再試" and len(calls) == 3
+
+    for client in range(9):
+        for _ in range(3):
+            assert app.report_error("q", "a", "", [], SimpleNamespace(
+                client=SimpleNamespace(host=f"client-{client}")))["ok"]
+    limited = app.report_error("q", "a", "", [], SimpleNamespace(client=SimpleNamespace(host="last")))
+    assert limited["message"] == "回報太頻繁，請稍後再試" and len(calls) == 30
+
+
+def test_report_error_validates_ids_and_never_returns_token_from_errors(app, monkeypatch):
+    monkeypatch.setenv("GITHUB_ISSUE_TOKEN", "top-secret-token")
+    calls = []
+    monkeypatch.setattr(app, "urlopen", lambda *args, **kwargs: calls.append(1))
+    request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
+    invalid = app.report_error("q", "a", "", ["ABCDEF0123456789"], request)
+    too_many = app.report_error("q", "a", "", ["0123456789abcdef"] * 21, request)
+    assert invalid["message"] == too_many["message"] == "題目 ID 格式不正確"
+    assert not calls
+
+    def fail_with_secret(*args, **kwargs):
+        raise RuntimeError("request failed with top-secret-token")
+
+    monkeypatch.setattr(app, "urlopen", fail_with_secret)
+    failed = app.report_error("q", "a", "", ["0123456789abcdef"], request)
+    assert failed["message"] == "建立回報失敗，請稍後再試"
+    assert "top-secret-token" not in str(failed)
+
+
+def test_report_text_cannot_mention_users_or_close_the_fold(app):
+    text = app._redact_report_text("請 @octocat 看 </details> 這裡")
+    assert "@octocat" not in text and "@" + chr(0x200B) + "octocat" in text
+    assert "</details>" not in text
+
+
+def test_report_rate_limit_uses_the_forwarded_client_behind_the_proxy(app, monkeypatch):
+    monkeypatch.setattr(app, "_report_global_requests", app.deque())
+    monkeypatch.setattr(app, "_report_client_requests", {})
+    proxy = SimpleNamespace(host="10.0.0.1")
+    for _ in range(3):
+        assert not app._report_rate_limited(SimpleNamespace(client=proxy, headers={"x-forwarded-for": "198.51.100.1"}))
+    assert app._report_rate_limited(SimpleNamespace(client=proxy, headers={"x-forwarded-for": "198.51.100.1, 10.0.0.1"}))
+    # another visitor behind the same proxy is not blocked
+    assert not app._report_rate_limited(SimpleNamespace(client=proxy, headers={"x-forwarded-for": "198.51.100.2"}))
