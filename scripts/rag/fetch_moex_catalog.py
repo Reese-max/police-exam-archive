@@ -147,6 +147,52 @@ def parse_catalog(text: str, exam: dict, page_url: str) -> list[dict]:
     return [rows[key] for key in sorted(rows)]
 
 
+def supplement_catalog_from_manifest(catalog: dict, manifest: dict) -> dict:
+    """Add official PDF rows recorded during imports, including non-police exams."""
+    rows = {
+        (item["exam_code"], item["category_code"], item["subject_code"]): item
+        for item in catalog["entries"]
+    }
+    for imported in manifest.get("files", []):
+        if imported.get("file_type") not in {"Q", "S"}:
+            continue
+        category_exam, separator, category_name = imported.get("official_category", "").partition("_")
+        if not separator or not category_exam or not category_name:
+            raise ValueError("Imported catalog row has no official category")
+        exam_code = str(imported["exam_code"])
+        exam = manifest.get("exams", {}).get(exam_code)
+        if not exam:
+            raise ValueError(f"Imported catalog row has no exam metadata: {exam_code}")
+        # Import manifests may list parallel category-code URLs for an equivalent paper;
+        # the primary URL is the code recorded for the archived file.
+        record = parse_pdf_url(imported["url"])
+        if (record["exam_code"] != exam_code
+                or record["category_code"] != str(imported["category_code"])
+                or record["file_type"] != imported["file_type"]):
+            raise ValueError("Imported catalog URL does not match its manifest row")
+        identity = (exam_code, record["category_code"], record["subject_code"])
+        item = rows.setdefault(identity, {
+            "exam_code": exam_code, "exam_name": exam["exam_name"],
+            "year": int(manifest["year"]), "category_code": record["category_code"],
+            "category_exam": category_exam, "category_name": category_name,
+            "category_label": imported["official_category"],
+            "subject_code": record["subject_code"], "subject_name": imported["subject"],
+            "question_pdf_url": None, "answer_pdf_url": None,
+            "official_page": exam["official_page"],
+        })
+        if (item["category_exam"], item["category_name"], item["subject_name"]) != (
+                category_exam, category_name, imported["subject"]):
+            raise ValueError(f"Conflicting imported catalog labels: {identity}")
+        field = "question_pdf_url" if record["file_type"] == "Q" else "answer_pdf_url"
+        if item[field] not in (None, record["url"]):
+            raise ValueError(f"Conflicting imported catalog URLs: {identity}")
+        item[field] = record["url"]
+    catalog["entries"] = sorted(rows.values(), key=lambda item: (
+        item["exam_code"], item["category_code"], item["subject_code"],
+        item["question_pdf_url"] or "", item["answer_pdf_url"] or ""))
+    return catalog
+
+
 def fetch_catalog(root: Path, offline=False, refresh=False, years=range(106, 116)) -> tuple[dict, int]:
     fetcher = CatalogFetcher(root / "rag/moex_cache", offline, refresh)
     pages, entries = {}, []
@@ -163,8 +209,13 @@ def fetch_catalog(root: Path, offline=False, refresh=False, years=range(106, 116
     entries.sort(key=lambda item: (item["exam_code"], item["category_code"],
                                    item["subject_code"], item["question_pdf_url"] or "",
                                    item["answer_pdf_url"] or ""))
-    return {"schema_version": 1, "pages": [pages[url] for url in sorted(pages)],
-            "entries": entries}, fetcher.requests
+    catalog = {"schema_version": 1, "pages": [pages[url] for url in sorted(pages)],
+               "entries": entries}
+    manifest_path = root / "考古題庫/115_import_manifest_other.json"
+    if manifest_path.exists():
+        catalog = supplement_catalog_from_manifest(catalog, json.loads(
+            manifest_path.read_text(encoding="utf-8-sig")))
+    return catalog, fetcher.requests
 
 
 def main() -> None:
