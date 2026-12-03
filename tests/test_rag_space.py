@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -1301,9 +1302,18 @@ def test_follow_up_searches_with_the_topic_it_leans_on(app, monkeypatch):
     ("112年以前的考題", set()),
     ("112年度以前", set()),
     ("警察職權行使法第2條", set()),
+    ("99年考題", {99}), ("99到101年", {99, 100, 101}), ("民國95年修正的刑法", set()),
+    ("112年1月修正公布的警械使用條例", set()), ("112年 3月 1日施行", set()), ("90年代", set()), ("刑法第95條", set()),
+    ("112年6月警察特考的考題", {112}), ("民國95年修訂的刑法", set()),
 ])
 def test_exam_years(app, query, years):
     assert app._exam_years(query) == years
+
+
+def test_exam_years_regex_does_not_backtrack(app):
+    started = time.perf_counter()
+    app._exam_years("112  、" * 15 + "112年修正")
+    assert time.perf_counter() - started < 0.5
 
 
 def test_search_filters_by_the_named_year_and_says_when_it_has_none(app, monkeypatch):
@@ -1358,6 +1368,25 @@ def test_search_takes_the_requested_count_up_to_the_limit(app, monkeypatch):
     assert warning.startswith("一次最多列出 30 題，以下為最相關的題目。")
     app._search_data("某次測驗共有30題", laws=8)  # essays keep the default
     assert calls == [("查證身分", 5), ("查證身分", 12), ("查證身分", 30), ("某次測驗共有30題", 5)]
+
+
+def test_search_drops_listing_words_so_the_topic_matches_as_a_phrase(app, monkeypatch):
+    calls = []
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            calls.append(query)
+            return [{"question_id": "x"}]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    for query in ("列出112年警察職權行使法20題", "警察職權行使法考了哪些題目", "列出警察職權行使法的考題",
+                  "113年警察職權行使法有哪些考題"):
+        app._search_data(query)
+    for query in ("查證身分有哪些要件", "警察特考題目", "列舉事項"):
+        app._search_data(query)
+    assert calls == ["警察職權行使法"] * 4 + ["查證身分有哪些要件", "警察特考", "列舉事項"]
 
 
 def test_answer_says_when_the_named_year_has_no_questions(app, monkeypatch):

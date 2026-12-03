@@ -83,13 +83,17 @@ _QUIZ = re.compile(
     r"考(?:考)?我(?!們)|測驗我|(?:出|給我|來)\s*(?:[一二兩三四五六七八九十百千幾0-9０-９]+|全部|所有)的?\s*[個道]?\s*"
     r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題|(?:不要|先別|別|不用)先?(?:給|公布|告訴|說|講)?我?答案")
 _ANSWER_LINES = ("答案：", "注意：", "考選部答案 PDF：", "原始答案 PDF：", "更正查詢：")
-# Exam years (民國 100–119, or 西元 2011–2030): "112年", "110到112年", "111、112年", "2023年".
-# "112年以前" is open-ended and "3年以下" is not a year, so neither filters.
-_YEAR_NUMBER = r"(?:1[01]\d|20[1-3]\d)"
+# Exam years (民國 90–119, or 西元 2011–2030): "112年", "99年", "110到112年", "111、112年", "2023年".
+# "112年以前" is open-ended, "3年以下" is not a year, and "95年修正" or "112年1月1日施行" dates a law,
+# so none filters.
+_YEAR_NUMBER = r"(?:9\d|1[01]\d|20[1-3]\d)"
 _YEAR_JOIN = r"到|至|~|～|-|－|、|,|，|和|與|及"
+_LAW_DATE = r"修正|修訂|修改|修法|增訂|訂定|制定|公布|發布|頒布|施行|生效|三讀|通過"
+# one way to read each space ("(?:年\s*)?", not "年?\s*"): the ambiguous form backtracked for seconds
 _EXAM_YEARS = re.compile(
-    rf"(?<!\d)(?:民國\s*)?({_YEAR_NUMBER}(?:\s*年?\s*(?:{_YEAR_JOIN})\s*{_YEAR_NUMBER})*)\s*年度?"
-    r"(?!度?\s*(?:以前|之前|以後|之後|以來|起|至今|迄今|前|後))")
+    rf"(?<!\d)(?:民國\s*)?({_YEAR_NUMBER}(?:\s*(?:年\s*)?(?:{_YEAR_JOIN})\s*{_YEAR_NUMBER})*)\s*年度?"
+    rf"(?!度?\s*(?:以前|之前|以後|之後|以來|起|至今|迄今|前|後|代|{_LAW_DATE}"
+    rf"|\d{{1,2}}\s*月(?:\s*\d{{1,2}}\s*日)?\s*(?:{_LAW_DATE})))")
 _YEAR_STEP = re.compile(rf"({_YEAR_NUMBER})|(到|至|~|～|-|－)")
 # "那113年跟剛才比較呢" still needs the earlier year
 _COMPARE = re.compile(r"比較|相比|對照|差異|差別|不同|一樣")
@@ -102,6 +106,12 @@ _COUNT = re.compile(
     r"([0-9０-９]+|[一二兩三四五六七八九十百千]{1,5})\s*[個道]?\s*"
     r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題|(?:全部|所有)的?(?:考古題|考題|試題|題目)|全部列出|列出全部")
 _TOO_MANY = f"一次最多列出 {MAX_QUESTIONS} 題"
+# Words that ask for a list rather than name a topic. Keyword search matches the whole text as one
+# phrase, so "列出警察職權行使法的考題" finds nothing while "警察職權行使法" finds every question on it.
+_LISTING = re.compile(
+    r"(?:請|幫我|麻煩)?列出|(?:考了|考過|出了|出過|有)(?:哪些|什麼|甚麼|那些)(?:考古題|考題|試題|題目|題)"
+    # "特考題目" is 特考 + 題目, not 特 + 考題
+    r"|的?(?:考古題|歷屆試題|(?<![特高普初國])考題|試題|題目)(?:有哪些)?")
 _CHINESE_DIGITS = {**{digit: value for value, digit in enumerate("零一二三四五六七八九")}, "兩": 2}
 
 
@@ -676,8 +686,9 @@ def _search_data(query, laws=None):
     # an essay's own text ("某次測驗共有30題") is not a request for more questions
     requested = _requested_count(query) if laws is None else None
     k = min(requested or 5, MAX_QUESTIONS)
-    # the filter and k carry the year and count; left in the text, "112年"/"20題" only blur keyword matching
-    plain = (_COUNT.sub(" ", query).strip() or query) if requested else query
+    # the filter and k carry the year and count; left in the text, "112年"/"20題" only blur keyword matching,
+    # and "列出…的考題" keeps the law name from matching as a phrase at all
+    plain = _LISTING.sub(" ", _COUNT.sub(" ", query) if requested else query).strip() or query
     results = (retriever.search(_EXAM_YEARS.sub(" ", plain).strip() or plain, k=k, mode=mode,
                                 **options, years=years)
                if years else retriever.search(plain, k=k, mode=mode, **options))
