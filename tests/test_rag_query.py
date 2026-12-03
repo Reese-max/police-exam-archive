@@ -461,6 +461,73 @@ def test_malformed_source_urls_are_unresolved_without_losing_valid_sources(malfo
     assert "試題 PDF：未解析" in text and "試題 PDF：" + question in text and "答案：A" in text
 
 
+def test_article_frequency_counts_questions_and_filters_same_appearance(tmp_path):
+    corpus, db, laws = tmp_path / "corpus.jsonl", tmp_path / "index.sqlite", tmp_path / "laws.jsonl"
+    appearances = lambda category, year, number: [{"path": f"{category}/{year}年/警察法規",
+        "category": category, "year": year, "subject": "警察法規", "number": number}]
+    write_corpus(corpus, [
+        document("q1", "共同題目", appears_in=appearances("行政警察", 112, 1)
+                 + appearances("外事警察", 113, 2)),
+        document("q2", "共同題目", appears_in=appearances("外事警察", 112, 3)),
+    ])
+    laws.write_text(json.dumps({"id": "a1", "law_name": "測試法", "pcode": "X",
+        "article_no": "第1條", "chapter": "", "content": "第一條內容",
+        "law_modified_date": "20240101", "url": ""}, ensure_ascii=False) + "\n" +
+        json.dumps({"id": "a2", "law_name": "測試法", "pcode": "X",
+        "article_no": "第2條", "chapter": "", "content": "第二條內容",
+        "law_modified_date": "20240101", "url": ""}, ensure_ascii=False), encoding="utf-8")
+    build_index(corpus, db, embed=False, laws=laws)
+    with sqlite3.connect(db) as connection:
+        connection.executemany("INSERT INTO question_articles VALUES (?, ?, ?, ?)", [
+            ("q1", "a1", "explicit", 1.0), ("q2", "a1", "vector", 0.9),
+            ("q1", "a2", "explicit", 1.0)])
+    retriever = Retriever(db)
+    try:
+        all_rows = retriever.article_frequency("測試法")
+        assert all_rows[0]["count"] == 2
+        assert all_rows[0]["year_distribution"] == {"112": 2, "113": 1}
+        filtered = retriever.article_frequency("測試法", years={112}, categories={"行政警察"})
+        assert [(row["article_no"], row["count"]) for row in filtered] == [("第1條", 1), ("第2條", 1)]
+        assert filtered[0]["questions"][0]["question_id"] == "q1"
+        assert filtered[0]["questions"][0]["category"] == "行政警察"
+    finally:
+        retriever.close()
+    with sqlite3.connect(db) as connection:
+        connection.execute("DROP TABLE question_articles")
+    retriever = Retriever(db)
+    try:
+        assert retriever.article_frequency("測試法") == []
+    finally:
+        retriever.close()
+
+
+def test_search_articles_and_three_law_change_notice_cases(tmp_path):
+    corpus, db, laws = tmp_path / "corpus.jsonl", tmp_path / "index.sqlite", tmp_path / "laws.jsonl"
+    write_corpus(corpus, [document("old", "警察查證身分", appears_in=[{"path": "a", "category": "行政警察",
+        "year": 112, "subject": "警察法規", "number": 1}]),
+        document("new", "警察查證身分", appears_in=[{"path": "a", "category": "行政警察",
+        "year": 114, "subject": "警察法規", "number": 2}]),
+        document("none", "警察查證身分")])
+    laws.write_text(json.dumps({"id": "a1", "law_name": "測試法", "pcode": "X",
+        "article_no": "第1條", "chapter": "", "content": "條文", "law_modified_date": "20240101", "url": ""},
+        ensure_ascii=False), encoding="utf-8")
+    build_index(corpus, db, embed=False, laws=laws)
+    with sqlite3.connect(db) as connection:
+        connection.executemany("INSERT INTO question_articles VALUES (?, ?, ?, ?)", [
+            ("old", "a1", "explicit", 1.0), ("new", "a1", "explicit", 1.0)])
+    retriever = Retriever(db)
+    try:
+        results = {item["question_id"]: item for item in retriever.search("查證身分", mode="keyword", k=5)}
+        assert results["old"]["articles"][0]["law_name"] == "測試法"
+        assert "出題後相關法規已修正" in format_results([results["old"]])
+        assert "答案可能不同" in format_results([results["old"]])
+        assert "出題後相關法規已修正" not in format_results([results["new"]])
+        assert "可能已修正" not in format_results([results["new"]])
+        assert "可能已修正" in format_results([results["none"]])
+    finally:
+        retriever.close()
+
+
 def test_malformed_and_valid_answer_urls_on_same_paper_are_both_handled():
     question = "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=106130"
     answer = "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=106130"

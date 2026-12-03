@@ -605,6 +605,54 @@ class Retriever:
                                 "answer_confidence": "disputed" if doc.get("answer_conflicts") else "unknown"})
             return results
 
+    def article_frequency(self, law_name, *, years=None, categories=None, limit=10):
+        """Count distinct questions linked to each article, with traceable appearances."""
+        with self._snapshot():
+            tables = {row[0] for row in self.connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"question_articles", "law_articles"}.issubset(tables):
+                return []
+            wanted_years, wanted_categories = set(years or ()), set(categories or ())
+            rows = self.connection.execute(
+                "SELECT la.id, la.law_name, la.article_no, la.content, la.law_modified_date, la.url, "
+                "qa.question_id, qa.method, q.doc_json "
+                "FROM question_articles qa JOIN law_articles la ON la.id=qa.article_id "
+                "JOIN questions q ON q.question_id=qa.question_id WHERE la.law_name=? "
+                "ORDER BY la.article_no, qa.question_id", (law_name,)).fetchall()
+            articles = {}
+            for article_id, name, article_no, content, modified, url, question_id, method, raw in rows:
+                doc = json.loads(raw)
+                appearances = [item for item in doc.get("appears_in", [])
+                               if (not wanted_years or item.get("year") in wanted_years)
+                               and (not wanted_categories or item.get("category") in wanted_categories)]
+                if not appearances:
+                    continue
+                article = articles.setdefault(article_id, {
+                    "article_id": article_id, "law_name": name, "article_no": article_no,
+                    "content": content, "law_modified_date": modified, "url": url,
+                    "question_ids": set(), "year_questions": {}, "questions": []})
+                if question_id in article["question_ids"]:
+                    continue
+                article["question_ids"].add(question_id)
+                for appearance in appearances:
+                    year = appearance.get("year")
+                    if year is not None:
+                        article["year_questions"].setdefault(str(year), set()).add(question_id)
+                    article["questions"].append({
+                        "question_id": question_id, "method": method,
+                        "year": year, "category": appearance.get("category"),
+                        "subject": appearance.get("subject"), "number": appearance.get("number")})
+            result = []
+            for article in articles.values():
+                article["count"] = len(article.pop("question_ids"))
+                article["year_distribution"] = {year: len(ids)
+                                                 for year, ids in article.pop("year_questions").items()}
+                article["questions"].sort(key=lambda item: (str(item.get("year")),
+                    str(item.get("category")), str(item.get("subject")), str(item.get("number"))))
+                result.append(article)
+            result.sort(key=lambda item: (-item["count"], item["article_no"]))
+            return result[:max(0, limit)]
+
     def _appearances_snapshot(self):
         if self.question_appearances is None:
             self.question_appearances = {
@@ -695,6 +743,7 @@ class Retriever:
                          for item in doc.get("appears_in", [])]
             result = {**doc, "rank": rank, "score": score, "citations": citations,
                       "answer_confidence": "disputed" if doc.get("answer_conflicts") else "unknown"}
+            result["articles"] = self._question_articles(identifier)
             if mode == "hybrid":
                 result.update(top1_vector_score=top1_vector_score, keyword_phrase_hit=keyword_phrase_hit)
                 if (min_vector_score is not None and top1_vector_score is not None
@@ -717,6 +766,16 @@ class Retriever:
             for rank, doc in enumerate(results, 1):
                 doc["rank"] = rank
         return results[:k]
+
+    def _question_articles(self, question_id):
+        if not self.connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='question_articles'").fetchone():
+            return []
+        return [{"law_name": row[0], "article_no": row[1], "law_modified_date": row[2],
+                 "method": row[3]} for row in self.connection.execute(
+            "SELECT la.law_name, la.article_no, la.law_modified_date, qa.method "
+            "FROM question_articles qa JOIN law_articles la ON la.id=qa.article_id "
+            "WHERE qa.question_id=? ORDER BY la.law_name, la.article_no", (question_id,))]
 
     def search_laws(self, query, *, k=3, keyword_weight=DEFAULT_KEYWORD_WEIGHT,
                     vector_weight=DEFAULT_VECTOR_WEIGHT, rrf_k=60, candidates=50,
