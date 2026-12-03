@@ -1172,8 +1172,8 @@ def _quiz_answer_values(item):
 def _quiz_answer_uncertain(item):
     misnumbered = any(row.get("archive_number") != row.get("official_number")
                       for row in item.get("question_numbers") or [])
-    return bool(item.get("answer_conflicts") or misnumbered
-                or item.get("answer_confidence") not in ("trusted", "verified"))
+    # answer_confidence is only "disputed" (= has conflicts) or "unknown" for every question, so it adds nothing here
+    return bool(item.get("answer_conflicts") or misnumbered)
 
 
 def _quiz_answer_candidates(item):
@@ -1331,11 +1331,13 @@ def chat(message, history, fresh=False):
                     explanation_query, explanation_data, [],
                     history=(), use_cache=False)
                 if explanation.get("status") == "ok" and explanation.get("grounded"):
+                    # the model is told to write "第 n 題"; a [題n] citation closing a line repeats it, so drop that one
+                    grounded = re.sub(r"[ \t]*\[題\s*\d+\](?=[ \t]*(?:\n|$))", "", str(explanation["grounded"]))
                     original_numbers = [number for number, _, _ in explanation_items]
                     grounded = re.sub(
                         r"\[題\s*(\d+)\]",
                         lambda match: f"第 {original_numbers[int(match.group(1)) - 1] if 0 < int(match.group(1)) <= len(original_numbers) else int(match.group(1))} 題",
-                        str(explanation["grounded"]))
+                        grounded)
                     messages[-1]["content"] += "\n\n錯題解析：\n" + _safe_model_text(grounded)
             except Exception:
                 pass
