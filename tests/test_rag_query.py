@@ -165,6 +165,34 @@ def test_years_filter_ranks_the_whole_index_then_keeps_those_years(tmp_path):
         retriever.close()
 
 
+def test_category_filter_requires_one_appearance_to_match_year_and_track(tmp_path):
+    corpus, db = tmp_path / "corpus.jsonl", tmp_path / "index.sqlite"
+    appearance = lambda category, year: [{"path": f"{category}/{year}年/警察法規", "category": category,
+                                          "year": year, "subject": "警察法規", "number": 1}]
+    docs = [document("admin112", "警察查證身分", appears_in=appearance("行政警察", 112)),
+            document("admin111", "警察查證身分", appears_in=appearance("行政警察學系", 111)),
+            # no single appearance satisfies 112+行政警察: each hits only one condition
+            document("split", "警察查證身分",
+                     appears_in=appearance("行政警察", 111) + appearance("外事警察", 112)),
+            document("foreign112", "警察查證身分", appears_in=appearance("外事警察", 112))]
+    write_corpus(corpus, docs)
+    build_index(corpus, db, embed=False)
+    retriever = Retriever(db)
+    try:
+        filtered = retriever.search("查證身分", mode="keyword", years={112},
+                                    categories={"行政警察", "行政警察學系"})
+        assert [row["question_id"] for row in filtered] == ["admin112"]
+        by_track = retriever.search("查證身分", mode="keyword", categories={"外事警察"})
+        assert {row["question_id"] for row in by_track} == {"split", "foreign112"}
+        by_year = retriever.search("查證身分", mode="keyword", years={112})
+        assert {row["question_id"] for row in by_year} == {"admin112", "split", "foreign112"}
+        unfiltered = retriever.search("查證身分", mode="keyword")
+        assert {row["question_id"] for row in unfiltered} == {"admin112", "admin111", "split", "foreign112"}
+        assert retriever.search("查證身分", mode="keyword", categories={"水上警察"}) == []
+    finally:
+        retriever.close()
+
+
 def test_min_vector_score_is_opt_in_and_exact_phrase_prevents_low_confidence(tmp_path):
     corpus, db = tmp_path / "corpus.jsonl", tmp_path / "index.sqlite"
     write_corpus(corpus, [document("a", "警察法規特殊片語")])

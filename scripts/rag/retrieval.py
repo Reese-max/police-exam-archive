@@ -423,7 +423,7 @@ class Retriever:
         self.vector_ids = None
         self.matrix = None
         self.question_ids = None
-        self.question_years = None
+        self.question_appearances = None
         self.link_questions = None
         self.link_vectors = None
         self.law_ids = None
@@ -450,7 +450,7 @@ class Retriever:
             return None
 
     def _clear_vectors(self):
-        self.vector_ids = self.matrix = self.question_ids = self.question_years = None
+        self.vector_ids = self.matrix = self.question_ids = self.question_appearances = None
         self.link_questions = self.link_vectors = None
         self.law_ids = self.law_matrix = None
 
@@ -573,24 +573,27 @@ class Retriever:
     def search(self, query, *, k=5, mode="hybrid", keyword_weight=DEFAULT_KEYWORD_WEIGHT,
                vector_weight=DEFAULT_VECTOR_WEIGHT, rrf_k=60, phrase_priority=True,
                expand_abbreviations=False, candidates=50, min_vector_score=None, reranker=None,
-               years=None):
-        """years: only questions that appeared in one of these exam years (民國), e.g. {112}."""
+               years=None, categories=None):
+        """years/categories: only questions with a single appears_in entry matching both —
+        exam years (民國) like {112} and index category names; either may be omitted."""
         with self._snapshot():
             return self._search_snapshot(query, k=k, mode=mode, keyword_weight=keyword_weight,
                 vector_weight=vector_weight, rrf_k=rrf_k, phrase_priority=phrase_priority,
                 expand_abbreviations=expand_abbreviations, candidates=candidates,
-                min_vector_score=min_vector_score, reranker=reranker, years=years)
+                min_vector_score=min_vector_score, reranker=reranker, years=years,
+                categories=categories)
 
-    def _years_snapshot(self):
-        if self.question_years is None:
-            self.question_years = {
-                identifier: {item.get("year") for item in json.loads(doc).get("appears_in", [])}
+    def _appearances_snapshot(self):
+        if self.question_appearances is None:
+            self.question_appearances = {
+                identifier: {(item.get("year"), item.get("category"))
+                             for item in json.loads(doc).get("appears_in", [])}
                 for identifier, doc in self.connection.execute("SELECT question_id, doc_json FROM questions")}
-        return self.question_years
+        return self.question_appearances
 
     def _search_snapshot(self, query, *, k, mode, keyword_weight, vector_weight, rrf_k,
                          phrase_priority, expand_abbreviations, candidates, min_vector_score, reranker,
-                         years=None):
+                         years=None, categories=None):
         if mode not in ("keyword", "vector", "hybrid"):
             raise ValueError(f"Unknown retrieval mode: {mode}")
         if k <= 0:
@@ -604,11 +607,18 @@ class Retriever:
             raise ValueError("candidates 必須大於 0")
         limit = max(k, candidates, 20 if reranker else 0)
         allowed = None
-        if years:
-            wanted = set(years)
-            allowed = {identifier for identifier, seen in self._years_snapshot().items() if seen & wanted}
-            # Rank the whole index, then keep that year: a top-50 cut holds only a few of them.
-            limit = len(self.question_years)
+        if years or categories:
+            wanted_years = set(years or ())
+            wanted_categories = set(categories or ())
+            appearances = self._appearances_snapshot()
+            # The same appears_in entry must satisfy both filters: a question that appeared
+            # in 行政警察/111 and 外事警察/112 is not a hit for 行政警察+112.
+            allowed = {identifier for identifier, seen in appearances.items()
+                       if any((not wanted_years or year in wanted_years)
+                              and (not wanted_categories or category in wanted_categories)
+                              for year, category in seen)}
+            # Rank the whole index, then keep matching entries: a top-50 cut holds only a few of them.
+            limit = len(appearances)
         queries = expand_query(query) if expand_abbreviations else [query]
         keywords = [keyword_search(self.connection, q, limit) for q in queries] if mode != "vector" else []
         if allowed is not None:
