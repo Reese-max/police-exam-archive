@@ -11,16 +11,39 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
   Thread,
   type ThreadComponents,
 } from '@/components/assistant-ui/elements/thread.aui'
-import { DownloadIcon, SquarePenIcon } from 'lucide-react'
+import { BookXIcon, DownloadIcon, SquarePenIcon, XIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { streamChat } from './gradio'
 import {
   createConversationHistory,
   isTransientProgress,
 } from './lib/conversation-history'
 import { conversationToMarkdown, exportFilename } from './lib/export-markdown'
+import {
+  mergeWrongAnswers,
+  readWrongAnswers,
+  removeWrongAnswer,
+  removeWrongAnswers,
+  WRONG_ANSWERS_STORAGE_KEY,
+  writeWrongAnswers,
+  type WrongAnswer,
+} from './lib/wrong-answers'
+
+const WRONG_ANSWERS_CHANGED = 'wrong-answers-changed'
+
+const saveWrongAnswers = (answers: WrongAnswer[]) => {
+  window.localStorage.setItem(WRONG_ANSWERS_STORAGE_KEY, writeWrongAnswers(answers))
+  window.dispatchEvent(new Event(WRONG_ANSWERS_CHANGED))
+}
 
 const suggestionTexts = [
   '警察何時可以查證身分？',
@@ -70,6 +93,21 @@ const adapter: ChatModelAdapter = {
     })
 
     for await (const reply of streamChat(question, history, abortSignal, fresh)) {
+      if (reply.wrongAnswers) {
+        let answers = mergeWrongAnswers(
+          readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)),
+          reply.wrongAnswers,
+        )
+        // Grading a 再考一次 quiz also names the retried questions: the ones not wrong again were answered right.
+        if (reply.retryQuestionIds) {
+          const wrongIds = new Set(reply.wrongAnswers.map((item) => item.question_id))
+          answers = removeWrongAnswers(
+            answers,
+            reply.retryQuestionIds.filter((id) => !wrongIds.has(id)),
+          )
+        }
+        saveWrongAnswers(answers)
+      }
       yield {
         content: [
           { type: 'text', text: reply.text },
@@ -111,6 +149,21 @@ const ThreadControls = () => {
   const aui = useAui()
   const hasMessages = useAuiState((s) => s.thread.messages.length > 0)
   const isRunning = useAuiState((s) => s.thread.isRunning === true)
+  const [wrongAnswers, setWrongAnswers] = useState(() =>
+    readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)),
+  )
+  const [wrongAnswersOpen, setWrongAnswersOpen] = useState(false)
+
+  useEffect(() => {
+    const refresh = () =>
+      setWrongAnswers(readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)))
+    window.addEventListener(WRONG_ANSWERS_CHANGED, refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener(WRONG_ANSWERS_CHANGED, refresh)
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
 
   const newConversation = () => {
     aui.thread.reset()
@@ -133,30 +186,97 @@ const ThreadControls = () => {
     URL.revokeObjectURL(url)
   }
 
+  const retryWrongAnswers = () => {
+    const ids = wrongAnswers.slice(-30).reverse().map((item) => item.question_id)
+    if (!ids.length) return
+    aui.composer.setText(`再考一次：${ids.join(',')}`)
+    aui.composer.send()
+    setWrongAnswersOpen(false)
+  }
+
+  const removeAnswer = (questionId: string) => {
+    saveWrongAnswers(removeWrongAnswer(wrongAnswers, questionId))
+  }
+
+  const clearWrongAnswers = () => saveWrongAnswers([])
+
   return (
     <>
       <Button
         type="button"
         variant="ghost"
         size="lg"
-        className="text-muted-foreground h-10"
+        className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
         disabled={isRunning}
         onClick={newConversation}
       >
-        <SquarePenIcon />
-        新對話
+        <SquarePenIcon aria-hidden="true" />
+        <span className="max-[420px]:sr-only">新對話</span>
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="lg"
-        className="text-muted-foreground h-10"
+        className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
         disabled={!hasMessages}
         onClick={exportMarkdown}
       >
-        <DownloadIcon />
-        匯出對話
+        <DownloadIcon aria-hidden="true" />
+        <span className="max-[420px]:sr-only">匯出對話</span>
       </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="lg"
+        className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
+        aria-label={`錯題本（${wrongAnswers.length}）`}
+        onClick={() => setWrongAnswersOpen(true)}
+      >
+        <BookXIcon aria-hidden="true" />
+        <span className="max-[420px]:sr-only">錯題本 ({wrongAnswers.length})</span>
+      </Button>
+      <Dialog open={wrongAnswersOpen} onOpenChange={setWrongAnswersOpen}>
+        <DialogContent animated={false} className="sm:max-w-lg" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>錯題本（{wrongAnswers.length}）</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[60dvh] space-y-2 overflow-y-auto pr-1">
+            {wrongAnswers.length ? (
+              [...wrongAnswers].reverse().map((item) => (
+                <div key={item.question_id} className="flex items-start gap-2 rounded-md border p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-muted-foreground">
+                      {item.year ?? '未解析'}／{item.category || '未解析'}／{item.subject || '未解析'}／第 {item.number ?? '未解析'} 題
+                    </p>
+                    <p className="mt-1 break-words">{item.stem}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-10 shrink-0"
+                    aria-label="從錯題本移除"
+                    title="移除"
+                    onClick={() => removeAnswer(item.question_id)}
+                  >
+                    <XIcon aria-hidden="true" />
+                  </Button>
+                </div>
+              ))
+            ) : (
+              <p className="text-muted-foreground py-6 text-center">錯題本目前是空的。</p>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-between gap-2 border-t pt-3">
+            <Button type="button" variant="ghost" size="lg" className="h-10" disabled={!wrongAnswers.length} onClick={clearWrongAnswers}>
+              清空錯題本
+            </Button>
+            <Button type="button" variant="outline" size="lg" className="h-10" disabled={!wrongAnswers.length || isRunning} onClick={retryWrongAnswers}>
+              再考一次（最多 30 題）
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

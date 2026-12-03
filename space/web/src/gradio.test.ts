@@ -17,7 +17,7 @@ test('splitReply keeps a progress-only assistant message as text', () => {
       { role: 'user', content: '問題' },
       { role: 'assistant', content: '已完成檢索，正在整理回答…' },
     ]),
-    { text: '已完成檢索，正在整理回答…', sources: null },
+    { text: '已完成檢索，正在整理回答…', sources: null, wrongAnswers: null, retryQuestionIds: null },
   )
 })
 
@@ -36,6 +36,8 @@ test('splitReply separates the answer and current-turn sources', () => {
     {
       text: '回答第一段\n\n回答第二段',
       sources: { title: '本輪參考來源', content: '來源 markdown' },
+      wrongAnswers: null,
+      retryQuestionIds: null,
     },
   )
 })
@@ -53,7 +55,7 @@ test('splitReply excludes sources belonging to earlier turns', () => {
       { role: 'user', content: '新問題' },
       { role: 'assistant', content: '新回答' },
     ]),
-    { text: '新回答', sources: null },
+    { text: '新回答', sources: null, wrongAnswers: null, retryQuestionIds: null },
   )
 })
 
@@ -61,7 +63,52 @@ test('splitReply returns empty text without assistant messages', () => {
   assert.deepEqual(splitReply([{ role: 'user', content: '問題' }]), {
     text: '',
     sources: null,
+    wrongAnswers: null,
+    retryQuestionIds: null,
   })
+})
+
+test('splitReply extracts wrong answer data without showing it as text or sources', () => {
+  const question = {
+    question_id: '0123456789abcdef',
+    year: 115,
+    category: '行政警察',
+    subject: '警察法規',
+    number: 3,
+    stem: '題幹',
+  }
+  assert.deepEqual(
+    splitReply([
+      { role: 'user', content: '答案' },
+      { role: 'assistant', content: '計分報告' },
+      {
+        role: 'assistant',
+        content: JSON.stringify([question]),
+        metadata: { title: '錯題資料' },
+      },
+    ]),
+    { text: '計分報告', sources: null, wrongAnswers: [question], retryQuestionIds: null },
+  )
+})
+
+test('splitReply exposes ids of questions actually present in a retry quiz', () => {
+  assert.deepEqual(
+    splitReply([
+      { role: 'user', content: '再考一次：0123456789abcdef' },
+      { role: 'assistant', content: '題目' },
+      {
+        role: 'assistant',
+        content: '["0123456789abcdef"]',
+        metadata: { title: '再考題目' },
+      },
+    ]),
+    {
+      text: '題目',
+      sources: null,
+      wrongAnswers: null,
+      retryQuestionIds: ['0123456789abcdef'],
+    },
+  )
 })
 
 test('parseSources splits the sources block into cited items', () => {

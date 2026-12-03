@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import os
 import subprocess
@@ -262,7 +263,8 @@ def test_quiz_program_searches_choices_and_never_calls_ai(app, monkeypatch):
 def _quiz_result(answer, *, status="normal", values=None, number=1):
     q_url = f"https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code={number}"
     a_url = f"https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=M&code={number}"
-    return {"type": "choice", "stem": f"題目{number}", "answer": answer,
+    return {"type": "choice", "question_id": f"{number:016x}",
+            "stem": f"題目{number}", "answer": answer,
             "answer_status": status, "answer_values": values or [],
             "citations": [{"year": 115, "category": "行政警察", "subject": "警察法規",
                            "number": number, "question_pdf_url": q_url, "answer_pdf_url": a_url}]}
@@ -357,7 +359,7 @@ def test_wrong_answer_explanations_include_passage_and_original_numbers(app, mon
     monkeypatch.setattr(app, "_cached_chat_answer", explain)
     history = [{"role": "user", "content": "考我2題警察法規"},
                {"role": "assistant", "content": "題目"}]
-    text = list(app.chat("1.A 2.C", history))[-1][0][-1]["content"]
+    text = list(app.chat("1.A 2.C", history))[-1][0][-2]["content"]
     assert len(calls[0][1]) == 1
     assert "判斷本題所需文章" in calls[0][1][0]["stem"]
     assert calls[0][1][0]["low_confidence"] is False
@@ -373,7 +375,7 @@ def test_wrong_answer_explanations_cap_items_and_retain_low_confidence(app, monk
                         lambda query, rows, laws, **kw: calls.append((query, rows)) or {"status": "disabled"})
     history = [{"role": "user", "content": "考我12題警察法規"},
                {"role": "assistant", "content": "題目"}]
-    text = list(app.chat(" ".join(f"{i}.B" for i in range(1, 13)), history))[-1][0][-1]["content"]
+    text = list(app.chat(" ".join(f"{i}.B" for i in range(1, 13)), history))[-1][0][-2]["content"]
     assert len(calls[0][1]) == 10
     assert calls[0][1][0]["low_confidence"] is False
     assert "只解析前 10 題" in text
@@ -431,6 +433,59 @@ def test_quiz_mentions_only_a_real_shortage(app):
     assert "只找到 1 題符合條件的選擇題" in text
 
 
+def test_quiz_grade_appends_machine_readable_wrong_answer_metadata(app, monkeypatch):
+    question = {**_quiz_result("A"), "stem": "題幹 " * 70}
+    monkeypatch.setattr(app, "_search_turn", lambda *a, **k: ([question], [], 0, ""))
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: {"status": "disabled"})
+    history = [{"role": "user", "content": "考我1題警察法規"},
+               {"role": "assistant", "content": "題目"}]
+
+    messages = list(app.chat("1.B", history))[-1][0]
+
+    assert "得分：0 / 1" in messages[-2]["content"]
+    assert messages[-1]["role"] == "assistant"
+    assert messages[-1]["metadata"] == {"title": "錯題資料"}
+    data = json.loads(messages[-1]["content"])
+    assert data == [{"question_id": "0000000000000001", "year": 115,
+                     "category": "行政警察", "subject": "警察法規", "number": 1,
+                     "stem": ("題幹 " * 60).strip()[:120]}]
+
+
+def test_retry_quiz_reads_ids_directly_grades_and_skips_missing_ids(app, monkeypatch):
+    question = _quiz_result("A")
+    calls = []
+
+    class FakeRetriever:
+        def get_by_ids(self, identifiers, *, question_types):
+            calls.append((identifiers, question_types))
+            return [question] if question["question_id"] in identifiers else []
+
+    app.retriever = FakeRetriever()
+    monkeypatch.setattr(app, "_search_turn", lambda *a, **k: pytest.fail("retry must not search"))
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: {"status": "disabled"})
+    missing_id = "ffffffffffffffff"
+    command = f"再考一次：{question['question_id']},{missing_id}"
+    asked = list(app.chat(command, []))[-1][0]
+    assert "題幹：題目1" in asked[-2]["content"]
+    assert missing_id in asked[-2]["content"] and "已略過" in asked[-2]["content"]
+    assert asked[-1]["metadata"] == {"title": "再考題目"}
+    assert json.loads(asked[-1]["content"]) == [question["question_id"]]
+    assert calls == [([question["question_id"], missing_id], {"choice"})]
+
+    history = [{"role": "user", "content": command}, asked[-1]]
+    graded = list(app.chat("1.B", history))[-1][0]
+    assert "得分：0 / 1" in graded[-3]["content"]
+    assert "未找到或非選擇題，已略過：" + missing_id in graded[-3]["content"]
+    assert graded[-2]["metadata"] == {"title": "錯題資料"}
+    assert json.loads(graded[-2]["content"])[0]["question_id"] == question["question_id"]
+    # grading a retry names the retried questions, so the frontend can drop the ones answered right
+    assert graded[-1]["metadata"] == {"title": "再考題目"}
+    assert json.loads(graded[-1]["content"]) == [question["question_id"]]
+    assert calls[-1] == ([question["question_id"], missing_id], {"choice"})
+    right = list(app.chat("1.A", history))[-1][0]
+    assert json.loads(right[-2]["content"]) == [] and json.loads(right[-1]["content"]) == [question["question_id"]]
+
+
 def test_quiz_replay_is_identical_and_only_wrong_answers_call_ai(app, monkeypatch):
     results = [_quiz_result("A", number=1), _quiz_result("B", number=2)]
     searches, generations = [], []
@@ -451,7 +506,7 @@ def test_quiz_replay_is_identical_and_only_wrong_answers_call_ai(app, monkeypatc
     asked = list(app.chat(quiz, []))[-1][0][-1]["content"]
     assert "正確答案" not in asked
     history = [{"role": "user", "content": quiz}, {"role": "assistant", "content": asked}]
-    graded = list(app.chat("1.A 2.C", history))[-1][0][-1]["content"]
+    graded = list(app.chat("1.A 2.C", history))[-1][0][-2]["content"]
     assert searches[0] == searches[1]
     assert searches[0][0] == "警察職權行使法"
     assert searches[0][1]["k"] == 2 and searches[0][1]["question_types"] == {"choice"}
@@ -471,11 +526,11 @@ def test_all_correct_skips_ai_and_ai_failure_keeps_score(app, monkeypatch):
     monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: pytest.fail("all-correct AI call"))
     history = [{"role": "user", "content": "考我1題警察法規"},
                {"role": "assistant", "content": "第 1 題 (題目)"}]
-    text = list(app.chat("1.A", history))[-1][0][-1]["content"]
+    text = list(app.chat("1.A", history))[-1][0][-2]["content"]
     assert "得分：1 / 1" in text and "恭喜" in text
 
     monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: {"status": "error"})
-    text = list(app.chat("1.C", history))[-1][0][-1]["content"]
+    text = list(app.chat("1.C", history))[-1][0][-2]["content"]
     assert "得分：0 / 1" in text and "正確答案 A" in text
 
 

@@ -582,6 +582,29 @@ class Retriever:
                 min_vector_score=min_vector_score, reranker=reranker, years=years,
                 categories=categories, question_types=question_types)
 
+    def get_by_ids(self, identifiers, *, question_types=None):
+        """Return indexed questions by exact ID, in the order requested."""
+        with self._snapshot():
+            results = []
+            for identifier in dict.fromkeys(identifiers):
+                row = self.connection.execute(
+                    "SELECT doc_json FROM questions WHERE question_id=?", (identifier,)
+                ).fetchone()
+                if not row:
+                    continue
+                doc = json.loads(row[0])
+                if question_types and doc.get("type") not in question_types:
+                    continue
+                sources = {item["path"]: item for item in doc.get("sources", [])}
+                citations = [{**item,
+                              "question_pdf_url": sources.get(item["path"], {}).get("question_pdf_url"),
+                              "answer_pdf_url": sources.get(item["path"], {}).get("answer_pdf_url")}
+                             for item in doc.get("appears_in", [])]
+                results.append({**doc, "rank": len(results) + 1, "score": 0,
+                                "citations": citations,
+                                "answer_confidence": "disputed" if doc.get("answer_conflicts") else "unknown"})
+            return results
+
     def _appearances_snapshot(self):
         if self.question_appearances is None:
             self.question_appearances = {
