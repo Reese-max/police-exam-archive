@@ -1,0 +1,62 @@
+{
+  "metadata": {
+    "exam_type": "115",
+    "level": "三等",
+    "subject": "犯罪學與再犯預測",
+    "exam_time": "2 小時 座號：",
+    "code": "11680",
+    "official_subject": "犯罪學與再犯預測",
+    "path_subject": "犯罪學與再犯預測",
+    "category_membership": "犯罪防治學系矯治組",
+    "categories": [
+      "犯罪防治學系矯治組"
+    ]
+  },
+  "notes": [
+    "※注意：禁止使用電子計算器。",
+    "不必抄題，作答時請將試題題號及答案依照順序寫在試卷上，於本試題上作答者，不予計分。",
+    "本科目除專門名詞或數理公式外，應使用本國文字作答。"
+  ],
+  "sections": [],
+  "questions": [
+    {
+      "number": "一",
+      "type": "essay",
+      "stem": "學者 Maguireand Raynor(2006)認為犯罪中止(desistance)是一個人從\n犯罪人到守法公民的轉變過程,Sampson and Laub 以及 Maruna 也都提\n出犯罪中止的論述。試論述由這些學者之見解所歸納出的影響犯罪中止\n關鍵因子有那些?此外,矯正機構可以依 Bucklen(2021)所列舉的「聚\n焦於中止犯罪」(desistance-focused)之刑事司法處遇活動有那些?(25 分)",
+      "section": null
+    },
+    {
+      "number": "二",
+      "type": "essay",
+      "stem": "學者 Cornish(1994)以理性選擇理論為基礎,並運用認知心理學的腳本\n概念發展出「犯罪腳本」一說。試問:何謂犯罪腳本(crime scripts)?\n並試以 Cornish 對竊車遊樂案件為例,描述汽車竊盜案件的犯罪腳本分\n析,及其可以發展出來的相對應預防對策。(25 分)",
+      "section": null
+    },
+    {
+      "number": "三",
+      "type": "essay",
+      "stem": "美國學者 Burgess 及 Glueck 夫婦、德國學者 Schiedt 與我國的再犯預測\n研究,可歸納出那些特性?若研究者欲進行假釋再犯預測之研究,宜如\n何規劃具可行性的研究設計與實施步驟?(25 分)",
+      "section": null
+    },
+    {
+      "number": "四",
+      "type": "essay",
+      "stem": "刑事司法體系下的修復式正義(restorativejustice)可在偵查、起訴、審\n判及矯正等不同階段中實施,不論在那一階段實施,實務型態主要有那\n三類型?為了提升監獄的處遇效能,近年監獄中的修復式方案型態有那\n些?(25 分)",
+      "section": null
+    }
+  ],
+  "year": 115,
+  "category": "犯罪防治學系矯治組",
+  "subject": "犯罪學與再犯預測",
+  "source_pdf": "考古題庫\\犯罪防治學系矯治組\\115年\\犯罪學與再犯預測\\試題.pdf",
+  "file_type": "試題",
+  "_quality": {
+    "score": 1.0,
+    "issues": [],
+    "strategies_tried": [
+      "pdfplumber"
+    ]
+  },
+  "categories": [
+    "犯罪防治學系矯治組"
+  ]
+}
