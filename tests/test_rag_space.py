@@ -1325,6 +1325,41 @@ def test_search_filters_by_the_named_year_and_says_when_it_has_none(app, monkeyp
     assert calls == [{112}, None, {105}, None]
 
 
+@pytest.mark.parametrize("query, count", [
+    ("列出20題職權行使法", 20), ("出十題考我", 10), ("給我二十五題", 25), ("來兩道題", 2), ("請出3個選擇題", 3),
+    ("出１２題", 12), ("全部列出112年考題", 31), ("列出所有考題", 31), ("出100題", 100), ("請出1000題", 1000),
+    ("請列出一百二十題", 31), ("請出20道試題", 20), ("列出112年20題警察法 那113年再出3題考我", 3),
+    ("不要全部列出，只要3題", 3),
+    ("第3題答案", None), ("民國112年刑法第 3 題答案是什麼？", None), ("第十五題", None),
+    ("警察可以搜包包嗎", None), ("處3年以下有期徒刑", None), ("出0題", None), ("出幾題考我", None),
+])
+def test_requested_count(app, query, count):
+    assert app._requested_count(query) == count
+
+
+def test_quiz_with_all_questions_hides_answers(app):
+    assert app._QUIZ.search("出所有考題給我作答")
+
+
+def test_search_takes_the_requested_count_up_to_the_limit(app, monkeypatch):
+    calls = []
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            calls.append((query, kwargs["k"]))
+            return [{"question_id": str(index)} for index in range(kwargs["k"])]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    assert app._search_data("查證身分")[3] == ""
+    assert app._search_data("查證身分 12題")[3] == ""
+    warning = app._search_data("查證身分 50題")[3]
+    assert warning.startswith("一次最多列出 30 題，以下為最相關的題目。")
+    app._search_data("某次測驗共有30題", laws=8)  # essays keep the default
+    assert calls == [("查證身分", 5), ("查證身分", 12), ("查證身分", 30), ("某次測驗共有30題", 5)]
+
+
 def test_answer_says_when_the_named_year_has_no_questions(app, monkeypatch):
     monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
     questions, statutes = _chat_evidence()
