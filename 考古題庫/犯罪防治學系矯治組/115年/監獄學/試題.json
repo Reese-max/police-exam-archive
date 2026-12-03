@@ -1,0 +1,62 @@
+{
+  "metadata": {
+    "exam_type": "115",
+    "level": "三等",
+    "subject": "監獄學",
+    "exam_time": "2 小時 座號：",
+    "code": "11640",
+    "official_subject": "監獄學",
+    "path_subject": "監獄學",
+    "category_membership": "犯罪防治學系矯治組",
+    "categories": [
+      "犯罪防治學系矯治組"
+    ]
+  },
+  "notes": [
+    "※注意：禁止使用電子計算器。",
+    "不必抄題，作答時請將試題題號及答案依照順序寫在試卷上，於本試題上作答者，不予計分。",
+    "本科目除專門名詞或數理公式外，應使用本國文字作答。"
+  ],
+  "sections": [],
+  "questions": [
+    {
+      "number": "一",
+      "type": "essay",
+      "stem": "請說明犯罪矯正模式中「正義模式」(Justice Model)之內涵與面臨之挑\n戰。(25 分)",
+      "section": null
+    },
+    {
+      "number": "二",
+      "type": "essay",
+      "stem": "請依據學者 Covington and Bloom(2006)的觀點,說明女性受刑人性別\n回應(gender-responsive)處遇策略之指導原則。(25 分)",
+      "section": null
+    },
+    {
+      "number": "三",
+      "type": "essay",
+      "stem": "請說明長刑期受刑人在監獄之適應與長期監禁對身心之可能影響。(25 分)",
+      "section": null
+    },
+    {
+      "number": "四",
+      "type": "essay",
+      "stem": "請依據「積極與消極法定要件」、「實質要件」與「程序要件」三大面向\n說明我國假釋之審查要件,並說明假釋決策之影響因素有那些?(25 分)",
+      "section": null
+    }
+  ],
+  "year": 115,
+  "category": "犯罪防治學系矯治組",
+  "subject": "監獄學",
+  "source_pdf": "考古題庫\\犯罪防治學系矯治組\\115年\\監獄學\\試題.pdf",
+  "file_type": "試題",
+  "_quality": {
+    "score": 1.0,
+    "issues": [],
+    "strategies_tried": [
+      "pdfplumber"
+    ]
+  },
+  "categories": [
+    "犯罪防治學系矯治組"
+  ]
+}

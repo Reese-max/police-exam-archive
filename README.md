@@ -7,14 +7,14 @@
 <!-- corpus-stats:begin 由 scripts/check_corpus_claims.py 驗證，請勿手改 -->
 | 項目 | 數量 |
 |------|------|
-| 學系/類別 | 49 個 |
+| 學系/類別 | 50 個 |
 | 年份 | 106-115 年（10 年） |
-| 科目 | 101 個 |
-| JSON 檔案 | 2,049 個（非重複） |
+| 科目 | 103 個 |
+| JSON 檔案 | 2,074 個（非重複） |
 | 重複副本 | 41 份（共 1,217 題，不計入題數） |
-| 選擇題 | 36,760 題 |
-| 申論題 | 5,758 題 |
-| 總題數 | 42,518 題 |
+| 選擇題 | 37,175 題 |
+| 申論題 | 5,826 題 |
+| 總題數 | 43,001 題 |
 <!-- corpus-stats:end -->
 
 ## RAG 語料
@@ -442,13 +442,13 @@ pip install PyMuPDF rapidocr-onnxruntime
 
 - **結構完整性**: P0=0, P1=0, P2=0（deep_audit 全通過）
 <!-- corpus-quality:begin 由 scripts/check_corpus_claims.py 驗證，請勿手改 -->
-- **選項完整率**: 36,760/36,760 = 100%
-- **答案合法率**: 36,760/36,760 = 100%
-- **驗證範圍**: 2,049 份非重複試題 JSON、36,760 道選擇題（含 115 年 550 題；另有 41 份重複副本共 1,217 題另行列出，不混入唯一題數）
-- **Canonical scope**: 只排除 `metadata._is_duplicate=true`；42,518 題（36,760 選擇 / 5,758 申論）、49 類科
-- **Search scope**: 同時排除頂層與 `metadata._is_duplicate=true`；由 `loadIndex().stats.total` 動態顯示，離線生成值為 42,482 題（36,760 選擇 / 5,722 申論）
-- **Homepage scope**: 內軌 17 類科投影；24,876 題
-- **Analytics scope**: 與 canonical 相同；42,518 題、49 類科
+- **選項完整率**: 37,175/37,175 = 100%
+- **答案合法率**: 37,175/37,175 = 100%
+- **驗證範圍**: 2,074 份非重複試題 JSON、37,175 道選擇題（含 115 年 965 題；另有 41 份重複副本共 1,217 題另行列出，不混入唯一題數）
+- **Canonical scope**: 只排除 `metadata._is_duplicate=true`；43,001 題（37,175 選擇 / 5,826 申論）、50 類科
+- **Search scope**: 同時排除頂層與 `metadata._is_duplicate=true`；由 `loadIndex().stats.total` 動態顯示，離線生成值為 42,965 題（37,175 選擇 / 5,790 申論）
+- **Homepage scope**: 內軌 17 類科投影；25,359 題
+- **Analytics scope**: 與 canonical 相同；43,001 題、50 類科
 - **圖片選項題**: 4 題保留 `[圖片選項]` 文字標記，另提供 `option_images` 與 `source_locator`；圖片資產由專屬測試驗證
 - **統計基準**: `考古題庫/quality_summary.json`（含資料指紋與納入/排除規則）
 <!-- corpus-quality:end -->

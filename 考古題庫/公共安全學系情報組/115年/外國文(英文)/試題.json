@@ -1,0 +1,598 @@
+{
+  "metadata": {
+    "exam_type": "115",
+    "level": "三等",
+    "subject": "外國文（英文）",
+    "exam_time": "2 小時 座號：",
+    "code": "50160",
+    "official_subject": "外國文(英文)",
+    "path_subject": "外國文(英文)",
+    "category_membership": "公共安全學系情報組",
+    "categories": [
+      "公共安全學系情報組"
+    ]
+  },
+  "notes": [
+    "※注意：禁止使用電子計算器。",
+    "不必抄題，作答時請將試題題號及答案依照順序寫在申論試卷上，於本試題上作答者，不予計分。",
+    "請以藍、黑色鋼筆或原子筆在申論試卷上作答。",
+    "本試題為單一選擇題，請選出一個正確或最適當答案。",
+    "共40題，每題1.25分，須用2B鉛筆在試卡上依題號清楚劃記，於本試題或申論試卷上作答者，不予計分。"
+  ],
+  "sections": [
+    "甲、申論題",
+    "乙、測驗題"
+  ],
+  "questions": [
+    {
+      "number": "一",
+      "type": "essay",
+      "stem": "英譯中:(15 分)\nDuring large public events, drones are increasingly used to assist security\npersonnel. Equipped with cameras, drones help officers monitor crowd\nmovement and respond quickly to emergencies. Supporters believe drones\nimprove public safety and reduce pressure on police officers. However,\nsome people worry about privacy and the collection of personal data.\nTherefore, experts believe clear regulations are needed to balance public\nsafety and individual rights.",
+      "section": "甲、申論題"
+    },
+    {
+      "number": "二",
+      "type": "essay",
+      "stem": "中譯英:(15 分)\n清明連假期間,桃園國際機場湧入大量旅客。一名安全檢查人員在行\n李檢查時,發現可疑物品,隨後立即通知航警,並封鎖附近相關區域。\n為避免引起恐慌,工作人員們冷靜引導所有旅客迅速完成通關、前往\n相關之登機口,並透過廣播、提供最新資訊。後來,確認該物品沒有\n危險,但此事件也顯示安全程序與即時應變的重要性。",
+      "section": "甲、申論題"
+    },
+    {
+      "number": "三",
+      "type": "essay",
+      "stem": "英文作文:(20 分)\nIn modern cities, public safety is not only the responsibility of the police\nand security personnel. Ordinary citizens can also help prevent accidents,\nreport suspicious activity, and provide assistance during emergencies. In\nrecent years, technology and social media have changed the way people\nrespond to public safety issues. Some people believe that citizens should\nplay a more active role in helping maintain public safety, while others\nthink this responsibility should primarily fall to the government and law\nenforcement agencies. What is your opinion? Write a short essay of\napproximately 250 words to explain your views and provide details or\nexamples to support your answer.",
+      "section": "甲、申論題"
+    },
+    {
+      "number": 1,
+      "type": "choice",
+      "stem": "Hersmileseemed warm and ,makingeveryone feel at ease.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "frequently",
+        "B": "frailly",
+        "C": "frugally",
+        "D": "frankly"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 2,
+      "type": "choice",
+      "stem": "As a vegetarian for years, I have a strong toward eating meat.",
+      "options": {
+        "A": "revulsion",
+        "B": "attraction",
+        "C": "curiosity",
+        "D": "tolerance"
+      },
+      "answer": "A",
+      "section": "乙、測驗題",
+      "_recovered_from_pdf_page": 2
+    },
+    {
+      "number": 3,
+      "type": "choice",
+      "stem": "As a billionaire, he an architect to build a private museum to exhibit his art collection.",
+      "options": {
+        "A": "commented",
+        "B": "communicated",
+        "C": "committed",
+        "D": "commissioned"
+      },
+      "answer": "D",
+      "section": "乙、測驗題",
+      "_recovered_from_pdf_page": 2
+    },
+    {
+      "number": 4,
+      "type": "choice",
+      "stem": "I’ve been unemployed for two years, so I have to live and carefully manage my expenses.",
+      "options": {
+        "A": "frequently",
+        "B": "frailly",
+        "C": "frugally",
+        "D": "frankly"
+      },
+      "answer": "C",
+      "section": "乙、測驗題",
+      "_recovered_from_pdf_page": 2
+    },
+    {
+      "number": 5,
+      "type": "choice",
+      "stem": "Many teachers worry that students’ increasing reliance on AI tools may these students’ ability to think independently and develop essential academic skills.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "undergo",
+        "B": "undermine",
+        "C": "accelerate",
+        "D": "upgrade"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 6,
+      "type": "choice",
+      "stem": "The scientist’s groundbreaking research significant improvements in the treatment of the disease.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "predicted",
+        "B": "facilitated",
+        "C": "obstructed",
+        "D": "disregarded"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 7,
+      "type": "choice",
+      "stem": "Thelecturewas informative,but someexplanations were andaddedlittlevalue.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "essential",
+        "B": "engaging",
+        "C": "concise",
+        "D": "gratuitous"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 8,
+      "type": "choice",
+      "stem": "Mariawas excitedabout hernewjobbut about movingtoanew city.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "comprehensive",
+        "B": "expressive",
+        "C": "apprehensive",
+        "D": "massive"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 9,
+      "type": "choice",
+      "stem": "His calm responseinadifficult situationseemedto great confidenceandexperience.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "betray",
+        "B": "betoken",
+        "C": "break",
+        "D": "belittle"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 10,
+      "type": "choice",
+      "stem": "Theartist’s latest exhibitwas meant to astrongemotional response from theaudience.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "perturb",
+        "B": "alienate",
+        "C": "baffle",
+        "D": "evoke"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 11,
+      "type": "choice",
+      "stem": "Despiteseverepubliccriticism,theleaderremained inhis stanceonthepolicy.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "addict",
+        "B": "intact",
+        "C": "unflinching",
+        "D": "theoretical"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 12,
+      "type": "choice",
+      "stem": "Thenewregulations aim to theenvironmental impact ofindustrial activities.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "reduce",
+        "B": "increase",
+        "C": "ignore",
+        "D": "explain"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 13,
+      "type": "choice",
+      "stem": "Thereport provides a analysis oftheissue,coveringall major aspects indetail.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "comprehensive",
+        "B": "confidential",
+        "C": "reprehensive",
+        "D": "reprehensible"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 14,
+      "type": "choice",
+      "stem": "Thenewpolicywas criticizedfor oncitizens’freedom ofspeech.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "infringing",
+        "B": "depending",
+        "C": "breaching",
+        "D": "carrying"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 15,
+      "type": "choice",
+      "stem": "Telecom fraudschemes oftenrelyonthreats toexert psychological overvictims.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "persuasion",
+        "B": "awareness",
+        "C": "coercion",
+        "D": "negotiation"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 16,
+      "type": "choice",
+      "stem": "Due to a large budget deficit, the Middlebury Institute could no longer remain financially , leadingtoits closurein2027.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "pending",
+        "B": "impending",
+        "C": "visible",
+        "D": "viable"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 17,
+      "type": "choice",
+      "stem": "One major criticism of sanctions is that civilians often fall victim to damage in broader geopolitical conflicts.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "collateral",
+        "B": "incidental",
+        "C": "marginal",
+        "D": "secondary"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 18,
+      "type": "choice",
+      "stem": "Thegovernment decided to the use of certain harmful chemicals toprotect publichealth.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "prescribe",
+        "B": "proscribe",
+        "C": "transcribe",
+        "D": "subscribe"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 19,
+      "type": "choice",
+      "stem": "The report was criticized for trying to the serious problems instead of addressing them directly.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "gloss over",
+        "B": "bringabout",
+        "C": "carryon",
+        "D": "glanceover"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 20,
+      "type": "choice",
+      "stem": "Oncontroversialissuessuchasabortionandthedeathpenalty,many Americansholdrelatively______ views,reflecting the fact that these behaviors are not widely considered morally wrong.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "were",
+        "B": "should",
+        "C": "had",
+        "D": "because 請依下文回答第31題至第35題 In recent years, the global order has undergone a gradual but significant transformation, marked by a shift from cooperative interdependence toward strategic competition amongmajor powers. Rather than engaging in direct confrontation, countries increasingly deploy indirect instruments—such as economic sanctions, technological restrictions, and selective alliances—to consolidate influence while minimizing overt conflict. Thisshiftingeopoliticaldynamicsreflectsadeeperreconfigurationofglobalizationitself.Economic interdependence,once regarded as a stabilizing mechanism that reduced the likelihood of conflict,isnow perceived as a potential vulnerability. Countries have begun to reassess their reliance on global supply chains, particularlyin sectors deemed critical to national security. Consequently, policies that emphasize resilience andself-sufficiencyhave gainedprominence, evenat the cost of economicefficiency. At the same time, technological leadership has emerged as a defining dimension of geopolitical rivalry. Control over advanced technologies—especially in artificial intelligence and semiconductor production—is nolonger merely an economic objective but astrategicimperative.This development has intensified competition while also raisingbarriers tointernational collaboration. Although such strategies may yield short-term advantages, they risk accelerating the fragmentation oftheglobal systemintocompetingblocs. In the long run,this fragmentation may undermine collective efforts to address transnational challenges. Thus, the evolving geopolitical landscape reflects not only intensified competition but also a growing tension between national securityand global cooperation."
+      },
+      "answer": "B"
+    },
+    {
+      "number": 21,
+      "type": "choice",
+      "stem": "請依上文選出第 21 題空格最適當的答案。",
+      "options": {
+        "A": "other",
+        "B": "that of other",
+        "C": "any other",
+        "D": "that of any other"
+      },
+      "section": "乙、測驗題",
+      "passage": "Cancer remains one of the most serious public health challenges in the Asia-Pacific region, with millions of cases reported each year. Asia accounts for nearly half of global cancer cases, making its incidence rate higher than [[21]] region in the world. In addition to its medical impact, cancer is increasingly affecting workplace dynamics. Employees diagnosed with cancer often experience emotional distress, finding the experience to be [[22]] due to the challenges of treatment, recovery, and uncertainty about their future. These emotional pressures are not limited to the initial diagnosis. [[23]] the difficulty of returning to work, many survivors continue to face fatigue, anxiety, and concerns about job performance. One of the major challenges [[24]] the lack of consistent workplace support, which hinders employees from resuming their roles. As a result, many organizations are cautious about long-term investment, as they are often [[25]] invest additional resources in uncertain economic conditions.",
+      "answer": "D"
+    },
+    {
+      "number": 22,
+      "type": "choice",
+      "stem": "請依上文選出第 22 題空格最適當的答案。",
+      "options": {
+        "A": "overwhelmed",
+        "B": "overwhelming",
+        "C": "overwhelm",
+        "D": "to overwhelm"
+      },
+      "section": "乙、測驗題",
+      "passage": "Cancer remains one of the most serious public health challenges in the Asia-Pacific region, with millions of cases reported each year. Asia accounts for nearly half of global cancer cases, making its incidence rate higher than [[21]] region in the world. In addition to its medical impact, cancer is increasingly affecting workplace dynamics. Employees diagnosed with cancer often experience emotional distress, finding the experience to be [[22]] due to the challenges of treatment, recovery, and uncertainty about their future. These emotional pressures are not limited to the initial diagnosis. [[23]] the difficulty of returning to work, many survivors continue to face fatigue, anxiety, and concerns about job performance. One of the major challenges [[24]] the lack of consistent workplace support, which hinders employees from resuming their roles. As a result, many organizations are cautious about long-term investment, as they are often [[25]] invest additional resources in uncertain economic conditions.",
+      "answer": "B"
+    },
+    {
+      "number": 23,
+      "type": "choice",
+      "stem": "請依上文選出第 23 題空格最適當的答案。",
+      "options": {
+        "A": "Consider",
+        "B": "Considers",
+        "C": "Considering",
+        "D": "Considered"
+      },
+      "section": "乙、測驗題",
+      "passage": "Cancer remains one of the most serious public health challenges in the Asia-Pacific region, with millions of cases reported each year. Asia accounts for nearly half of global cancer cases, making its incidence rate higher than [[21]] region in the world. In addition to its medical impact, cancer is increasingly affecting workplace dynamics. Employees diagnosed with cancer often experience emotional distress, finding the experience to be [[22]] due to the challenges of treatment, recovery, and uncertainty about their future. These emotional pressures are not limited to the initial diagnosis. [[23]] the difficulty of returning to work, many survivors continue to face fatigue, anxiety, and concerns about job performance. One of the major challenges [[24]] the lack of consistent workplace support, which hinders employees from resuming their roles. As a result, many organizations are cautious about long-term investment, as they are often [[25]] invest additional resources in uncertain economic conditions.",
+      "answer": "C"
+    },
+    {
+      "number": 24,
+      "type": "choice",
+      "stem": "請依上文選出第 24 題空格最適當的答案。",
+      "options": {
+        "A": "is",
+        "B": "are",
+        "C": "have been",
+        "D": "being"
+      },
+      "section": "乙、測驗題",
+      "passage": "Cancer remains one of the most serious public health challenges in the Asia-Pacific region, with millions of cases reported each year. Asia accounts for nearly half of global cancer cases, making its incidence rate higher than [[21]] region in the world. In addition to its medical impact, cancer is increasingly affecting workplace dynamics. Employees diagnosed with cancer often experience emotional distress, finding the experience to be [[22]] due to the challenges of treatment, recovery, and uncertainty about their future. These emotional pressures are not limited to the initial diagnosis. [[23]] the difficulty of returning to work, many survivors continue to face fatigue, anxiety, and concerns about job performance. One of the major challenges [[24]] the lack of consistent workplace support, which hinders employees from resuming their roles. As a result, many organizations are cautious about long-term investment, as they are often [[25]] invest additional resources in uncertain economic conditions.",
+      "answer": "A"
+    },
+    {
+      "number": 25,
+      "type": "choice",
+      "stem": "請依上文選出第 25 題空格最適當的答案。",
+      "options": {
+        "A": "prepared to",
+        "B": "willing to",
+        "C": "reluctant to",
+        "D": "eager to"
+      },
+      "section": "乙、測驗題",
+      "passage": "Cancer remains one of the most serious public health challenges in the Asia-Pacific region, with millions of cases reported each year. Asia accounts for nearly half of global cancer cases, making its incidence rate higher than [[21]] region in the world. In addition to its medical impact, cancer is increasingly affecting workplace dynamics. Employees diagnosed with cancer often experience emotional distress, finding the experience to be [[22]] due to the challenges of treatment, recovery, and uncertainty about their future. These emotional pressures are not limited to the initial diagnosis. [[23]] the difficulty of returning to work, many survivors continue to face fatigue, anxiety, and concerns about job performance. One of the major challenges [[24]] the lack of consistent workplace support, which hinders employees from resuming their roles. As a result, many organizations are cautious about long-term investment, as they are often [[25]] invest additional resources in uncertain economic conditions.",
+      "answer": "C"
+    },
+    {
+      "number": 26,
+      "type": "choice",
+      "stem": "請依上文選出第 26 題空格最適當的答案。",
+      "options": {
+        "A": "in the case of",
+        "B": "in spite of",
+        "C": "in addition to",
+        "D": "as a result of"
+      },
+      "section": "乙、測驗題",
+      "passage": "Researchers point out that consumers are likely to face rising prices for plastic goods [[26]] the conflict with Iran. Since plastics are largely derived from fossil fuels, increases in oil and gas prices have had a direct impact on production costs. Disposable items such as cutlery, bottled drinks, and garbage bags may be among the first products to become more expensive, according to a professor specializing in supply chain management. Plastics are widely used materials in modern supply chains, being utilized in everything from packaging to manufacturing. This widespread use creates challenges in determining exactly where cost increases originate in a product’s final price. “It’s one of those things [[27]] you may notice higher prices but cannot easily identify the exact cause,” said Joseph, a professor of economics at the NYU Stern School of Business. He noted that consumers often attributed rising prices not only to inflation [[28]] high rents, even though supply chain disruptions may also play a significant role. The current situation is largely driven by rising energy prices. The Strait of Hormuz, [[29]] nearly one-fifth of the world’s oil and gas supply passes, has become increasingly unstable. Consequently, energy prices have surged, raising both manufacturing and raw material costs. Experts also warn that [[30]] oil prices remain elevated for several months, companies will eventually pass these higher costs on to consumers.",
+      "answer": "D"
+    },
+    {
+      "number": 27,
+      "type": "choice",
+      "stem": "請依上文選出第 27 題空格最適當的答案。",
+      "options": {
+        "A": "where",
+        "B": "which",
+        "C": "that",
+        "D": "what"
+      },
+      "section": "乙、測驗題",
+      "passage": "Researchers point out that consumers are likely to face rising prices for plastic goods [[26]] the conflict with Iran. Since plastics are largely derived from fossil fuels, increases in oil and gas prices have had a direct impact on production costs. Disposable items such as cutlery, bottled drinks, and garbage bags may be among the first products to become more expensive, according to a professor specializing in supply chain management. Plastics are widely used materials in modern supply chains, being utilized in everything from packaging to manufacturing. This widespread use creates challenges in determining exactly where cost increases originate in a product’s final price. “It’s one of those things [[27]] you may notice higher prices but cannot easily identify the exact cause,” said Joseph, a professor of economics at the NYU Stern School of Business. He noted that consumers often attributed rising prices not only to inflation [[28]] high rents, even though supply chain disruptions may also play a significant role. The current situation is largely driven by rising energy prices. The Strait of Hormuz, [[29]] nearly one-fifth of the world’s oil and gas supply passes, has become increasingly unstable. Consequently, energy prices have surged, raising both manufacturing and raw material costs. Experts also warn that [[30]] oil prices remain elevated for several months, companies will eventually pass these higher costs on to consumers.",
+      "answer": "A"
+    },
+    {
+      "number": 28,
+      "type": "choice",
+      "stem": "請依上文選出第 28 題空格最適當的答案。",
+      "options": {
+        "A": "but also to",
+        "B": "rather than",
+        "C": "instead of",
+        "D": "in addition to"
+      },
+      "section": "乙、測驗題",
+      "passage": "Researchers point out that consumers are likely to face rising prices for plastic goods [[26]] the conflict with Iran. Since plastics are largely derived from fossil fuels, increases in oil and gas prices have had a direct impact on production costs. Disposable items such as cutlery, bottled drinks, and garbage bags may be among the first products to become more expensive, according to a professor specializing in supply chain management. Plastics are widely used materials in modern supply chains, being utilized in everything from packaging to manufacturing. This widespread use creates challenges in determining exactly where cost increases originate in a product’s final price. “It’s one of those things [[27]] you may notice higher prices but cannot easily identify the exact cause,” said Joseph, a professor of economics at the NYU Stern School of Business. He noted that consumers often attributed rising prices not only to inflation [[28]] high rents, even though supply chain disruptions may also play a significant role. The current situation is largely driven by rising energy prices. The Strait of Hormuz, [[29]] nearly one-fifth of the world’s oil and gas supply passes, has become increasingly unstable. Consequently, energy prices have surged, raising both manufacturing and raw material costs. Experts also warn that [[30]] oil prices remain elevated for several months, companies will eventually pass these higher costs on to consumers.",
+      "answer": "A"
+    },
+    {
+      "number": 29,
+      "type": "choice",
+      "stem": "請依上文選出第 29 題空格最適當的答案。",
+      "options": {
+        "A": "that",
+        "B": "which",
+        "C": "through which",
+        "D": "of which"
+      },
+      "section": "乙、測驗題",
+      "passage": "Researchers point out that consumers are likely to face rising prices for plastic goods [[26]] the conflict with Iran. Since plastics are largely derived from fossil fuels, increases in oil and gas prices have had a direct impact on production costs. Disposable items such as cutlery, bottled drinks, and garbage bags may be among the first products to become more expensive, according to a professor specializing in supply chain management. Plastics are widely used materials in modern supply chains, being utilized in everything from packaging to manufacturing. This widespread use creates challenges in determining exactly where cost increases originate in a product’s final price. “It’s one of those things [[27]] you may notice higher prices but cannot easily identify the exact cause,” said Joseph, a professor of economics at the NYU Stern School of Business. He noted that consumers often attributed rising prices not only to inflation [[28]] high rents, even though supply chain disruptions may also play a significant role. The current situation is largely driven by rising energy prices. The Strait of Hormuz, [[29]] nearly one-fifth of the world’s oil and gas supply passes, has become increasingly unstable. Consequently, energy prices have surged, raising both manufacturing and raw material costs. Experts also warn that [[30]] oil prices remain elevated for several months, companies will eventually pass these higher costs on to consumers.",
+      "answer": "C"
+    },
+    {
+      "number": 30,
+      "type": "choice",
+      "stem": "請依上文選出第 30 題空格最適當的答案。",
+      "options": {
+        "A": "were",
+        "B": "should",
+        "C": "had",
+        "D": "because"
+      },
+      "section": "乙、測驗題",
+      "passage": "Researchers point out that consumers are likely to face rising prices for plastic goods [[26]] the conflict with Iran. Since plastics are largely derived from fossil fuels, increases in oil and gas prices have had a direct impact on production costs. Disposable items such as cutlery, bottled drinks, and garbage bags may be among the first products to become more expensive, according to a professor specializing in supply chain management. Plastics are widely used materials in modern supply chains, being utilized in everything from packaging to manufacturing. This widespread use creates challenges in determining exactly where cost increases originate in a product’s final price. “It’s one of those things [[27]] you may notice higher prices but cannot easily identify the exact cause,” said Joseph, a professor of economics at the NYU Stern School of Business. He noted that consumers often attributed rising prices not only to inflation [[28]] high rents, even though supply chain disruptions may also play a significant role. The current situation is largely driven by rising energy prices. The Strait of Hormuz, [[29]] nearly one-fifth of the world’s oil and gas supply passes, has become increasingly unstable. Consequently, energy prices have surged, raising both manufacturing and raw material costs. Experts also warn that [[30]] oil prices remain elevated for several months, companies will eventually pass these higher costs on to consumers.",
+      "answer": "B"
+    },
+    {
+      "number": 31,
+      "type": "choice",
+      "stem": "What is theprimaryargument ofthepassage?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "Global cooperationhas completely replaced competition.",
+        "B": "Strategic competitionis redefininginternational relations.",
+        "C": "Militaryconflict is the dominant form ofrivalry.",
+        "D": "Economicglobalizationis nolonger relevant."
+      },
+      "answer": "B"
+    },
+    {
+      "number": 32,
+      "type": "choice",
+      "stem": "Accordingtothepassage,whyis economic interdependence now viewed differently?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "It creates dependencies that maybe exploited.",
+        "B": "It guarantees equal growthamongnations.",
+        "C": "It eliminates geopolitical tensions.",
+        "D": "It reduces theneed for national security."
+      },
+      "answer": "A"
+    },
+    {
+      "number": 33,
+      "type": "choice",
+      "stem": "According to the passage, which of the following best describes the role of technology in geopolitics?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "It is mainlyatool for cultural exchange.",
+        "B": "It has limitedinfluenceonglobal competition.",
+        "C": "It has become central tostrategicrivalry.",
+        "D": "It replaces economic policyentirely."
+      },
+      "answer": "C"
+    },
+    {
+      "number": 34,
+      "type": "choice",
+      "stem": "Accordingtothepassage,what does theword “fragmentation”most nearlyimply?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "Integrationintoaunifiedsystem.",
+        "B": "Divisionintocompetinggroups.",
+        "C": "Expansionofglobal cooperation.",
+        "D": "Simplificationofinternational relations."
+      },
+      "answer": "B"
+    },
+    {
+      "number": 35,
+      "type": "choice",
+      "stem": "Accordingtothepassage,what canbeinferredabout current global trends?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "Cooperationis becomingeasiertoachieve.",
+        "B": "Economicefficiencyis always prioritized.",
+        "C": "Technological competition is declining.",
+        "D": "Nationalinterestsmayconflictwithglobalsolutions. 請依下文回答第36題至第40題 According to recent reports, 2026 is widely regarded as one of the most perilous years for internet users, as cybercrime continues to evolve through the use of artificial intelligence. Researchers note that AItools are no longer limited to routine automation but are now used to enhance cyberattack techniques such as phishing and social engineering.Bycombininglargelanguagemodelswithdeepfaketechnologies, attackers can convincingly impersonate trusted individuals, making scams more difficult to detect and resist. One particularlyconcerning trend is the rise of highlypersonalized scams, including so-called “pig butchering” schemes. These schemes involve criminals building emotional relationships with targets over extended periods before introducing fraudulent investment opportunities. With a i, such operations can be carried out at scale while maintaining a high degree of personalization, blurring the line between automated and human interaction. Cyber security experts also warn of a potentially more disruptive phase in a i-driven risks. A leaked blogpostfrom Anthropicdescribeditsupcomingmodel,Mythos,asapossible“watershedmoment”with serious security implications. The model is believed to have the ability to identify and exploit system vulnerabilities at unprecedented speed, raising concerns about large-scale cyberattacks if such technologies arerealized. Advances in autonomous malware add further risk. Some a i-driven systems can modify their own code duringexecution, allowingthem to evade detection and adapt to defensive measures. Experts stress that these developments not only increase the scale of cybercrime but also make it more sophisticated and unpredictable. AlthoughAIcanstrengthencybersecuritydefenses,experts highlight a key imbalance:attackersneed onlyfindonevulnerability,while defenders must secure entire systems.Thissuggeststhatdigitalsecurity will become increasingly complex anddifficult tomanage."
+      },
+      "answer": "D"
+    },
+    {
+      "number": 36,
+      "type": "choice",
+      "stem": "What is themainideaofthepassage?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "AIis significantly enhancing cybersecurity defenses against all threats.",
+        "B": "Cybercrimeis declining due to technological progress.",
+        "C": "AIis transforming cybercrime into a more advanced threat.",
+        "D": "Traditional scams are becomingless common."
+      },
+      "answer": "C"
+    },
+    {
+      "number": 37,
+      "type": "choice",
+      "stem": "Accordingtothepassage,why area i-enhancedscams hardertodetect?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "Theyconvincinglyimitatetrustedindividuals.",
+        "B": "Theyrelyonautomatedmessagingsystems.",
+        "C": "Theyreducetheneed fordirect humaninteraction.",
+        "D": "Theyoperateprimarilywithinfinancial institutions."
+      },
+      "answer": "A"
+    },
+    {
+      "number": 38,
+      "type": "choice",
+      "stem": "Accordingtothepassage,thereferenceto“pigbutchering”scams suggests that suchscams",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "dependonrapidfinancial transactions.",
+        "B": "involvelong-term emotional manipulation.",
+        "C": "are limited to online banking systems.",
+        "D": "relyonlyon automatedmessages."
+      },
+      "answer": "B"
+    },
+    {
+      "number": 39,
+      "type": "choice",
+      "stem": "What is impliedabout Mythos inthepassage?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "It has already eliminated cybercrime.",
+        "B": "It represents aminorimprovement inAIcapability.",
+        "C": "It is mainly designed for defensive purposes.",
+        "D": "It may significantly increase cyber security risks."
+      },
+      "answer": "D"
+    },
+    {
+      "number": 40,
+      "type": "choice",
+      "stem": "Accordingtothepassage,what canbeinferredabout cybersecuritydefenses?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "Theyarebecomingstrongerthancyberattacks.",
+        "B": "Theyfaceadisadvantageduetostructural imbalance.",
+        "C": "Theyarenolongernecessary.",
+        "D": "Theyrelyentirelyon AIsystems."
+      },
+      "answer": "B"
+    }
+  ],
+  "year": 115,
+  "category": "公共安全學系情報組",
+  "subject": "外國文(英文)",
+  "source_pdf": "考古題庫\\公共安全學系情報組\\115年\\外國文(英文)\\試題.pdf",
+  "file_type": "試題",
+  "_quality": {
+    "score": 0.9,
+    "issues": [
+      "discontinuous_numbers"
+    ],
+    "strategies_tried": [
+      "pdfplumber"
+    ]
+  },
+  "_answer_source": "答案.pdf",
+  "_answers_merged": 40,
+  "categories": [
+    "公共安全學系情報組"
+  ]
+}

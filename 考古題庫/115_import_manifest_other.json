@@ -1,0 +1,1179 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-03T13:38:02.786852+00:00",
+  "year": 115,
+  "gregorian_year": 2026,
+  "exams": {
+    "115060": {
+      "exam_name": "公務人員特種考試警察人員、一般警察人員、國家安全情報人員、移民行政人員考試",
+      "official_page": "https://wwwq.moex.gov.tw/exam/wFrmExamQandASearch.aspx?e=115060&y=2026"
+    },
+    "115120": {
+      "exam_name": "公務人員特種考試司法人員考試",
+      "official_page": "https://wwwq.moex.gov.tw/exam/wFrmExamQandASearch.aspx?e=115120&y=2026"
+    }
+  },
+  "catalog": {
+    "exam_codes": [
+      "115060",
+      "115120"
+    ],
+    "category_count": 10,
+    "unique_subjects_by_folder": {
+      "公共安全學系情報組": [
+        "國家安全(含傳統安全與非傳統安全)",
+        "國家安全相關法規(包括國家機密保護法、國家情報工作法、國家安全法、通訊保障及監察法、特種勤務條例)",
+        "國文(作文與測驗)",
+        "外國文(英文)",
+        "情報學(含各國安全制度)",
+        "綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)"
+      ],
+      "國境警察學系移民組": [
+        "入出國及移民法規(包括入出國及移民法、人口販運防制法、國籍法、臺灣地區與大陸地區人民關係條例、香港澳門關係條例)",
+        "國文(作文與測驗)",
+        "外國文(印尼文兼試移民專業英文)",
+        "外國文(泰文兼試移民專業英文)",
+        "外國文(英文兼試移民專業英文)",
+        "外國文(西班牙文兼試移民專業英文)",
+        "外國文(越南文兼試移民專業英文)",
+        "外國文(韓文兼試移民專業英文)",
+        "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+        "移民執法與刑事法(包括刑法與刑事訴訟法)",
+        "行政法"
+      ],
+      "犯罪防治學系矯治組": [
+        "刑事政策",
+        "刑法與少年事件處理法",
+        "國文(作文與測驗)",
+        "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+        "犯罪學與再犯預測",
+        "監獄學",
+        "監獄行刑法與羈押法",
+        "諮商與矯正輔導"
+      ]
+    },
+    "unique_subject_copies": 25,
+    "download_links": 41,
+    "corrected_answers": 0
+  },
+  "downloaded": 41,
+  "cached": 0,
+  "files": [
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "國家安全(含傳統安全與非傳統安全)",
+      "official_subject": "國家安全(含傳統安全與非傳統安全)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1213&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1213&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/國家安全(含傳統安全與非傳統安全)/試題.pdf",
+      "bytes": 76481,
+      "sha256": "ecba2fafdb3caffc9b056e64d4b8cbe5aeec8b49b2fb380bb2855a9378e30278",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "國家安全相關法規(包括國家機密保護法、國家情報工作法、國家安全法、通訊保障及監察法、特種勤務條例)",
+      "official_subject": "國家安全相關法規(包括國家機密保護法、國家情報工作法、國家安全法、通訊保障及監察法、特種勤務條例)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1212&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1212&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/國家安全相關法規(包括國家機密保護法、國家情報工作法、國家安全法、通訊保障及監察法、特種勤務條例)/試題.pdf",
+      "bytes": 98794,
+      "sha256": "b697d6e046f817266c8674775dac6c9bb6531f2d3aa6cf548b9978dd0116a4c2",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "國文(作文與測驗)",
+      "official_subject": "國文(作文與測驗)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0102&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0102&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/國文(作文與測驗)/試題.pdf",
+      "bytes": 250185,
+      "sha256": "868cff660ef3f310d8c627cc78b9b6869a9ed707bc61eaeea73260a04e87c7d9",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "國文(作文與測驗)",
+      "official_subject": "國文(作文與測驗)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0102&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0102&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/國文(作文與測驗)/答案.pdf",
+      "bytes": 47868,
+      "sha256": "6632fe264c7581b2c7098fb188ef386fc58850b7825d5ba5bc7e4b76810776f9",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "外國文(英文)",
+      "official_subject": "外國文(英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0211&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0211&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/外國文(英文)/試題.pdf",
+      "bytes": 135968,
+      "sha256": "286e62e27f5ef84b21a8d778131e92e467fc1e09a04e4b7827554c60b57dd786",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "外國文(英文)",
+      "official_subject": "外國文(英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0211&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0211&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/外國文(英文)/答案.pdf",
+      "bytes": 42881,
+      "sha256": "a8f4aeb34384ad7a16dd18024756b43f77dfb5271f4d0876cfa71e0892c0afaa",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "情報學(含各國安全制度)",
+      "official_subject": "情報學(含各國安全制度)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1210&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1210&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/情報學(含各國安全制度)/試題.pdf",
+      "bytes": 80362,
+      "sha256": "a9ca940af8a5e9ee5f6ec2742be74df9cfaa2e41a67ed4bae66e514563b3d9d7",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+      "official_subject": "綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0504&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0504&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)/試題.pdf",
+      "bytes": 360437,
+      "sha256": "42f0b938307171adcbb5873a109c34b9aecc02822b8d01070dda57b775fe567b",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "502",
+      "category_folder": "公共安全學系情報組",
+      "official_category": "國家安全情報人員考試三等考試_情報組(選試英文)",
+      "subject": "綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+      "official_subject": "綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0504&q=1",
+      "member_category_codes": [
+        "502"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0504&q=1"
+      ],
+      "relative_path": "考古題庫/公共安全學系情報組/115年/綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)/答案.pdf",
+      "bytes": 46013,
+      "sha256": "44a2aa27ef995e9a2a5e9b5eed9e1d2908ba24abe5fd379cccf38606050d8341",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "入出國及移民法規(包括入出國及移民法、人口販運防制法、國籍法、臺灣地區與大陸地區人民關係條例、香港澳門關係條例)",
+      "official_subject": "入出國及移民法規(包括入出國及移民法、人口販運防制法、國籍法、臺灣地區與大陸地區人民關係條例、香港澳門關係條例)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0712&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=702&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=703&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=704&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=705&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=706&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=707&s=0712&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/入出國及移民法規(包括入出國及移民法、人口販運防制法、國籍法、臺灣地區與大陸地區人民關係條例、香港澳門關係條例)/試題.pdf",
+      "bytes": 255638,
+      "sha256": "1cc9d3db5db18cec5901caf17a88bd60afd84b666193d4c099b2b97f67736048",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "入出國及移民法規(包括入出國及移民法、人口販運防制法、國籍法、臺灣地區與大陸地區人民關係條例、香港澳門關係條例)",
+      "official_subject": "入出國及移民法規(包括入出國及移民法、人口販運防制法、國籍法、臺灣地區與大陸地區人民關係條例、香港澳門關係條例)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0712&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=702&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=703&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=704&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=705&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=706&s=0712&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=707&s=0712&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/入出國及移民法規(包括入出國及移民法、人口販運防制法、國籍法、臺灣地區與大陸地區人民關係條例、香港澳門關係條例)/答案.pdf",
+      "bytes": 48035,
+      "sha256": "9e3fe74944331777e72b6eb9acd6e874273a194170e3a891d5338d2e920769d6",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "國文(作文與測驗)",
+      "official_subject": "國文(作文與測驗)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0102&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=702&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=703&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=704&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=705&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=706&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=707&s=0102&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/國文(作文與測驗)/試題.pdf",
+      "bytes": 250185,
+      "sha256": "868cff660ef3f310d8c627cc78b9b6869a9ed707bc61eaeea73260a04e87c7d9",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "國文(作文與測驗)",
+      "official_subject": "國文(作文與測驗)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0102&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=702&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=703&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=704&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=705&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=706&s=0102&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=707&s=0102&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/國文(作文與測驗)/答案.pdf",
+      "bytes": 47868,
+      "sha256": "6632fe264c7581b2c7098fb188ef386fc58850b7825d5ba5bc7e4b76810776f9",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "外國文(英文兼試移民專業英文)",
+      "official_subject": "外國文(英文兼試移民專業英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0212&q=1",
+      "member_category_codes": [
+        "701"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0212&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(英文兼試移民專業英文)/試題.pdf",
+      "bytes": 129912,
+      "sha256": "4fc42d9f1ae3c29efc445c031a01fa9d6aa7736908181555c151abab48cd5637",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "外國文(英文兼試移民專業英文)",
+      "official_subject": "外國文(英文兼試移民專業英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0212&q=1",
+      "member_category_codes": [
+        "701"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0212&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(英文兼試移民專業英文)/答案.pdf",
+      "bytes": 43246,
+      "sha256": "1e793b947bdcb5c060a6c92ad83bb3056e96dbf8a5437ef81c063bcd54a2dbc3",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "official_subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0503&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=702&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=703&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=704&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=705&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=706&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=707&s=0503&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/法學知識與英文(包括中華民國憲法、法學緒論、英文)/試題.pdf",
+      "bytes": 305109,
+      "sha256": "258a8c73bc6193f6dc02af2c5710b38b177d742075f5c8331e700d95214d56b0",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "official_subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0503&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706",
+        "707"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=702&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=703&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=704&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=705&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=706&s=0503&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=707&s=0503&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/法學知識與英文(包括中華民國憲法、法學緒論、英文)/答案.pdf",
+      "bytes": 47058,
+      "sha256": "330f7da950d56f428b8444cf410d001de71d2cb6f156cd34fe4c94d37fbcb3b6",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "移民執法與刑事法(包括刑法與刑事訴訟法)",
+      "official_subject": "移民執法與刑事法(包括刑法與刑事訴訟法)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0608&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=702&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=703&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=704&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=705&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=706&s=0608&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/移民執法與刑事法(包括刑法與刑事訴訟法)/試題.pdf",
+      "bytes": 405734,
+      "sha256": "747041e55f4933346ed8725d0f9fbcf29583385336bee7b718c5c77f45a5f21d",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "移民執法與刑事法(包括刑法與刑事訴訟法)",
+      "official_subject": "移民執法與刑事法(包括刑法與刑事訴訟法)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0608&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=702&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=703&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=704&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=705&s=0608&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=706&s=0608&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/移民執法與刑事法(包括刑法與刑事訴訟法)/答案.pdf",
+      "bytes": 44237,
+      "sha256": "4a490085e526571973d45bf50a3afa057d471b81ec2b6e32df4d256a402e2927",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "行政法",
+      "official_subject": "行政法",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0404&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=702&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=703&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=704&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=705&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=706&s=0404&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/行政法/試題.pdf",
+      "bytes": 280300,
+      "sha256": "d626b93ebbd977312ce12c2140d84122c96be02fcbd7f3948f7565f2047ca151",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "701",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+      "subject": "行政法",
+      "official_subject": "行政法",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0404&q=1",
+      "member_category_codes": [
+        "701",
+        "702",
+        "703",
+        "704",
+        "705",
+        "706"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=702&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=703&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=704&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=705&s=0404&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=706&s=0404&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/行政法/答案.pdf",
+      "bytes": 42742,
+      "sha256": "5835687c0711ff1702a9d0d2773aad14b07b014148f3bdc8ea9fe8bea0e48ee8",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "702",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試西班牙文)",
+      "subject": "外國文(西班牙文兼試移民專業英文)",
+      "official_subject": "外國文(西班牙文兼試移民專業英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=702&s=0213&q=1",
+      "member_category_codes": [
+        "702"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=702&s=0213&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(西班牙文兼試移民專業英文)/試題.pdf",
+      "bytes": 158432,
+      "sha256": "99a7742345ea61764775cc6f529c1855ef63c53feaee829014178ee50952ed31",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "702",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試西班牙文)",
+      "subject": "外國文(西班牙文兼試移民專業英文)",
+      "official_subject": "外國文(西班牙文兼試移民專業英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=702&s=0213&q=1",
+      "member_category_codes": [
+        "702"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=702&s=0213&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(西班牙文兼試移民專業英文)/答案.pdf",
+      "bytes": 43246,
+      "sha256": "1e793b947bdcb5c060a6c92ad83bb3056e96dbf8a5437ef81c063bcd54a2dbc3",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "703",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試韓文)",
+      "subject": "外國文(韓文兼試移民專業英文)",
+      "official_subject": "外國文(韓文兼試移民專業英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=703&s=0214&q=1",
+      "member_category_codes": [
+        "703"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=703&s=0214&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(韓文兼試移民專業英文)/試題.pdf",
+      "bytes": 306537,
+      "sha256": "b3610d19b25c4170aa1940fb0b4f869c909a351eea1a707601203aed47a9c275",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "703",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試韓文)",
+      "subject": "外國文(韓文兼試移民專業英文)",
+      "official_subject": "外國文(韓文兼試移民專業英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=703&s=0214&q=1",
+      "member_category_codes": [
+        "703"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=703&s=0214&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(韓文兼試移民專業英文)/答案.pdf",
+      "bytes": 43246,
+      "sha256": "1e793b947bdcb5c060a6c92ad83bb3056e96dbf8a5437ef81c063bcd54a2dbc3",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "704",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試越南文)",
+      "subject": "外國文(越南文兼試移民專業英文)",
+      "official_subject": "外國文(越南文兼試移民專業英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=704&s=0215&q=1",
+      "member_category_codes": [
+        "704"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=704&s=0215&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(越南文兼試移民專業英文)/試題.pdf",
+      "bytes": 189526,
+      "sha256": "7fef2313aab8016ddec21d49072059319f80de84f79d4ed633b83d6658c51101",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "704",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試越南文)",
+      "subject": "外國文(越南文兼試移民專業英文)",
+      "official_subject": "外國文(越南文兼試移民專業英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=704&s=0215&q=1",
+      "member_category_codes": [
+        "704"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=704&s=0215&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(越南文兼試移民專業英文)/答案.pdf",
+      "bytes": 43246,
+      "sha256": "1e793b947bdcb5c060a6c92ad83bb3056e96dbf8a5437ef81c063bcd54a2dbc3",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "705",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試泰文)",
+      "subject": "外國文(泰文兼試移民專業英文)",
+      "official_subject": "外國文(泰文兼試移民專業英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=705&s=0216&q=1",
+      "member_category_codes": [
+        "705"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=705&s=0216&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(泰文兼試移民專業英文)/試題.pdf",
+      "bytes": 162619,
+      "sha256": "a47414a461c529552ca6855b889c7a97db61b14b7cc6ab86e274f434ff69ea48",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "705",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試泰文)",
+      "subject": "外國文(泰文兼試移民專業英文)",
+      "official_subject": "外國文(泰文兼試移民專業英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=705&s=0216&q=1",
+      "member_category_codes": [
+        "705"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=705&s=0216&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(泰文兼試移民專業英文)/答案.pdf",
+      "bytes": 43246,
+      "sha256": "1e793b947bdcb5c060a6c92ad83bb3056e96dbf8a5437ef81c063bcd54a2dbc3",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "706",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試印尼文)",
+      "subject": "外國文(印尼文兼試移民專業英文)",
+      "official_subject": "外國文(印尼文兼試移民專業英文)",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=706&s=0217&q=1",
+      "member_category_codes": [
+        "706"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=706&s=0217&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(印尼文兼試移民專業英文)/試題.pdf",
+      "bytes": 128552,
+      "sha256": "acdeaeb897e9aede7439f3067b6180a30a99347c7c4fb126710fe5a0ad57210d",
+      "cached": false
+    },
+    {
+      "exam_code": "115060",
+      "category_code": "706",
+      "category_folder": "國境警察學系移民組",
+      "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試印尼文)",
+      "subject": "外國文(印尼文兼試移民專業英文)",
+      "official_subject": "外國文(印尼文兼試移民專業英文)",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=706&s=0217&q=1",
+      "member_category_codes": [
+        "706"
+      ],
+      "member_exam_codes": [
+        "115060"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=706&s=0217&q=1"
+      ],
+      "relative_path": "考古題庫/國境警察學系移民組/115年/外國文(印尼文兼試移民專業英文)/答案.pdf",
+      "bytes": 43246,
+      "sha256": "1e793b947bdcb5c060a6c92ad83bb3056e96dbf8a5437ef81c063bcd54a2dbc3",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "刑事政策",
+      "official_subject": "刑事政策",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0517&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0517&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=117&s=0517&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/刑事政策/試題.pdf",
+      "bytes": 109100,
+      "sha256": "75038ae95f309ef8c011f504b1796bfc694b26d426eb6fe50b19439c01e4eb2a",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "刑法與少年事件處理法",
+      "official_subject": "刑法與少年事件處理法",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0506&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0506&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=117&s=0506&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/刑法與少年事件處理法/試題.pdf",
+      "bytes": 122185,
+      "sha256": "76a4711f591bf81b9d0706aae0c2f63b434b552c6825a9a106b2a1b1fe7689e3",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "國文(作文與測驗)",
+      "official_subject": "國文（作文與測驗）",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0101&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0101&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=117&s=0101&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/國文(作文與測驗)/試題.pdf",
+      "bytes": 246630,
+      "sha256": "d00430a2a4d8926b99f05c5fe827433cac2a02bf4a4714a2753e533f675d1b4a",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "國文(作文與測驗)",
+      "official_subject": "國文（作文與測驗）",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115120&c=116&s=0101&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115120&c=116&s=0101&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115120&c=117&s=0101&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/國文(作文與測驗)/答案.pdf",
+      "bytes": 51897,
+      "sha256": "077b5724802c8395b048b2fbb768a194018f4a5614e5b0a6b152e5799cfbf014",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "official_subject": "法學知識與英文（包括中華民國憲法、法學緒論、英文）",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0312&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0312&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=117&s=0312&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/法學知識與英文(包括中華民國憲法、法學緒論、英文)/試題.pdf",
+      "bytes": 306698,
+      "sha256": "c8e5b7cebcaaadac6adfe77366dc6df82b84018336dc6082a62eee853e0e7cac",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "official_subject": "法學知識與英文（包括中華民國憲法、法學緒論、英文）",
+      "file_type": "S",
+      "file_name": "答案.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115120&c=116&s=0312&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115120&c=116&s=0312&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115120&c=117&s=0312&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/法學知識與英文(包括中華民國憲法、法學緒論、英文)/答案.pdf",
+      "bytes": 51180,
+      "sha256": "a3162fbb994df38c78a9cc1e25b818a883fd83c4ed444dcbd50abeb9301be004",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "犯罪學與再犯預測",
+      "official_subject": "犯罪學與再犯預測",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0702&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0702&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=117&s=0702&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/犯罪學與再犯預測/試題.pdf",
+      "bytes": 110908,
+      "sha256": "0cb7af0d2bbc40d016b88480490a60bf1a8fc1578fb24d50ecc2a401d3ce33a9",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "監獄學",
+      "official_subject": "監獄學",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0706&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0706&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=117&s=0706&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/監獄學/試題.pdf",
+      "bytes": 99413,
+      "sha256": "2a26f7eb8356bfc53ea27f4279f7b278e9cf628a4f2c1e9efe6ee5c7e38ba3d7",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "監獄行刑法與羈押法",
+      "official_subject": "監獄行刑法與羈押法",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0704&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0704&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=117&s=0704&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/監獄行刑法與羈押法/試題.pdf",
+      "bytes": 106439,
+      "sha256": "51733aef51624f8b8af404216ecc1cd767ce49d99656d731143eaf272bf76e44",
+      "cached": false
+    },
+    {
+      "exam_code": "115120",
+      "category_code": "116",
+      "category_folder": "犯罪防治學系矯治組",
+      "official_category": "司法三等三等考試_監獄官(男)類科",
+      "subject": "諮商與矯正輔導",
+      "official_subject": "諮商與矯正輔導",
+      "file_type": "Q",
+      "file_name": "試題.pdf",
+      "url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0808&q=1",
+      "member_category_codes": [
+        "116",
+        "117"
+      ],
+      "member_exam_codes": [
+        "115120"
+      ],
+      "urls": [
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0808&q=1",
+        "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=117&s=0808&q=1"
+      ],
+      "relative_path": "考古題庫/犯罪防治學系矯治組/115年/諮商與矯正輔導/試題.pdf",
+      "bytes": 108629,
+      "sha256": "274d45133ce6d7c135e29b2e1badd8a288dac42d87f70f31c1c9db98a24874a2",
+      "cached": false
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "metadata": {
+    "exam_type": "115",
+    "level": "三等",
+    "subject": "情報學（含各國安全制度）",
+    "exam_time": "2 小時 座號：",
+    "code": "50230",
+    "official_subject": "情報學(含各國安全制度)",
+    "path_subject": "情報學(含各國安全制度)",
+    "category_membership": "公共安全學系情報組",
+    "categories": [
+      "公共安全學系情報組"
+    ]
+  },
+  "notes": [
+    "※注意：禁止使用電子計算器。",
+    "不必抄題，作答時請將試題題號及答案依照順序寫在試卷上，於本試題上作答者，不予計分。",
+    "本科目除專門名詞或數理公式外，應使用本國文字作答。"
+  ],
+  "sections": [],
+  "questions": [
+    {
+      "number": "一",
+      "type": "essay",
+      "stem": "情報分析上的「競爭性假設分析法」(Analysis of Competing Hypotheses,\nACH)是美國 CIA 使用最為廣泛的情報分析方法之一。請解釋何謂「競爭\n性假設分析法」?「競爭性假設分析法」應該採取那些具體步驟?(25 分)",
+      "section": null
+    },
+    {
+      "number": "二",
+      "type": "essay",
+      "stem": "在目前的數位網路時代,公開來源的情報有其價值,由民眾自願提供的\n「群眾外包情報」(Crowdsourced Intelligence),已逐漸受到情報與執法\n機關、甚至是國際組織或非政府組織的高度重視與運用。「群眾外包情\n報」和傳統情報機構封閉的運作方式有什麼差異及優勢呢?「群眾外包\n情報」的運用有何限制及須謹慎運用的問題呢?(25 分)",
+      "section": null
+    },
+    {
+      "number": "三",
+      "type": "essay",
+      "stem": "「千沙理論」(Thousand Grains of Sand Theory)是近年來常用來解釋中\n共如何在國內外(包括臺灣)建立跨越政治、社會、科技與金流的「多\n軸化滲透體系」來做情報蒐集。請分析其主要運作及實務應用的機制,\n並評估其成效與爭議。(25 分)",
+      "section": null
+    },
+    {
+      "number": "四",
+      "type": "essay",
+      "stem": "情報資訊共享(Intelligence Information Sharing)是組織為了達成協作、\n提高效率或加強安全等目的。然而在實務運作上,常見情報機關不願分\n享情報,請分析其原因為何?並請就如何解決情報分享之障礙的方法,\n申述己見。(25 分)",
+      "section": null
+    }
+  ],
+  "year": 115,
+  "category": "公共安全學系情報組",
+  "subject": "情報學(含各國安全制度)",
+  "source_pdf": "考古題庫\\公共安全學系情報組\\115年\\情報學(含各國安全制度)\\試題.pdf",
+  "file_type": "試題",
+  "_quality": {
+    "score": 1.0,
+    "issues": [],
+    "strategies_tried": [
+      "pdfplumber"
+    ]
+  },
+  "categories": [
+    "公共安全學系情報組"
+  ]
+}

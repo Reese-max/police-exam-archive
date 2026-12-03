@@ -29,8 +29,8 @@ test.describe('首頁', () => {
 
   test('Hero 統計區應顯示最新類科、試卷與題目數', async ({ page }) => {
     await expect(page.locator('#statCategories')).toHaveText('17');
-    await expect(page.locator('#statPapers')).toHaveText('1,180');
-    await expect(page.locator('#statQuestions')).toHaveText('24,876');
+    await expect(page.locator('#statPapers')).toHaveText('1,205');
+    await expect(page.locator('#statQuestions')).toHaveText('25,359');
   });
 
   test('暗色模式切換（首頁）', async ({ page }) => {

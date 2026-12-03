@@ -30,7 +30,7 @@ def test_search_index_preserves_passages_and_memberships(tmp_path):
 
 def test_all_115_documents_have_official_subject_and_categories():
     paths = sorted(DATA.glob("*/115年/*/試題.json"))
-    assert len(paths) == 90
+    assert len(paths) == 115
     for path in paths:
         document = json.loads(path.read_text(encoding="utf-8"))
         metadata = document["metadata"]

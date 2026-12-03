@@ -2,9 +2,9 @@
   "schema_version": 1,
   "scope": "三等警察特考內軌 17 類科",
   "category_count": 17,
-  "paper_count": 1180,
-  "question_count": 24876,
-  "searchable_question_count": 23659,
+  "paper_count": 1205,
+  "question_count": 25359,
+  "searchable_question_count": 24142,
   "groups": {
     "A": {
       "category_count": 7,
@@ -14,9 +14,9 @@
     },
     "B": {
       "category_count": 10,
-      "papers": 732,
-      "questions": 15504,
-      "searchable_questions": 14772
+      "papers": 757,
+      "questions": 15987,
+      "searchable_questions": 15255
     }
   },
   "categories": {
@@ -71,9 +71,9 @@
       "searchable_questions": 1231
     },
     "公共安全學系情報組": {
-      "papers": 54,
-      "questions": 972,
-      "searchable_questions": 972
+      "papers": 60,
+      "questions": 1089,
+      "searchable_questions": 1089
     },
     "犯罪防治學系預防組": {
       "papers": 70,
@@ -81,9 +81,9 @@
       "searchable_questions": 1231
     },
     "犯罪防治學系矯治組": {
-      "papers": 72,
-      "questions": 774,
-      "searchable_questions": 774
+      "papers": 80,
+      "questions": 860,
+      "searchable_questions": 860
     },
     "國境警察學系境管組": {
       "papers": 70,
@@ -91,9 +91,9 @@
       "searchable_questions": 1231
     },
     "國境警察學系移民組": {
-      "papers": 126,
-      "questions": 3186,
-      "searchable_questions": 3186
+      "papers": 137,
+      "questions": 3466,
+      "searchable_questions": 3466
     },
     "行政管理學系": {
       "papers": 70,

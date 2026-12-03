@@ -1,0 +1,696 @@
+{
+  "metadata": {
+    "level": "三等",
+    "subject": "法學知識與英文（包括中華民國憲法、法學緒論、英文）",
+    "exam_time": "1 小時 座號：",
+    "official_subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+    "path_subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+    "category_membership": "犯罪防治學系矯治組",
+    "categories": [
+      "犯罪防治學系矯治組"
+    ]
+  },
+  "notes": [
+    "※注意：本試題為單一選擇題，請選出一個正確或最適當答案。",
+    "本科目共50題，每題2分，須用2B鉛筆在試卡上依題號清楚劃記，於本試題上作答者，不予計分。",
+    "禁止使用電子計算器。"
+  ],
+  "sections": [],
+  "questions": [
+    {
+      "number": 1,
+      "type": "choice",
+      "stem": "下列何者不是司法院憲法解釋宣示的修憲界限?",
+      "section": null,
+      "options": {
+        "A": "民主共和國原則",
+        "B": "人民基本權之核心內涵",
+        "C": "基本國策中關於教育科學文化預算比例下限之規定",
+        "D": "權力分立與制衡原則"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 2,
+      "type": "choice",
+      "stem": "下列何規定不涉及人身自由的限制?",
+      "section": null,
+      "options": {
+        "A": "販賣第一級毒品者,處死刑或無期徒刑",
+        "B": "受徒刑之執行完畢,5年以內故意再犯有期徒刑以上之罪者,為累犯,加重本刑至二分之一",
+        "C": "有犯罪之習慣或因遊蕩或懶惰成習而犯罪者,於刑之執行前,令入勞動場所,強制工作",
+        "D": "臺灣地區無戶籍人民申請在臺灣地區長期居留得不予許可、撤銷其許可、撤銷或註銷其戶籍,並限期離境"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 3,
+      "type": "choice",
+      "stem": "下列那一項基本權利,受憲法絕對保障?",
+      "section": null,
+      "options": {
+        "A": "生存權",
+        "B": "人身自由",
+        "C": "人格權",
+        "D": "內在信仰自由"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 4,
+      "type": "choice",
+      "stem": "依司法院憲法解釋,下列團體之設立,何者不受結社自由保障?",
+      "section": null,
+      "options": {
+        "A": "工會",
+        "B": "政黨",
+        "C": "行政法人",
+        "D": "學術性社團"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 5,
+      "type": "choice",
+      "stem": "依司法院憲法解釋,集會遊行法第6條禁止在國際機場港口舉行集會、遊行,此一規定是否合憲?",
+      "section": null,
+      "options": {
+        "A": "此一禁止規定乃為維護社會秩序或增進公共利益所必要,故屬合憲",
+        "B": "集會自由受憲法絕對保障,故集會遊行法此一禁止規定,已被宣告違憲立即失效",
+        "C": "集會自由之限制乃是憲法保留事項,故集會遊行法此一禁止規定,已被宣告違憲立即失效",
+        "D": "集會遊行法此一禁止規定,違反比例原則,應屬違憲,立法機關應儘速完成修正"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 6,
+      "type": "choice",
+      "stem": "依據司法實務見解,關於訴訟權,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "刑事訴訟法第 17 條第 8 款規定所稱法官「曾參與前審之裁判者」,係指法官就同一案件之審級救濟程 序,「曾參與下級審之裁判」,不包括「曾參與發回更審前同審級法院之裁判」",
+        "B": "刑事訴訟法相關規定,未將律師或辯護人與被告間基於憲法保障秘密自由溝通權之行使而生之文件資 料,排除於得搜索、扣押之外,合憲",
+        "C": "最高行政法院 103 年 8 月份第 1 次庭長法官聯席會議決議:「外籍配偶申請居留簽證經主管機關駁回, 本國配偶......提起課予義務訴訟,行政法院應駁回其訴」,並未排除本國(籍)配偶以其與外籍配偶共 同經營婚姻生活之婚姻自由受限制為由,例外依行政訴訟法第4條規定提起撤銷訴訟之可能",
+        "D": "法院裁定被告延長羈押,其辯護人得為被告獨立提起抗告"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 7,
+      "type": "choice",
+      "stem": "依司法院憲法解釋,關於我國司法體制以及行政救濟制度,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "公務員對於管理措施或有關工作條件之處置,經依公務人員保障法提起申訴再申訴未獲救濟後,若認其 權利受違法侵害,仍得續行向行政法院提起救濟",
+        "B": "由公務員懲戒委員會改制成為懲戒法院可知,以往公務員懲戒委員會委員,並非憲法上法官",
+        "C": "保全制度屬於司法權的核心權能,其制度內涵得由司法自主形成,不屬於法律保留的範圍",
+        "D": "基於有侵害即有救濟的法理,公權力對人民的干預縱使顯屬輕微,只要人民感到不服,仍應許其提起行政救濟"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 8,
+      "type": "choice",
+      "stem": "依司法院憲法解釋,關於人民應考試服公職權,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "各級民意代表屬於憲法第18條所稱之公職",
+        "B": "我國現行公務人員考試制度採「考用合一」政策",
+        "C": "兼具外國國籍者,仍得擔任公立醫院院長",
+        "D": "應考試服公職之權,其實質內涵為平等權與工作權"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 9,
+      "type": "choice",
+      "stem": "人民受下列何種教育,不屬於憲法第21條及第160條之保障範圍?",
+      "section": null,
+      "options": {
+        "A": "國民補習教育",
+        "B": "國民中學教育",
+        "C": "國家高等教育",
+        "D": "國民小學教育"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 10,
+      "type": "choice",
+      "stem": "關於法律明確性,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "一般人民日常生活與經驗語言與法律的語言有別,不得作為明確性的判斷依據",
+        "B": "一般受規範者縱無法完全確知,若可合理期待透過專業人士的告知義務而有合理程度的預見,仍符合明確性",
+        "C": "若實際上已經累積諸多案例可供參考,仍符合明確性",
+        "D": "法律文義於個案中最終可由司法審查予以確認"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 11,
+      "type": "choice",
+      "stem": "若立法院修改稅捐稽徵法,欠稅者限制出境將適用法官保留原則,依司法院憲法解釋,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "限制出境適用法官保留原則,係為了落實憲法第8條之要求",
+        "B": "限制出境若適用法官保留原則,則人民不服限制出境之處分,自應有提審法之適用",
+        "C": "限制出境為遷徙自由之限制,應有法官保留原則之適用",
+        "D": "限制出境適用法官保留原則,係立法政策之決定,非憲法要求"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 12,
+      "type": "choice",
+      "stem": "依憲法及增修條文規定,有關中央政府預算案,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "行政院應於會計年度開始3個月前,將下年度預算案提出於立法院",
+        "B": "預算案是以具體數字記載政府機關維持正常運作及執行各項施政計畫所需經費",
+        "C": "預算案每一年度實施一次後即失效力",
+        "D": "預算案可由行政院或立法院提出"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 13,
+      "type": "choice",
+      "stem": "依憲法規定,下列何者為立法院之職權?",
+      "section": null,
+      "options": {
+        "A": "對行政院院長之人事同意權",
+        "B": "對公民連署提出之總統罷免案之議決權",
+        "C": "對憲法法庭提議之總統彈劾案之議決權",
+        "D": "對行政院院長不信任案之表決權"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 14,
+      "type": "choice",
+      "stem": "依憲法有關中央與地方權限之規定,下列直轄市地方自治條例規定之內容,何者合憲?",
+      "section": null,
+      "options": {
+        "A": "本市市民滿17歲者得結婚",
+        "B": "於本市犯公然侮辱罪者,不罰",
+        "C": "於本市公園未經許可餵養流浪動物者,處新臺幣1,000元以下罰鍰",
+        "D": "本市市民財產上爭訟,標的在新臺幣10,000元以下者,由本市所設之市民法院為第一審管轄法院"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 15,
+      "type": "choice",
+      "stem": "下列何者不屬於憲法及憲法增修條文所揭示社會國原則之內涵?",
+      "section": null,
+      "options": {
+        "A": "扶植自耕農",
+        "B": "實施平均地權",
+        "C": "促成農業之工業化",
+        "D": "推行衛生保健事業及公醫制度"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 16,
+      "type": "choice",
+      "stem": "關於法規的訂定,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "各機關依法律授權訂定的命令,於發布後應即送立法院",
+        "B": "主管機關廢止其主管業務之命令,應送立法院備查",
+        "C": "法規命令之訂定,得由人民提議為之",
+        "D": "行政機關訂定法規命令,得依職權舉行聽證"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 17,
+      "type": "choice",
+      "stem": "針對行政法規之廢止或變更,下列何者不屬於信賴不值得保護之事由?",
+      "section": null,
+      "options": {
+        "A": "經廢止或變更之法規有重大明顯違反上位規範情形",
+        "B": "法規係因主張權益受害者以不正當方法而發布",
+        "C": "法規係因主張權益受害者提供不正確資料而發布",
+        "D": "舊法規定有實施期間而期間屆滿後發布新規定"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 18,
+      "type": "choice",
+      "stem": "下列何者屬於刑法上的公務員?",
+      "section": null,
+      "options": {
+        "A": "台灣中油公司的職員",
+        "B": "台灣電力公司的職員",
+        "C": "台灣自來水公司的職員",
+        "D": "區公所的里幹事"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 19,
+      "type": "choice",
+      "stem": "丙在樹林裡看見前方灌木叢有動靜,以為是野豬,故以獵槍射殺之,結果誤殺同來打獵的丁。就丁之死亡 結果,丙之行為應如何論罪?",
+      "section": null,
+      "options": {
+        "A": "等價打擊錯誤,構成殺人未遂罪",
+        "B": "不等價打擊錯誤,構成過失致死罪",
+        "C": "等價客體錯誤,構成殺人既遂罪",
+        "D": "不等價客體錯誤,構成過失致死罪"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 20,
+      "type": "choice",
+      "stem": "因天災、事變或突發事件,雇主認有繼續工作之必要而停止勞動基準法第 36 條至第 38 條所定勞工之假 期,停止假期之工資應如何處理?",
+      "section": null,
+      "options": {
+        "A": "應加發半數工資",
+        "B": "應加給3分之2以上工資",
+        "C": "應加倍發給工資",
+        "D": "應由雇主指定補休代替加發工資"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 21,
+      "type": "choice",
+      "stem": "下列何者屬性別平等工作法所規範之工作場所性騷擾?",
+      "section": null,
+      "options": {
+        "A": "受僱者A參加公司尾牙,在尾牙聚餐中,同事B喝醉強吻A",
+        "B": "受僱者C在上班時,突然收到陌生人D傳來的LINE訊息,裡面都是不雅圖片,C感到非常不舒服、被冒犯",
+        "C": "受僱者 E 在上班時,用公司的電腦播放 A 片,並邀請同事 F 一同觀看,F 接受 E 的邀約,兩人一同在 公司觀看A片",
+        "D": "受僱者G對同事H頗有好感,希望能發展辦公室戀情,邀約H吃飯看電影,遭到H拒絕"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 22,
+      "type": "choice",
+      "stem": "關於人民得聲請憲法法庭裁判之案件類型,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "裁判憲法審查",
+        "B": "統一解釋法律及命令",
+        "C": "法規範憲法審查",
+        "D": "政黨違憲解散"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 23,
+      "type": "choice",
+      "stem": "依公職人員選舉罷免法規定,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "公職人員之罷免案得由原選舉區選舉人,向選舉委員會提出",
+        "B": "就職未滿一年之公職人員不得罷免",
+        "C": "當選全國不分區之立法委員,不得罷免",
+        "D": "公務員得為罷免案之提議人"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 24,
+      "type": "choice",
+      "stem": "下列何種並非民法所規定之遺囑方式?",
+      "section": null,
+      "options": {
+        "A": "代筆遺囑",
+        "B": "口授遺囑",
+        "C": "自書遺囑",
+        "D": "見證遺囑"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 25,
+      "type": "choice",
+      "stem": "最高法院某一法庭在審理民事案件過程中,發現其將採取的法律意見與過去其他法庭已經公布判決之法律 意見不同。此時該法庭應該如何處理此一問題?",
+      "section": null,
+      "options": {
+        "A": "如果過去其他法庭的法律意見已被採納為判例要旨,須遵守",
+        "B": "請最高法院院長召開民事庭長會議,由民事庭長共同開會決定該爭議如何處理",
+        "C": "聲請憲法法庭進行裁判,由大法官針對不同法庭之間意見爭論,進行統一解釋",
+        "D": "應以裁定敘明理由,提案予民事大法庭裁判"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 26,
+      "type": "choice",
+      "stem": "目的解釋,係指以法律規範目的,闡釋法律疑義之方法。任何法律均有其意欲實現之目的,解釋法律應以 貫徹目的為主要任務。下列何者,非屬確認法律目的之手段?",
+      "section": null,
+      "options": {
+        "A": "自法律所設名稱中確認",
+        "B": "自法律所明定之立法目的確認",
+        "C": "從立法院多數黨的黨綱內容確認",
+        "D": "自立法相關資料中確認"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 27,
+      "type": "choice",
+      "stem": "依憲法訴訟法規定,關於暫時處分之敘述,下列何者正確?",
+      "section": null,
+      "options": {
+        "A": "丙得要求A法人履行L租賃契約",
+        "B": "M租賃契約對A法人生效",
+        "C": "甲無A法人的代表權",
+        "D": "乙無A法人的代表權"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 28,
+      "type": "choice",
+      "stem": "A 社團法人董事卸任，社員總會進行董事改選，原任董事甲敗選，乙獲改選為新任董事。在乙辦理董事變 更登記前，甲代表A 法人與屋主丙簽訂L 辦公室的租賃契約，同時乙亦代表A 法人與屋主丁簽訂M 辦公 室的租賃契約。下列敘述，何者與民法規定不符？",
+      "options": {
+        "A": "丙得要求A 法人履行L 租賃契約",
+        "B": "M 租賃契約對A 法人生效",
+        "C": "甲無A 法人的代表權",
+        "D": "乙無A 法人的代表權"
+      },
+      "answer": "D",
+      "section": "乙、測驗題",
+      "_recovered_from_pdf_page": 3
+    },
+    {
+      "number": 29,
+      "type": "choice",
+      "stem": "甲與乙為夫妻,甲對乙有新臺幣(以下同)500萬元之借款債權,對乙之兄丙亦有200萬元之借款債權。 依民法有關時效之規定,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "甲對乙及丙各有15年之債權請求權時效",
+        "B": "甲對丙之債權,於時效開始起算5年後,因丙對甲之請求清償,承認於2年後償還者,時效中斷",
+        "C": "甲向丙請求清償債權,甲於請求後6個月內不起訴,時效亦為中斷",
+        "D": "甲對乙之債權請求權,已滿15年之時效而未為行使時,因甲乙仍為夫妻,故時效仍未完成"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 30,
+      "type": "choice",
+      "stem": "股東會之召集程序或其決議方法,違反法令或章程時,其法律效果如何?",
+      "section": null,
+      "options": {
+        "A": "決議無效",
+        "B": "股東得自決議之日起30日內,訴請法院確認其決議無效",
+        "C": "股東得自決議之日起30日內,向主管機關申請撤銷其決議",
+        "D": "股東得自決議之日起30日內,訴請法院撤銷其決議"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 31,
+      "type": "choice",
+      "stem": "Thenotoriouscandidate's speech was full of vague generalizations,offeringno______solutionstotheproblem.",
+      "section": null,
+      "options": {
+        "A": "obscure",
+        "B": "concrete",
+        "C": "doubtful",
+        "D": "indistinct"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 32,
+      "type": "choice",
+      "stem": "The government's new well-acclaimed policyseeks toimprove people's lives by______the gap betweentherich andthepoor.",
+      "section": null,
+      "options": {
+        "A": "widening",
+        "B": "bridging",
+        "C": "advancing",
+        "D": "maintaining"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 33,
+      "type": "choice",
+      "stem": "Spreading false information on social media can seriously ______public trust in official institutions, making it harder for people to distinguish facts from misinformation.",
+      "section": null,
+      "options": {
+        "A": "enhance",
+        "B": "restore",
+        "C": "strengthen",
+        "D": "undermine"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 34,
+      "type": "choice",
+      "stem": "His______aboutdifferentculturesinspiredhimtotraveltomanycountriesandlearnnewlanguages.",
+      "section": null,
+      "options": {
+        "A": "cruelty",
+        "B": "curiosity",
+        "C": "hostility",
+        "D": "casualty"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 35,
+      "type": "choice",
+      "stem": "Youngchildrenhavealimitedconcentration______andcan’t focus on one activity for a long time.",
+      "section": null,
+      "options": {
+        "A": "scale",
+        "B": "spot",
+        "C": "slot",
+        "D": "span"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 36,
+      "type": "choice",
+      "stem": "Analystsestimatesalescouldreach$300millionayearonceregulatory______areclearedandfullmarketinggets underway.",
+      "section": null,
+      "options": {
+        "A": "hurdles",
+        "B": "pillars",
+        "C": "rebates",
+        "D": "esteems"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 37,
+      "type": "choice",
+      "stem": "Awareofthepotentialconsequences,hefounditimpossibletoresisttheoverwhelming______tocheckhisphone during the important meeting.",
+      "section": null,
+      "options": {
+        "A": "compensation",
+        "B": "determination",
+        "C": "frustration",
+        "D": "temptation"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 38,
+      "type": "choice",
+      "stem": "Research has frequently discussed the potential ______consequences of lack of exercise, stressing its threat on our health.",
+      "section": null,
+      "options": {
+        "A": "evolutionary",
+        "B": "deferential",
+        "C": "detrimental",
+        "D": "revolutionary"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 39,
+      "type": "choice",
+      "stem": "Theflightmadeanemergencylandingafterexperiencingsevere______thatinjureddozensofpassengers.",
+      "section": null,
+      "options": {
+        "A": "hydration",
+        "B": "turbulence",
+        "C": "magnitude",
+        "D": "deprecation"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 40,
+      "type": "choice",
+      "stem": "Teachersmayencouragetheirstudentsto______morepersuasivelanguageintotheirwritingsoastoconvincethe audience of their viewpoints effectively.",
+      "section": null,
+      "options": {
+        "A": "Through",
+        "B": "As",
+        "C": "Upon",
+        "D": "Since 請依下文回答第46題至第50題: The construction of the Egyptian pyramids has long fascinated historians, engineers, and spiritual seekers alike. While mainstream archaeology attributes these monumental structures to skilled labor and stone tools, the Seth Material—a series of spiritual teachings said to be received by jane roberts in the 1960s and 70s through atrance-like state—offers a radically different explanation. According to the Seth Material, the pyramids were not built through physicalexertionalone,but by employing a forgotten mastery of“innersound”and consciousness to manipulate matter. These th material suggests that ancient egyptians understood how to use sound not just as a sensory experience but as a force capable of altering matter’s density. This allowed massive stone blocks to be lifted without traditional machinery.Inaddition,the Seth Materialintroducedtheconceptof“coordinatepoints,”specificlocationsinspace-time where consciousness and physical reality intersect more readily. These energetic zones could have allowed ancient builders to assemble structures with greater ease—possibly using focused thought or conscious will rather than just tools andlabor.Fromthisview,the pyramids were more than tombs;theyweremulti-dimensionaltools,perhapsevenserving as gateways between physical and non-physicalrealms. Thistheory,whileunconventional,invites several positive interpretations.Itchallengesmaterialistassumptionsand encourages expansive thinking about human potential and the spiritual dimensions of ancient technology.Thenotionof using sound and mental focus to shape reality echoes concepts found in other ancient wisdom traditions,suchas Tibetan monks chanting to move objects. Some contemporaryresearchers have even explored whether the pyramids’locations correspond with subtle Earth energies, lending a degree of speculative support to the coordinate point concept. At the very least, the whole theory adds symbolic value, portraying the pyramids as the result of a civilization deeply in tune withtheuniverse,notjustwithstone. However,these ideas are met with strong skepticism in academic circles.Thereisnophysicalorhistoricalevidence of tools or knowledge that could manipulate matter through consciousness. The Seth Material, being channeled, lacks peer-reviewed validation and relies heavily on belief and interpretation. Moreover, critics argue that attributing ancient achievements to mystical forces can undermine the ingenuity and labor of real human workers,engineers,andsocieties who demonstrated incredible organizational and technical skill for their time. In essence, while the Seth Material offers a poetic and metaphysically rich perspective, it remains speculative and largely unsupported by conventional science. Still, its imaginative framework can inspire new ways of thinking about what ancient civilizations might have known—and what we have yet to rediscover."
+      },
+      "answer": "C"
+    },
+    {
+      "number": 41,
+      "type": "choice",
+      "stem": "請依上文選出第 41 題空格最適當的答案。",
+      "options": {
+        "A": "for the sake of working",
+        "B": "without much effort",
+        "C": "on account of the setback",
+        "D": "in spite of the convenience"
+      },
+      "section": "乙、測驗題",
+      "passage": "： In the modern era, traveling has become significantly more accessible, primarily due to technological advancements and expansive transport networks. Nowadays, travelers can arrange accommodations, reserve flights, and navigate foreign cities via digital platforms . No longer are they required to to a more conventional means of seeking help from local travel agencies and tour operators, which is more time consuming and costly. Nonetheless, the proliferation of budget airlines and mass tourism brought about by modern tourism has engendered surprising , notably environmental degradation and cultural assimilation. , it is obligatory for travelers to adopt responsible practices, such as minimizing waste and respecting local customs. conscious efforts, tourists can uphold sustainable tourism and preserve the integrity of destinations for future generations.",
+      "answer": "B"
+    },
+    {
+      "number": 42,
+      "type": "choice",
+      "stem": "請依上文選出第 42 題空格最適當的答案。",
+      "options": {
+        "A": "attach",
+        "B": "amount",
+        "C": "refrain",
+        "D": "resort"
+      },
+      "section": "乙、測驗題",
+      "passage": "： In the modern era, traveling has become significantly more accessible, primarily due to technological advancements and expansive transport networks. Nowadays, travelers can arrange accommodations, reserve flights, and navigate foreign cities via digital platforms . No longer are they required to to a more conventional means of seeking help from local travel agencies and tour operators, which is more time consuming and costly. Nonetheless, the proliferation of budget airlines and mass tourism brought about by modern tourism has engendered surprising , notably environmental degradation and cultural assimilation. , it is obligatory for travelers to adopt responsible practices, such as minimizing waste and respecting local customs. conscious efforts, tourists can uphold sustainable tourism and preserve the integrity of destinations for future generations.",
+      "answer": "D"
+    },
+    {
+      "number": 43,
+      "type": "choice",
+      "stem": "請依上文選出第 43 題空格最適當的答案。",
+      "options": {
+        "A": "advantages",
+        "B": "rewards",
+        "C": "impacts",
+        "D": "awards"
+      },
+      "section": "乙、測驗題",
+      "passage": "： In the modern era, traveling has become significantly more accessible, primarily due to technological advancements and expansive transport networks. Nowadays, travelers can arrange accommodations, reserve flights, and navigate foreign cities via digital platforms . No longer are they required to to a more conventional means of seeking help from local travel agencies and tour operators, which is more time consuming and costly. Nonetheless, the proliferation of budget airlines and mass tourism brought about by modern tourism has engendered surprising , notably environmental degradation and cultural assimilation. , it is obligatory for travelers to adopt responsible practices, such as minimizing waste and respecting local customs. conscious efforts, tourists can uphold sustainable tourism and preserve the integrity of destinations for future generations.",
+      "answer": "C"
+    },
+    {
+      "number": 44,
+      "type": "choice",
+      "stem": "請依上文選出第 44 題空格最適當的答案。",
+      "options": {
+        "A": "Consequently",
+        "B": "Presumably",
+        "C": "Subsequently",
+        "D": "Deliberately"
+      },
+      "section": "乙、測驗題",
+      "passage": "： In the modern era, traveling has become significantly more accessible, primarily due to technological advancements and expansive transport networks. Nowadays, travelers can arrange accommodations, reserve flights, and navigate foreign cities via digital platforms . No longer are they required to to a more conventional means of seeking help from local travel agencies and tour operators, which is more time consuming and costly. Nonetheless, the proliferation of budget airlines and mass tourism brought about by modern tourism has engendered surprising , notably environmental degradation and cultural assimilation. , it is obligatory for travelers to adopt responsible practices, such as minimizing waste and respecting local customs. conscious efforts, tourists can uphold sustainable tourism and preserve the integrity of destinations for future generations.",
+      "answer": "A"
+    },
+    {
+      "number": 45,
+      "type": "choice",
+      "stem": "請依上文選出第 45 題空格最適當的答案。",
+      "options": {
+        "A": "Through",
+        "B": "As",
+        "C": "Upon",
+        "D": "Since"
+      },
+      "section": "乙、測驗題",
+      "passage": "： In the modern era, traveling has become significantly more accessible, primarily due to technological advancements and expansive transport networks. Nowadays, travelers can arrange accommodations, reserve flights, and navigate foreign cities via digital platforms . No longer are they required to to a more conventional means of seeking help from local travel agencies and tour operators, which is more time consuming and costly. Nonetheless, the proliferation of budget airlines and mass tourism brought about by modern tourism has engendered surprising , notably environmental degradation and cultural assimilation. , it is obligatory for travelers to adopt responsible practices, such as minimizing waste and respecting local customs. conscious efforts, tourists can uphold sustainable tourism and preserve the integrity of destinations for future generations.",
+      "answer": "A"
+    },
+    {
+      "number": 46,
+      "type": "choice",
+      "stem": "Whichofthefollowingbestdescribestheoverallstructureofthispassage?",
+      "section": null,
+      "options": {
+        "A": "Aspiritualphilosophyadvocatingnon-materialisthistory.",
+        "B": "Atechnicalrejectionofpurelymetaphysicalassumptions.",
+        "C": "Abalancedcomparisonbetweentwocontrastingtheories.",
+        "D": "Achronologicalnarrationofpyramidconstructionmethods."
+      },
+      "answer": "C"
+    },
+    {
+      "number": 47,
+      "type": "choice",
+      "stem": "WhichofthefollowingisNOTdiscussedinthispassage?",
+      "section": null,
+      "options": {
+        "A": "Theclaimthatpyramidsfunctionedasastronomicalobservatories.",
+        "B": "Theconceptthatsoundwasusedtoalterthedensityofstoneblocks.",
+        "C": "Themainstreamviewthatskilledlaborandstonetoolsbuiltpyramids.",
+        "D": "Theconcernsthattheoriesinvolvinginnersoundlackempiricalsupport."
+      },
+      "answer": "A"
+    },
+    {
+      "number": 48,
+      "type": "choice",
+      "stem": "Accordingtothepassage,what purpose does the comparison to Tibetanmonksserve?",
+      "section": null,
+      "options": {
+        "A": "Provingthatsoundhasseldombeenusedtolevitateobjects.",
+        "B": "Refutingthe Seth Materialbypointingoutalternativeexplanations.",
+        "C": "Providinganexampleofsimilarmetaphysicalclaimsacrosscultures.",
+        "D": "Explainingwhy Easterntraditionshadbettertechnologythan Egyptians."
+      },
+      "answer": "C"
+    },
+    {
+      "number": 49,
+      "type": "choice",
+      "stem": "Accordingtothepassage,howdoesthe Seth Materialexplainpyramidsdifferentlyfromthetraditionalview?",
+      "section": null,
+      "options": {
+        "A": "Itproposesthatpyramidswereconstructedbyancientmachines.",
+        "B": "Itemphasizesthetechnologicaladvancementsofancient Egyptians.",
+        "C": "Itarguesthatalienswereresponsiblefortheconstructionofpyramids.",
+        "D": "Itsuggeststhatmentalfocusandsoundplayedaroleinbuildingpyramids."
+      },
+      "answer": "D"
+    },
+    {
+      "number": 50,
+      "type": "choice",
+      "stem": "Whichofthefollowingisdirectlyimpliedaboutthe Seth Material’s explanation of pyramid construction?",
+      "section": null,
+      "options": {
+        "A": "Itisrootedinforgottenancienttexts.",
+        "B": "Itreliesheavilyonarchaeologicalrelics.",
+        "C": "Itwaswidelyacceptedinthe1960sand70s.",
+        "D": "Itsuggestsarealitywherethoughtinfluencesmatter."
+      },
+      "answer": "D"
+    }
+  ],
+  "year": 115,
+  "category": "犯罪防治學系矯治組",
+  "subject": "法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+  "source_pdf": "考古題庫\\犯罪防治學系矯治組\\115年\\法學知識與英文(包括中華民國憲法、法學緒論、英文)\\試題.pdf",
+  "file_type": "試題",
+  "_quality": {
+    "score": 0.9,
+    "issues": [
+      "discontinuous_numbers"
+    ],
+    "strategies_tried": [
+      "pdfplumber"
+    ]
+  },
+  "_answer_source": "答案.pdf",
+  "_answers_merged": 50,
+  "categories": [
+    "犯罪防治學系矯治組"
+  ]
+}
