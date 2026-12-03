@@ -32,7 +32,7 @@ def read_source(path=None, url=DEFAULT_SOURCE_URL):
     if path is None:
         with urllib.request.urlopen(url, timeout=300) as response:
             payload = response.read()
-        if payload[:2] == b"PK":
+        if zipfile.is_zipfile(io.BytesIO(payload)):
             with zipfile.ZipFile(io.BytesIO(payload)) as archive:
                 return _read_zip(archive, url)
         return json.loads(payload.decode("utf-8-sig"))
@@ -44,20 +44,21 @@ def read_source(path=None, url=DEFAULT_SOURCE_URL):
 
 
 def merge_sources(sources):
-    """Laws and orders share one name space; a name found twice is ambiguous."""
-    laws, seen, dates = [], set(), []
+    """Laws and orders share one name space; extract_laws rejects a wanted name found twice."""
+    laws, seen, duplicates, dates = [], set(), set(), []
     for source in sources:
         if not isinstance(source, dict) or not isinstance(source.get("Laws"), list):
             raise ValueError("來源格式不符：缺少 Laws 清單")
         for law in source["Laws"]:
             name = law.get("LawName") if isinstance(law, dict) else None
             if name in seen:
-                raise ValueError(f"法規名稱在多個來源重複：{name}")
+                duplicates.add(name)
+                continue
             seen.add(name)
             laws.append(law)
-        if source.get("UpdateDate") not in dates:
-            dates.append(source.get("UpdateDate"))
-    return {"UpdateDate": " / ".join(str(date) for date in dates), "Laws": laws}
+        if source.get("UpdateDate") and source["UpdateDate"] not in dates:
+            dates.append(source["UpdateDate"])
+    return {"UpdateDate": " / ".join(map(str, dates)), "Laws": laws, "Duplicates": sorted(duplicates)}
 
 
 def normalize_article_no(value):
@@ -94,6 +95,9 @@ def extract_laws(data, names):
     if not isinstance(data, dict) or not isinstance(data.get("Laws"), list):
         raise ValueError("來源格式不符：缺少 Laws 清單")
     by_name = {law.get("LawName"): law for law in data["Laws"] if isinstance(law, dict)}
+    duplicated = [name for name in names if name in data.get("Duplicates", ())]
+    if duplicated:
+        raise ValueError("法規名稱在多個來源重複：" + "、".join(duplicated))
     missing = [name for name in names if name not in by_name]
     abandoned = [name for name in names
                  if name in by_name and str(by_name[name].get("LawAbandonNote") or "").strip()]

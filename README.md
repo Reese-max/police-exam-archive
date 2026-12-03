@@ -58,9 +58,11 @@ python scripts/rag/query.py "警察何時能攔人問身分" --db rag/index-e5.s
 ```
 
 現行法條取自全國法規資料庫開放資料，法規清單由 `rag/law_list.json` 限定；
-使用 `python scripts/rag/fetch_laws.py --source <ChLaw.json或law.zip>` 更新 `rag/laws.jsonl`，
-再以 `python scripts/rag/build_index.py --laws rag/laws.jsonl` 寫入題目索引 SQLite。
-目前法條資料日期為 2026/10/30（來源 `UpdateDate`），查詢預設附上最多 3 條相關法條，
+清單含法律與法規命令（辦法、標準、規則），因此 `python scripts/rag/fetch_laws.py` 預設下載兩份資料；
+使用本機檔案時要兩份都給：`--source <ChLaw.json或其ZIP> --source <ChOrder.json或其ZIP>`。
+更新 `rag/laws.jsonl` 後，再以 `python scripts/rag/build_index.py --laws rag/laws.jsonl` 寫入題目索引 SQLite
+（`update_index.py` 會自動帶入 `rag/laws.jsonl`）。
+目前收錄 63 部法規、6,772 條，法條資料日期為 2026/11/20（來源 `UpdateDate`），查詢預設附上最多 3 條相關法條，
 可用 `--law-k 0` 關閉。
 
 可選擇以 `python scripts/rag/query.py "問題" --answer` 產生 AI 整理回答；HF Space 提供
