@@ -1422,8 +1422,10 @@ def test_search_relaxes_everything_when_year_and_track_have_nothing(app, monkeyp
     monkeypatch.setattr(app, "options", {})
     results, _, _, warning = app._search_data("99年外事警察的考題")
     assert results == [{"question_id": "x"}]
-    assert [call.get("years") for call in calls] == [{99}, {99}, None]
-    assert calls[1].get("categories") is None and calls[2].get("categories") is None
+    assert [call.get("years") for call in calls] == [{99}, {99}, None, None]
+    # same year other tracks, then the track in other years, then nothing
+    assert calls[1].get("categories") is None and calls[2].get("categories") == {"外事警察", "外事警察學系"}
+    assert calls[3].get("categories") is None
     assert warning.startswith("考題資料中沒有99年外事警察的相關題目")
     assert "不限年度與類科" in warning
 
@@ -2105,3 +2107,52 @@ def test_a_filter_only_listing_is_not_flagged_low_confidence(app, monkeypatch):
     # a topic of its own still gets the notice
     results, _, _, warning = app._search_data("移民組的量子力學考題")
     assert results[0]["low_confidence"] and app.LOW_CONFIDENCE_NOTICE in warning
+
+
+@pytest.mark.parametrize(("query", "categories"), [
+    ("性侵害犯罪防治法第7條是什麼？", set()),
+    ("性侵害犯罪防治法的考題", set()),
+    ("刑法公共安全罪的考題", set()),
+    ("行政警察與司法警察的區別", set()),
+    ("交通警察可以攔車嗎", set()),
+    ("行政警察的考題", {"行政警察", "行政警察學系"}),
+    ("外事類科考題", {"外事警察", "外事警察學系"}),
+    ("國境警察移民組考題", {"國境警察學系移民組"}),
+    ("公共安全情報組的考題", {"公共安全學系情報組"}),
+    ("移民組", {"國境警察學系移民組"}),
+])
+def test_track_words_that_are_also_ordinary_terms_need_an_exam_context(app, query, categories):
+    assert app._exam_categories(query) == categories
+
+
+def test_filter_words_leave_no_filler_or_cut_topic_words(app):
+    assert app._drop_filters("列出112年行政警察的考題 那113年呢？") == "列出 考題"
+    assert app._drop_filters("行政警察的考題 那外事警察呢？") == "考題"
+    assert app._drop_filters("行政警察的和解") == "和解"
+    assert app._drop_filters("112年行政警察和外事警察的查證身分") == "查證身分"
+
+
+def test_chained_follow_ups_replace_the_earlier_year_and_track(app):
+    picked = app._topic(["112年行政警察考題", "那外事警察呢？", "那113年呢？"])
+    assert app._exam_years(picked) == {113}
+    assert app._exam_categories(picked) == {"外事警察", "外事警察學系"}
+    picked = app._topic(["112年行政警察考題", "那113年呢？", "那外事警察呢？"])
+    assert app._exam_years(picked) == {113}
+    assert app._exam_categories(picked) == {"外事警察", "外事警察學系"}
+
+
+def test_the_matching_paper_is_shown_first(app, monkeypatch):
+    shared = {"question_id": "x", "appears_in": [
+        {"year": 112, "category": "交通學系交通組"}, {"year": 111, "category": "行政警察"},
+        {"year": 112, "category": "行政警察"}]}
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            return [shared]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    results = app._search_data("列出112年行政警察的考題")[0]
+    assert results[0]["appears_in"][0] == {"year": 112, "category": "行政警察"}
+    assert shared["appears_in"][0]["category"] == "交通學系交通組"  # the retriever's copy is untouched
