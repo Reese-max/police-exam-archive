@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-08-23T05:27:45.936148+00:00",
+  "generated_at": "2026-12-03T21:12:03.535206+00:00",
   "coverage": {
     "first_year": 106,
     "last_year": 115,
@@ -18,12 +18,12 @@
     ]
   },
   "counts": {
-    "json_files": 2049,
-    "questions": 42518,
-    "choice": 36760,
-    "essay": 5758,
-    "categories": 49,
-    "subjects": 101
+    "json_files": 2074,
+    "questions": 43001,
+    "choice": 37175,
+    "essay": 5826,
+    "categories": 50,
+    "subjects": 103
   },
   "latest_import": {
     "year": 115,
