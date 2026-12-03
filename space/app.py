@@ -2,6 +2,7 @@
 
 import argparse
 import atexit
+import base64
 import hashlib
 import io
 import json
@@ -46,7 +47,8 @@ from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_
                        add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
                        load_abbreviations, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
-                    essay_enabled, generate_chat_answer, generate_essay)
+                    essay_enabled, generate_chat_answer, generate_essay, _chat_providers,
+                    _complete_text)
 
 
 executor = ThreadPoolExecutor(max_workers=1)
@@ -69,6 +71,12 @@ _REPORT_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+", 
 _REPORT_MOBILE = re.compile(r"(?<!\d)(?:\+?886[- ]?9\d{2}|09\d{2})[- ]?\d{3}[- ]?\d{3}(?!\d)")
 _REPORT_LANDLINE = re.compile(r"(?<!\d)0[2-8](?:[- ]?\d){7,8}(?!\d)")
 _REPORT_NATIONAL_ID = re.compile(r"(?<![A-Z0-9])[A-Z][12]\d{8}(?!\d)", re.IGNORECASE)
+_OCR_DATA_URL = re.compile(r"^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$")
+_OCR_MAX_BYTES = 5 * 1024 * 1024
+_OCR_SYSTEM_PROMPT = (
+    "只逐字轉寫圖片中的考試題目文字（題幹、選項、題號），保留換行；不要作答、不要解釋；"
+    "看不到題目就回『無法辨識題目』"
+)
 # "[題1]" anywhere, or a bare "題 3" only at the start; "選擇題 5 題", "題 107 年…" and
 # "條 10 …" are new questions (a bare number stays one digit, so "題 12" needs brackets).
 _SOURCE_REFERENCE = re.compile(r"[\[［【](?:題|條)\s*\d+[\]］】]|^\s*(?:題|條)\s*\d(?!\s*[\d年])")
@@ -560,6 +568,86 @@ def _answer_limit():
         return max(0, int(value))
     except ValueError:
         return 30
+
+
+def _decode_ocr_image(image_data_url):
+    match = _OCR_DATA_URL.fullmatch(image_data_url) if isinstance(image_data_url, str) else None
+    if not match:
+        raise ValueError("圖片格式不支援，請選擇 JPEG、PNG 或 WEBP 圖片")
+    encoded = match.group(2)
+    if len(encoded) > 4 * ((_OCR_MAX_BYTES + 2) // 3):
+        raise ValueError("圖片不得超過 5 MB")
+    try:
+        image = base64.b64decode(encoded, validate=True)
+    except (ValueError, base64.binascii.Error):
+        raise ValueError("圖片資料格式錯誤") from None
+    if len(image) > _OCR_MAX_BYTES:
+        raise ValueError("圖片不得超過 5 MB")
+    mime = match.group(1)
+    valid = (
+        image.startswith(b"\xff\xd8\xff") if mime == "jpeg" else
+        image.startswith(b"\x89PNG\r\n\x1a\n") if mime == "png" else
+        len(image) >= 12 and image.startswith(b"RIFF") and image[8:12] == b"WEBP"
+    )
+    if not valid:
+        raise ValueError("圖片內容與檔案格式不符或無法辨識")
+    return image
+
+
+def _recognize_image(image_data_url, *, client=None):
+    try:
+        _decode_ocr_image(image_data_url)
+    except ValueError as error:
+        return {"ok": False, "text": "", "message": str(error)}
+
+    providers = _chat_providers()
+    if not providers:
+        return {"ok": False, "text": "", "message": "AI 尚未設定，暫時無法辨識圖片"}
+    try:
+        timeout = float(os.environ.get("RAG_LLM_TIMEOUT", "180"))
+        if timeout <= 0:
+            raise ValueError
+    except ValueError:
+        return {"ok": False, "text": "", "message": "AI 逾時設定無效"}
+
+    ticket = (time.monotonic(), object())
+    limit = _answer_limit()
+    with _answer_lock:
+        cutoff = ticket[0] - _ANSWER_CACHE_SECONDS
+        while _answer_requests and _answer_requests[0][0] <= cutoff:
+            _answer_requests.popleft()
+        if limit is not None and len(_answer_requests) >= limit:
+            return {"ok": False, "text": "", "message": "辨識次數已達上限，請稍後再試"}
+        if limit is not None:
+            _answer_requests.append(ticket)
+
+    messages = [
+        {"role": "system", "content": _OCR_SYSTEM_PROMPT},
+        {"role": "user", "content": [
+            {"type": "text", "text": "請逐字辨識這張圖片中的考試題目。"},
+            {"type": "image_url", "image_url": {"url": image_data_url, "detail": "high"}},
+        ]},
+    ]
+    try:
+        text, reason = _complete_text(messages, providers, client, timeout)
+    except Exception as error:
+        print(f"image OCR failed: {type(error).__name__}", file=sys.stderr)
+        text, reason = "", "AI 辨識暫時失敗，請稍後再試"
+    if not text:
+        with _answer_lock:
+            try:
+                _answer_requests.remove(ticket)
+            except ValueError:
+                pass
+        return {"ok": False, "text": "", "message": reason or "AI 辨識暫時失敗，請稍後再試"}
+    text = text.strip()[:2000]
+    if text == "無法辨識題目":
+        return {"ok": False, "text": "", "message": text}
+    return {"ok": True, "text": text, "message": "辨識完成"}
+
+
+def ocr_image(image_data_url):
+    return _recognize_image(image_data_url)
 
 
 def index_path():
@@ -1780,6 +1868,9 @@ def main():
 
         gr.on([report_trigger.click], _report_with_request,
               inputs=[*report_inputs, report_ids], outputs=[report_output], api_name="report_error")
+        ocr_input = gr.Textbox(visible=False)
+        ocr_output = gr.JSON(visible=False)
+        ocr_input.submit(ocr_image, inputs=ocr_input, outputs=ocr_output, api_name="ocr_image")
     host = os.environ.get("RAG_HOST", "0.0.0.0" if os.environ.get("SPACE_ID") else "127.0.0.1")
     demo.queue(default_concurrency_limit=1).launch(
         server_name=host, server_port=int(os.environ.get("RAG_PORT", "7860")), show_error=True)

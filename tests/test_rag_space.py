@@ -2032,6 +2032,77 @@ def test_chat_model_error_refunds_quota_and_falls_back_to_search_results(app, mo
     assert not app._answer_requests
 
 
+def _ocr_png_data_url(image=b"\x89PNG\r\n\x1a\n"):
+    import base64
+    return "data:image/png;base64," + base64.b64encode(image).decode("ascii")
+
+
+class _FakeOcrClient:
+    def __init__(self, text=None, error=None):
+        self.text = text
+        self.error = error
+        self.messages = None
+
+    def complete(self, messages, **kwargs):
+        self.messages = messages
+        if self.error:
+            raise self.error
+        return {"choices": [{"message": {"content": self.text}}]}
+
+
+def test_ocr_image_validates_mime_magic_and_five_megabyte_limit(app, monkeypatch):
+    import base64
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+
+    assert app.ocr_image("https://example.com/question.png")["ok"] is False
+    assert app.ocr_image("data:image/jpeg;base64," + base64.b64encode(b"not jpeg").decode())["ok"] is False
+    oversized = b"\xff\xd8\xff" + b"x" * app._OCR_MAX_BYTES
+    result = app.ocr_image("data:image/jpeg;base64," + base64.b64encode(oversized).decode())
+    assert result == {"ok": False, "text": "", "message": "圖片不得超過 5 MB"}
+
+
+def test_ocr_image_sends_high_detail_image_and_truncates(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    monkeypatch.setenv("RAG_LLM_MAX_PER_HOUR", "10")
+    client = _FakeOcrClient("  題目\n" + "字" * 2100 + "  ")
+
+    result = app._recognize_image(_ocr_png_data_url(), client=client)
+
+    assert result["ok"] and len(result["text"]) == 2000
+    assert client.messages[0]["content"] == app._OCR_SYSTEM_PROMPT
+    content = client.messages[1]["content"]
+    image = next(item for item in content if item["type"] == "image_url")
+    assert image["image_url"]["detail"] == "high"
+    assert image["image_url"]["url"] == _ocr_png_data_url()
+    assert len(app._answer_requests) == 1
+
+
+def test_ocr_image_respects_shared_hourly_limit_and_missing_ai(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    monkeypatch.setenv("RAG_LLM_MAX_PER_HOUR", "1")
+    app._answer_requests.append((app.time.monotonic(), object()))
+    client = _FakeOcrClient("題目")
+
+    result = app._recognize_image(_ocr_png_data_url(), client=client)
+
+    assert result["message"] == "辨識次數已達上限，請稍後再試"
+    assert client.messages is None
+    monkeypatch.setattr(app, "_chat_providers", lambda: [])
+    app._answer_requests.clear()
+    assert app.ocr_image(_ocr_png_data_url())["message"] == "AI 尚未設定，暫時無法辨識圖片"
+
+
+def test_ocr_image_reports_provider_failure_and_unrecognizable_photo(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    monkeypatch.setenv("RAG_LLM_MAX_PER_HOUR", "2")
+    failed = app._recognize_image(_ocr_png_data_url(), client=_FakeOcrClient(error=OSError("fake")))
+    assert not failed["ok"] and failed["text"] == ""
+    assert not app._answer_requests
+
+    unreadable = app._recognize_image(_ocr_png_data_url(), client=_FakeOcrClient("無法辨識題目"))
+    assert unreadable == {"ok": False, "text": "", "message": "無法辨識題目"}
+
+
 def test_chat_without_api_key_returns_retrieval_only_without_model_call(app, monkeypatch):
     monkeypatch.delenv("RAG_LLM_API_KEY", raising=False)
     _set_chat_search(app, monkeypatch)
