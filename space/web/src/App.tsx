@@ -2,16 +2,25 @@ import {
   AuiConfig,
   AssistantRuntimeProvider,
   Suggestions,
+  useAui,
+  useAuiState,
   useLocalRuntime,
   type ChatModelAdapter,
   type ThreadMessage,
 } from '@assistant-ui/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { Button } from '@/components/ui/button'
 import {
   Thread,
   type ThreadComponents,
 } from '@/components/assistant-ui/elements/thread.aui'
-import { isPending, streamChat } from './gradio'
+import { DownloadIcon, SquarePenIcon } from 'lucide-react'
+import { streamChat } from './gradio'
+import {
+  createConversationHistory,
+  isTransientProgress,
+} from './lib/conversation-history'
+import { conversationToMarkdown, exportFilename } from './lib/export-markdown'
 
 const suggestionTexts = [
   '警察何時可以查證身分？',
@@ -32,11 +41,7 @@ const getText = (message: ThreadMessage) =>
 // Questions already answered once: running one again is 重新生成, which must skip the answer cache.
 const answered = new Set<string>()
 
-const stoppedEarly = (message: ThreadMessage) =>
-  message.role === 'assistant' &&
-  message.status?.type === 'incomplete' &&
-  message.status.reason === 'cancelled' &&
-  isPending(getText(message))
+const stoppedEarly = isTransientProgress
 
 const adapter: ChatModelAdapter = {
   async *run({ messages, abortSignal, unstable_parentId }) {
@@ -99,13 +104,71 @@ const SourcesGroup: NonNullable<ThreadComponents['ReasoningGroup']> = ({
   </details>
 )
 
+const conversationHistory = createConversationHistory(window.localStorage)
+const runtimeOptions = { adapters: { history: conversationHistory } }
+
+const ThreadControls = () => {
+  const aui = useAui()
+  const hasMessages = useAuiState((s) => s.thread.messages.length > 0)
+  const isRunning = useAuiState((s) => s.thread.isRunning === true)
+
+  const newConversation = () => {
+    aui.thread.reset()
+    void aui.composer.reset()
+    void conversationHistory.clear()
+  }
+
+  const exportMarkdown = () => {
+    const markdown = conversationToMarkdown(aui.thread.getState().messages)
+    // The BOM keeps Windows Notepad reading the file as UTF-8.
+    const url = URL.createObjectURL(
+      new Blob(['\uFEFF' + markdown], {
+        type: 'text/markdown;charset=utf-8',
+      }),
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = exportFilename(new Date())
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="lg"
+        className="text-muted-foreground h-10"
+        disabled={isRunning}
+        onClick={newConversation}
+      >
+        <SquarePenIcon />
+        新對話
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="lg"
+        className="text-muted-foreground h-10"
+        disabled={!hasMessages}
+        onClick={exportMarkdown}
+      >
+        <DownloadIcon />
+        匯出對話
+      </Button>
+    </>
+  )
+}
+
 const threadComponents: ThreadComponents = {
   Welcome,
   ReasoningGroup: SourcesGroup,
+  ComposerExtra: ThreadControls,
 }
 
 function App() {
-  const runtime = useLocalRuntime(adapter)
+  const runtime = useLocalRuntime(adapter, runtimeOptions)
 
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
