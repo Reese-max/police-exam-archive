@@ -1,8 +1,12 @@
+import { parseWrongAnswerData, type WrongAnswer } from './lib/wrong-answers.ts'
+
 export type ReplySources = { title: string; content: string } | null
 
 export type GradioReply = {
   text: string
   sources: ReplySources
+  wrongAnswers: WrongAnswer[] | null
+  retryQuestionIds: string[] | null
 }
 
 export type GradioMessage = {
@@ -29,7 +33,18 @@ export function splitReply(messages: GradioMessage[]): GradioReply {
   const replies = messages
     .slice(lastUserIndex + 1)
     .filter((message) => message.role === 'assistant')
-  const sources = replies.findLast((message) => message.metadata?.title)
+  const wrongAnswerMessage = replies.findLast(
+    (message) => message.metadata?.title === '錯題資料',
+  )
+  const retryQuestionMessage = replies.findLast(
+    (message) => message.metadata?.title === '再考題目',
+  )
+  const sources = replies.findLast(
+    (message) =>
+      message.metadata?.title &&
+      message.metadata.title !== '錯題資料' &&
+      message.metadata.title !== '再考題目',
+  )
 
   return {
     text: replies
@@ -38,6 +53,21 @@ export function splitReply(messages: GradioMessage[]): GradioReply {
       .join('\n\n'),
     sources: sources
       ? { title: sources.metadata!.title!, content: sources.content }
+      : null,
+    wrongAnswers: wrongAnswerMessage
+      ? parseWrongAnswerData(wrongAnswerMessage.content)
+      : null,
+    retryQuestionIds: retryQuestionMessage
+      ? (() => {
+          try {
+            const ids: unknown = JSON.parse(retryQuestionMessage.content)
+            return Array.isArray(ids) && ids.every((id) => typeof id === 'string')
+              ? ids
+              : []
+          } catch {
+            return []
+          }
+        })()
       : null,
   }
 }

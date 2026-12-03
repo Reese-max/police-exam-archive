@@ -4,6 +4,7 @@ import argparse
 import atexit
 import hashlib
 import io
+import json
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
@@ -103,6 +104,8 @@ _NO_YEAR = "考題資料中沒有"
 # 「列出20題」「出十題考我」「全部列出」 pick how many questions to retrieve; "第3題" points at one.
 # 30 real questions plus 3 articles measured 6.5k-10k chars, inside answer.py's 12k-char context.
 MAX_QUESTIONS = 30
+_RETRY_PREFIX = "再考一次："
+_QUESTION_ID = re.compile(r"[0-9a-f]{16}")
 _COUNT = re.compile(
     r"(?<![第0-9０-９一二兩三四五六七八九十百千])(?<!第\s)"
     r"([0-9０-９]+|[一二兩三四五六七八九十百千]{1,5})\s*[個道]?\s*"
@@ -1161,6 +1164,33 @@ def _parse_quiz_answers(text):
     return answers if not text[cursor:].strip() else None
 
 
+def _parse_retry_ids(text):
+    """Parse an exact-ID quiz request; return None for ordinary messages."""
+    if not text.startswith(_RETRY_PREFIX):
+        return None
+    raw = text[len(_RETRY_PREFIX):].strip()
+    identifiers = [part.strip() for part in raw.split(",")]
+    if not raw or len(identifiers) > MAX_QUESTIONS or any(not _QUESTION_ID.fullmatch(item) for item in identifiers):
+        return None
+    return list(dict.fromkeys(identifiers))
+
+
+def _wrong_answer_data(incorrect):
+    data = []
+    for _, _, item in incorrect:
+        appearances = item.get("appears_in") or item.get("citations") or [{}]
+        citation = appearances[0]
+        data.append({
+            "question_id": item.get("question_id"),
+            "year": citation.get("year"),
+            "category": citation.get("category"),
+            "subject": citation.get("subject"),
+            "number": citation.get("number"),
+            "stem": " ".join(str(item.get("stem") or "").split())[:120],
+        })
+    return data
+
+
 def _quiz_answer_text(item):
     status = item.get("answer_status")
     if status == "free":
@@ -1308,12 +1338,22 @@ def chat(message, history, fresh=False):
                  and not _SOURCE_REFERENCE.search(item["content"])]
     answers = _parse_quiz_answers(message)
     previous_quiz = questions[-1] if questions and _QUIZ.search(questions[-1]) else None
-    if previous_quiz and answers is not None:
+    previous_retry = _parse_retry_ids(questions[-1]) if questions else None
+    if (previous_quiz or previous_retry is not None) and answers is not None:
         prior_questions = questions[:-1]
-        results, _, _, _ = _search_turn(
-            previous_quiz, executor.submit(_topic, prior_questions).result(),
-            context="\n".join(prior_questions[-3:]), choice_only=True)
+        missing_ids = []
+        if previous_retry is not None:
+            results = executor.submit(retriever.get_by_ids, previous_retry,
+                                      question_types={"choice"}).result()
+            found_ids = {item.get("question_id") for item in results}
+            missing_ids = [identifier for identifier in previous_retry if identifier not in found_ids]
+        else:
+            results, _, _, _ = _search_turn(
+                previous_quiz, executor.submit(_topic, prior_questions).result(),
+                context="\n".join(prior_questions[-3:]), choice_only=True)
         _, report, incorrect = _grade_quiz(results, answers)
+        if missing_ids:
+            report += "\n\n未找到或非選擇題，已略過：" + "、".join(missing_ids)
         messages.append({"role": "assistant", "content": report})
         if incorrect:
             explanation_items = incorrect[:10]
@@ -1350,6 +1390,32 @@ def chat(message, history, fresh=False):
                     messages[-1]["content"] += "\n\n錯題解析：\n" + _safe_model_text(grounded)
             except Exception:
                 pass
+        messages.append({"role": "assistant", "metadata": {"title": "錯題資料"},
+                         "content": json.dumps(_wrong_answer_data(incorrect), ensure_ascii=False)})
+        if previous_retry is not None:
+            # the frontend drops the retried questions that are not wrong again from the wrong-answer book
+            messages.append({"role": "assistant", "metadata": {"title": "再考題目"},
+                             "content": json.dumps([item.get("question_id") for item in results])})
+        yield list(messages), ""
+        return
+
+    retry_ids = _parse_retry_ids(message)
+    if message.startswith(_RETRY_PREFIX) and retry_ids is None:
+        messages.append({"role": "assistant", "content":
+                         "格式請用「再考一次：題目ID,...」，最多 30 個 16 位小寫英數題目 ID。"})
+        yield list(messages), ""
+        return
+    if retry_ids is not None:
+        results = executor.submit(retriever.get_by_ids, retry_ids,
+                                  question_types={"choice"}).result()
+        found_ids = {item.get("question_id") for item in results}
+        missing_ids = [identifier for identifier in retry_ids if identifier not in found_ids]
+        text = _render_quiz_questions(results, requested=len(results))
+        if missing_ids:
+            text = "未找到或非選擇題，已略過：" + "、".join(missing_ids) + "\n\n" + text
+        messages.append({"role": "assistant", "content": text})
+        messages.append({"role": "assistant", "metadata": {"title": "再考題目"},
+                         "content": json.dumps([item.get("question_id") for item in results])})
         yield list(messages), ""
         return
 
