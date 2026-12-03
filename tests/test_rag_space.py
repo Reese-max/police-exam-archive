@@ -104,6 +104,32 @@ def test_dataset_download_never_uses_implicit_account(app, monkeypatch, tmp_path
     assert calls[0][2]["repo_type"] == "dataset" and calls[0][2]["token"] is False
 
 
+def test_dataset_download_retries_a_transient_failure(app, monkeypatch, tmp_path):
+    attempts, sleeps = [], []
+    def download(repo, filename, **kwargs):
+        attempts.append(filename)
+        if len(attempts) < 3:
+            raise OSError("missing the 'X-Repo-Commit' header")
+        return str(tmp_path / filename)
+    monkeypatch.delenv("RAG_INDEX_PATH", raising=False)
+    monkeypatch.setenv("HF_DATASET_REPO", "owner/dataset")
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(hf_hub_download=download))
+    monkeypatch.setattr(app.time, "sleep", sleeps.append)
+    assert app.index_path() == tmp_path / "index-bge-m3.sqlite"
+    assert len(attempts) == 3 and sleeps == [15, 30]
+
+
+def test_dataset_download_gives_up_after_six_tries(app, monkeypatch):
+    def download(repo, filename, **kwargs):
+        raise OSError("down")
+    monkeypatch.delenv("RAG_INDEX_PATH", raising=False)
+    monkeypatch.setenv("HF_DATASET_REPO", "owner/dataset")
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(hf_hub_download=download))
+    monkeypatch.setattr(app.time, "sleep", lambda seconds: None)
+    with pytest.raises(OSError, match="down"):
+        app.index_path()
+
+
 def test_zero_gpu_space_registers_marker_without_using_gpu(monkeypatch):
     registered = []
 
