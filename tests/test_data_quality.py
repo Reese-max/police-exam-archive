@@ -43,16 +43,16 @@ class TestDataScale:
     """資料規模基本檢查"""
 
     def test_file_count(self):
-        assert len(ALL_FILES) == 2049, f"預期 2049 個非重複檔案，實際 {len(ALL_FILES)}"
+        assert len(ALL_FILES) == 2074, f"預期 2074 個非重複檔案，實際 {len(ALL_FILES)}"
 
     def test_total_questions(self):
-        assert len(ALL_QUESTIONS) == 42518, f"預期 42518 題，實際 {len(ALL_QUESTIONS)}"
+        assert len(ALL_QUESTIONS) == 43001, f"預期 43001 題，實際 {len(ALL_QUESTIONS)}"
 
     def test_choice_count(self):
-        assert len(CHOICE_QUESTIONS) == 36760, f"預期 36760 選擇題，實際 {len(CHOICE_QUESTIONS)}"
+        assert len(CHOICE_QUESTIONS) == 37175, f"預期 37175 選擇題，實際 {len(CHOICE_QUESTIONS)}"
 
     def test_essay_count(self):
-        assert len(ESSAY_QUESTIONS) == 5758, f"預期 5758 申論題，實際 {len(ESSAY_QUESTIONS)}"
+        assert len(ESSAY_QUESTIONS) == 5826, f"預期 5826 申論題，實際 {len(ESSAY_QUESTIONS)}"
 
 
 class TestStructuralIntegrity:

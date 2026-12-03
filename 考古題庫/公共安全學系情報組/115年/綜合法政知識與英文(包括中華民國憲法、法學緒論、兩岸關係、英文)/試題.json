@@ -1,0 +1,696 @@
+{
+  "metadata": {
+    "exam_type": "115",
+    "level": "三等",
+    "subject": "綜合法政知識與英文（包括中華民國憲法、法學緒論、兩岸關係、英文）",
+    "exam_time": "1 小時 座號：",
+    "official_subject": "綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+    "path_subject": "綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+    "category_membership": "公共安全學系情報組",
+    "categories": [
+      "公共安全學系情報組"
+    ]
+  },
+  "notes": [
+    "※注意：本試題為單一選擇題，請選出一個正確或最適當答案。",
+    "本科目共50題，每題2分，須用2B鉛筆在試卡上依題號清楚劃記，於本試題上作答者，不予計分。",
+    "禁止使用電子計算器。"
+  ],
+  "sections": [],
+  "questions": [
+    {
+      "number": 1,
+      "type": "choice",
+      "stem": "下列何者不屬於憲法及憲法增修條文所揭示社會國原則之內涵?",
+      "section": null,
+      "options": {
+        "A": "全民健康保險之推行",
+        "B": "改良勞工及農民之生活",
+        "C": "勞資糾紛之調解與仲裁之立法",
+        "D": "國家人權委員會之設立"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 2,
+      "type": "choice",
+      "stem": "有關我國憲法上「國防」基本國策規定之敘述,下列何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "依憲法第137條第2項規定:「國防之組織,以法律定之。」民國89年制定公布之「國防法」,即係 依據此一規定所制定之法律",
+        "B": "我國現行國防組織係採取「軍政、軍令二元化」之設計,由總統行使統帥權,直接指揮參謀總長下達軍 令,國防部長僅負責處理軍政及軍備等事務",
+        "C": "憲法第138條:「全國陸海空軍,須超出個人、地域及黨派關係以外,效忠國家,愛護人民。」及第139 條:「任何黨派及個人不得以武裝力量為政爭之工具。」即係「軍隊國家化」概念之具體展現",
+        "D": "依司法院釋字第 250 號解釋意旨,現役軍人辦理外職停役後轉任文官者,並未違反憲法禁止現役軍人 兼任文官規定之意旨"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 3,
+      "type": "choice",
+      "stem": "依司法院解釋意旨,有關軍事審判程序之性質,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "軍事審判程序之性質為行政程序",
+        "B": "軍事審判程序之性質為司法程序",
+        "C": "軍事審判程序在非戰時之性質為司法程序,在戰時之性質為行政程序",
+        "D": "軍事審判程序在非戰時之性質為行政程序,在戰時之性質為司法程序"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 4,
+      "type": "choice",
+      "stem": "依司法院解釋及憲法法庭裁判意旨,有關訴訟權之內涵,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "迴避制度係為確保人民得受公平之審判,並維繫人民對司法公正性之信賴,屬憲法訴訟權之核心內容",
+        "B": "律師懲戒覆審委員會的成員縱包含非法官之專業人員,實務上仍認為其決議相當於法院終審裁判,不得 再對之提起行政救濟",
+        "C": "公立學校學生,對於學校侵害其受教育權以外權利之公權力措施,均可提起行政爭訟",
+        "D": "法律未給予初次受有罪判決之人有至少一次上訴的救濟機會,與憲法訴訟權保障無違"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 5,
+      "type": "choice",
+      "stem": "依相關司法院解釋,有關女子何以無服兵役義務,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "係鑒於男女生理上之差異及因此種差異所生之社會生活功能角色之不同",
+        "B": "係鑒於男女團體生活適應上之不同",
+        "C": "係鑒於保障婦女之人身安全",
+        "D": "係鑒於軍隊武器使用設計之性別差異"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 6,
+      "type": "choice",
+      "stem": "憲法對於下列何項基本權利,有特別限制之規定?",
+      "section": null,
+      "options": {
+        "A": "人身自由",
+        "B": "言論自由",
+        "C": "人性尊嚴",
+        "D": "訴訟權"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 7,
+      "type": "choice",
+      "stem": "下列何項之議決,並非立法院之職權?",
+      "section": null,
+      "options": {
+        "A": "預算",
+        "B": "審計",
+        "C": "宣戰",
+        "D": "條約"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 8,
+      "type": "choice",
+      "stem": "依司法院解釋,關於財產權之內涵及保障範圍,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "財產權包含所有人得自由使用、收益及處分財產之權能",
+        "B": "財產權之主體不限於自然人,亦包括法人及非法人團體",
+        "C": "人民依法享有之社會保險給付請求權,亦受財產權之保障",
+        "D": "憲法財產權之保障,不包括使人民之財產免於受到第三人之侵害"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 9,
+      "type": "choice",
+      "stem": "依憲法訴訟法規定及憲法法庭裁判,關於自治法規經監督機關函告無效或不予核定之地方自治保障案件, 下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "於憲法訴訟法施行後,地方制度法第30條第5項:「自治法規與憲法、法律、基於法律授權之法規... 有無牴觸發生疑義時,得聲請司法院解釋之」,無繼續適用之餘地",
+        "B": "地方自治團體須依法定程序用盡審級救濟而有受之不利確定終局裁判,認為損害其受憲法所保障之地 方自治權者,始得聲請憲法法庭裁判",
+        "C": "地方自治團體就此種類型之案件聲請憲法法庭裁判,並無聲請期間之規定",
+        "D": "憲法訴訟法施行後,其他法律所定得聲請司法院解釋者,仍須符合憲法訴訟法所定之各該訴訟類型及其 要件,憲法法庭始得受理"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 10,
+      "type": "choice",
+      "stem": "依憲法法庭判決,關於地方自治之監督,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "自治監督機關認地方自治條例牴觸中央法規,應先請求法院裁判後,始得函告無效",
+        "B": "中央對地方自治團體所辦理自治事項得為合法性與合目的性監督",
+        "C": "地方行政首長因民選緣故,不得予以解職",
+        "D": "自治條例經中央主管機關不予核定,而無從生效,其效果與生效後之函告無效相同"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 11,
+      "type": "choice",
+      "stem": "下列何者為刑法上不罰的無責任能力人?",
+      "section": null,
+      "options": {
+        "A": "甫滿80歲之人",
+        "B": "甫滿14歲之人",
+        "C": "行為時因故意或過失自行招致精神障礙或其他心智缺陷,致不能辨識其行為違法者",
+        "D": "行為時因精神障礙或其他心智缺陷致雖能辨識其行為違法,但欠缺依其辨識而行為之能力者"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 12,
+      "type": "choice",
+      "stem": "甲生產後與雇主乙約定育嬰留職停薪 2 年,再 3 個月即將期滿,於甲復職前 1 個月,與雇主商談復職事 宜之際,發現懷孕4個月,並未告知雇主,不幸地,甲於復職前1星期流產,乙拒絕給予產假。依照法律 規定,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "乙於甲復職前,不知甲懷孕,無給予產假之義務",
+        "B": "甲可於育嬰留職停薪期滿後,續請3個星期的產假",
+        "C": "甲必須先復職,乙再給予1星期產假",
+        "D": "甲並未生產,育嬰留職停薪期滿前已有1星期休養,乙無須另行給予產假"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 13,
+      "type": "choice",
+      "stem": "總統、副總統選舉罷免訴訟,依現行法律規定,應由下列那一個法院審理?",
+      "section": null,
+      "options": {
+        "A": "臺北地方法院",
+        "B": "臺北高等法院",
+        "C": "臺北高等行政法院",
+        "D": "臺北地方法院行政訴訟庭"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 14,
+      "type": "choice",
+      "stem": "股東甲對A非公開發行公司(下稱A公司)之合併案甚為不滿,擔心受損,故於股東會中以口頭表示異 議並經會議記錄。依公司法規定,下列敘述何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "甲得請求A公司買回股份",
+        "B": "甲得放棄表決權",
+        "C": "A公司應作成合併契約",
+        "D": "甲之股票當然移轉給A公司"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 15,
+      "type": "choice",
+      "stem": "下列何者是政務官懲戒處分之一種?",
+      "section": null,
+      "options": {
+        "A": "撤職",
+        "B": "休職",
+        "C": "降級",
+        "D": "記過"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 16,
+      "type": "choice",
+      "stem": "下列何者雖規定於民法債編的「債之發生」中,卻逐漸被通說否定其為債之發生原因?",
+      "section": null,
+      "options": {
+        "A": "侵權行為",
+        "B": "不當得利",
+        "C": "無因管理",
+        "D": "代理權之授與"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 17,
+      "type": "choice",
+      "stem": "勞動基準法有關調動勞工工作之規定,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "雇主有調動之人事裁量權,但仍須考量勞工是否可勝任調動後之新職位方可調動之",
+        "B": "即使新職位對於勞工之勞動條件較為不利,雇主仍可調動之",
+        "C": "調動後之新工作地點較原本職位之地點為遠,屬於勞工須自行負擔之成本,因此雇主不需給予勞工協助",
+        "D": "調動不須為雇主經營上所需,可完全憑雇主之喜好調動勞工"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 18,
+      "type": "choice",
+      "stem": "下列關於我國行政訴訟制度發展歷史的說明,何者正確?",
+      "section": null,
+      "options": {
+        "A": "為強化審級的保障,我國行政訴訟制度由一級一審改成目前的三級三審",
+        "B": "為促進人民訴訟上的便利,我國行政訴訟制度目前由地方法院加以管轄",
+        "C": "為促使法院監督行政,我國將行政訴願制度廢除,改由行政法院保障人民權利",
+        "D": "為讓人民能便利接近使用司法,我國行政訴訟制度目前設置有巡迴庭與遠距法庭"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 19,
+      "type": "choice",
+      "stem": "關於我國法規範位階之體系,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "憲法增修條文之效力高於憲法",
+        "B": "大法官解釋效力高於解釋性行政規則",
+        "C": "國際條約效力高於憲法",
+        "D": "地方自治規則效力高於地方自治條例"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 20,
+      "type": "choice",
+      "stem": "就刑事法律而言,採取下列何種解釋方式,恐有違罪刑法定主義之原則,而不宜為之?",
+      "section": null,
+      "options": {
+        "A": "合憲性限縮解釋",
+        "B": "目的性擴張解釋",
+        "C": "反對解釋",
+        "D": "歷史解釋"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 21,
+      "type": "choice",
+      "stem": "當前我國政府的大陸政策,以「和平四大支柱」為具體原則。下列何者不在和平四大支柱之範疇內?",
+      "section": null,
+      "options": {
+        "A": "加強兩岸民間交流以降低衝突風險",
+        "B": "加強國際上與理念相近國家之合作",
+        "C": "加強我國國防自主與防衛能力",
+        "D": "加強我國經濟與社會之韌性"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 22,
+      "type": "choice",
+      "stem": "不具公務員身分的一般民眾,前往陸港澳從事交流的各種型態,下列何者在未經申請的情況下恐有觸法之 虞?",
+      "section": null,
+      "options": {
+        "A": "在香港與中國大陸不具黨政軍背景之學者共同參加專業議題的學術研討會",
+        "B": "個人以「自由行」的方式透過小三通從金門前往中國大陸參加進香活動",
+        "C": "以民間醫療協會幹部的身分在日本和中國大陸的醫學專家一同出席醫療交流活動",
+        "D": "以民間協會理事長的身分與大陸的省台辦所屬機構簽署衛生議題之合作備忘錄"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 23,
+      "type": "choice",
+      "stem": "關於各項兩岸政策的主管機關,下列敘述何者正確?",
+      "section": null,
+      "options": {
+        "A": "兩岸宗教交流,主管機關為內政部",
+        "B": "兩岸人民關係條例的法律主管機關為法務部",
+        "C": "兩岸高等教育學位文書驗證的主管機關為教育部",
+        "D": "舉辦兩岸書展與影展,主管機關為外交部"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 24,
+      "type": "choice",
+      "stem": "若習近平2027年繼續連任中共總書記與中國國家主席,將是他的第幾任期?",
+      "section": null,
+      "options": {
+        "A": "第二任",
+        "B": "第三任",
+        "C": "第四任",
+        "D": "第五任"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 25,
+      "type": "choice",
+      "stem": "中共領導人往往身兼數職,一般而言,下列何者不是領導人身兼的職務?",
+      "section": null,
+      "options": {
+        "A": "國務院總理",
+        "B": "共產黨總書記",
+        "C": "中央軍委主席",
+        "D": "中共中央對台工作領導小組組長"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 26,
+      "type": "choice",
+      "stem": "中共在2026年兩會期間通過「民族團結進步促進法」,關於此法敘述下列何者錯誤?",
+      "section": null,
+      "options": {
+        "A": "要求中國公民均有維護國家統一與促進團結之義務",
+        "B": "境外組織與個人不在本法管轄範圍,另訂法律管制",
+        "C": "要求對祖國、民族、文化、黨與社會主義之認同",
+        "D": "要求增進臺灣人民對中華民族的歸屬感、認同感、榮譽感"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 27,
+      "type": "choice",
+      "stem": "中共於2023年在下列何地設立了兩岸融合示範區?",
+      "section": null,
+      "options": {
+        "A": "上海市",
+        "B": "江蘇省",
+        "C": "廣東省",
+        "D": "福建省"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 28,
+      "type": "choice",
+      "stem": "依據兩岸人民關係條例第9條之3,規範相關人員不得參與大陸地區黨務、軍事、行政或政治性機關團體 舉辦之活動。下列何者不在此限?",
+      "section": null,
+      "options": {
+        "A": "國安局局長",
+        "B": "政黨黨主席",
+        "C": "陸委會主委",
+        "D": "外交部政務次長"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 29,
+      "type": "choice",
+      "stem": "銳實力(sharppower)是指一個國家透過操縱性對外政策,企圖影響及控制另一國家政治制度的行為。中 國曾對臺進行下列行為:1邀請臺籍藝人參加國慶典禮,並獻唱「我的祖國」 2翻牆成立各主題的社群 團體,發送真假難辨的圖文 3投資臺媒,大量報導中國崛起社會富強等正面形象 4高價收購批踢踢 (PTT)或臉書(FB)粉絲專頁管理帳號以形塑民意 5策動中國網友發起抵制並封殺支持臺灣的商業組 織。上述那些屬於中國銳實力的運用?",
+      "section": null,
+      "options": {
+        "A": "1235",
+        "B": "2345",
+        "C": "12345",
+        "D": "1345"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 30,
+      "type": "choice",
+      "stem": "有改革開放總設計師之稱的中國前領導人鄧小平說:「不管天下發生什麼事,只要人民吃飽了肚子,一切 就好辦了」,一語道破1980年代中國的實境,當時中國約有10億人口,歷經近30年的政治動盪,經濟 貧困與生產落後是推行改革開放政策的重心,「促進經濟發展」實為解決「10 億人吃飯的問題」。在這 個時間點,中國政府施行了那項政策有助於「解決10億人吃飯」的問題?",
+      "section": null,
+      "options": {
+        "A": "施行農業集體制度,由生產隊配給每戶糧食資源",
+        "B": "對外資開放本地市場和允許本地企業家開創事業",
+        "C": "廢除新常態經濟,建立農工商互助合作社",
+        "D": "施行「一帶一路」政策,籌組並主導跨國經濟帶"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 31,
+      "type": "choice",
+      "stem": "Thepreservationofthenaturalecologyrequirescollectiveactiontocombatpollutionandpromote practices.",
+      "section": null,
+      "options": {
+        "A": "superficial",
+        "B": "sustainable",
+        "C": "superfluous",
+        "D": "suspicious"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 32,
+      "type": "choice",
+      "stem": "The employees consented to work overtime to catch up with the company’s shipping schedule the company included a pay raise to them.",
+      "section": null,
+      "options": {
+        "A": "otherwise",
+        "B": "providedthat",
+        "C": "eventhough",
+        "D": "whereas"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 33,
+      "type": "choice",
+      "stem": "Manypeopleweredeadafterintenseflashflooding by the heaviest rainfall in over a decade.",
+      "section": null,
+      "options": {
+        "A": "triggered",
+        "B": "tackled",
+        "C": "registered",
+        "D": "rotated"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 34,
+      "type": "choice",
+      "stem": "Theschooldecidedto a new reading program to help students improve their comprehension skills.",
+      "section": null,
+      "options": {
+        "A": "sacrifice",
+        "B": "abolish",
+        "C": "implement",
+        "D": "remove"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 35,
+      "type": "choice",
+      "stem": "Wehaveamoral to help those who are less fortunate and in need of assistance.",
+      "section": null,
+      "options": {
+        "A": "alternation",
+        "B": "compression",
+        "C": "discretion",
+        "D": "obligation"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 36,
+      "type": "choice",
+      "stem": "Thestraydoggavea growl,warning everyone to stay back as it bared its teeth.",
+      "section": null,
+      "options": {
+        "A": "moderate",
+        "B": "menacing",
+        "C": "generous",
+        "D": "benevolent"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 37,
+      "type": "choice",
+      "stem": "Her response surprised everyone,asshedidn’t soften her criticism with any polite phrases.",
+      "section": null,
+      "options": {
+        "A": "blunt",
+        "B": "tactful",
+        "C": "subtle",
+        "D": "polished"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 38,
+      "type": "choice",
+      "stem": "Thegentlemusichelped those students waiting anxiously for the test results.",
+      "section": null,
+      "options": {
+        "A": "distress",
+        "B": "sadden",
+        "C": "wound",
+        "D": "console"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 39,
+      "type": "choice",
+      "stem": "Theirfriendshipwasbuiltona respect because both listened and supported each other equally.",
+      "section": null,
+      "options": {
+        "A": "unilateral",
+        "B": "reciprocal",
+        "C": "decisive",
+        "D": "abusive"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 40,
+      "type": "choice",
+      "stem": "Exportsin Mayrose3%, that the economy was stronger than many investors had estimated.",
+      "section": null,
+      "options": {
+        "A": "residue",
+        "B": "creation",
+        "C": "compression",
+        "D": "fatality 請依下文回答第46題至第50題 So your clothes are kept in the basket or splayed on your bed for a little bit too long. According to Jeff Rice, an ADHD coach and author, the cluttered floordrobe could be a symptom of attention-deficit/hyperactivity disorder (ADHD).However,one expert said we should not jump to conclusion. In a social media video, Jeff Rice explains that a floordrobe is a place, typically on the floor, where people leave either clean or not quite dirty clothes. The garments may s it in a basket or in a pile on a chair or the floor for days to weeks, whether they’re freshly laundered or have the potential to be worn a second time. Rice said, “To some people, the chore of putting away clothing isn’tinteresting,urgentorchallenging.Sotheyputitoffuntilitbecomesurgentwhen all the laundry baskets are full of their clothes,but now they need the baskets to do laundry.”Inthevideo,Riceindicated thedreadedfloordrobecouldbeasymptomofADHDinsomepeople. On the other hand, Alma Spaniardi, a psychiatrist at Cornell Medical Center, said that having an ongoing clothes pile could indeed be a sign, but not necessarily. She said people with ADHD could certainly have a floordrobe since having difficulty following through with multi-steptasks,failing to finish chores or avoiding tasks that require effort fall under the inattentive symptoms of ADHD. Those with ADHD “may also lose belongings frequently, make careless mistakes and have difficulty being organized or focused.Theymayseemliketheyaren’tlisteningwhenspokento,like they have their head in the clouds, but they focus more easily on activities that are interesting to them,” she explained. However,Spaniardiwarnsthatlaundryclutterisn’tnecessarilydiagnosticofADHD.Shesaidtherecouldbemanyother causesforthisphenomenon, includingavoidanceofthe taskdueto anxietyorjust beingverybusyfora period oftime causing them to put off doing chores.Sheurgedpeopletoseekoutaprofessionalandtoavoidaself-diagnosisbasedon one habit or a social media video alone. “While the information might be valid, mental health diagnosis is more complicated than just the identification of one symptom alone.”"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 41,
+      "type": "choice",
+      "stem": "請依上文選出第 41 題空格最適當的答案。",
+      "options": {
+        "A": "harbors",
+        "B": "geography",
+        "C": "destinations",
+        "D": "accommodation"
+      },
+      "section": "乙、測驗題",
+      "passage": "At 6 a.m. on 1 October 1964, two sleek trains set off in opposite directions in a daring experiment. The two trains reached their [[41]], Tokyo and Osaka, exactly on time, at 10 a.m., depositing their passengers after a 320-mile journey that had once taken almost seven hours. This was the [[42]] of Japan’s Shinkansen era. [[43]] the 1964 Tokyo Olympic Games, the Shinkansen, or the bullet train, marked the country’s astonishing recovery from the trauma of WWII. Japan’s challenging topography and widely [[44]] climates, from the freezing winters of the north to the tropical humidity farther south, have made Japanese railroad engineers world leaders in rail technology. Not least of these is seismic activity. Japan is one of the most geologically unstable places on the planet, prone to earthquakes and tsunamis. Despite these factors, there has not been a single [[45]] as a result of a rail crash over its history. More than a means of transportation, the Shinkansen has become a potent symbol of Japan’s continuing economic and technological development.",
+      "answer": "C"
+    },
+    {
+      "number": 42,
+      "type": "choice",
+      "stem": "請依上文選出第 42 題空格最適當的答案。",
+      "options": {
+        "A": "dawn",
+        "B": "fall",
+        "C": "oath",
+        "D": "hedge"
+      },
+      "section": "乙、測驗題",
+      "passage": "At 6 a.m. on 1 October 1964, two sleek trains set off in opposite directions in a daring experiment. The two trains reached their [[41]], Tokyo and Osaka, exactly on time, at 10 a.m., depositing their passengers after a 320-mile journey that had once taken almost seven hours. This was the [[42]] of Japan’s Shinkansen era. [[43]] the 1964 Tokyo Olympic Games, the Shinkansen, or the bullet train, marked the country’s astonishing recovery from the trauma of WWII. Japan’s challenging topography and widely [[44]] climates, from the freezing winters of the north to the tropical humidity farther south, have made Japanese railroad engineers world leaders in rail technology. Not least of these is seismic activity. Japan is one of the most geologically unstable places on the planet, prone to earthquakes and tsunamis. Despite these factors, there has not been a single [[45]] as a result of a rail crash over its history. More than a means of transportation, the Shinkansen has become a potent symbol of Japan’s continuing economic and technological development.",
+      "answer": "A"
+    },
+    {
+      "number": 43,
+      "type": "choice",
+      "stem": "請依上文選出第 43 題空格最適當的答案。",
+      "options": {
+        "A": "With surprise at",
+        "B": "On grounds of",
+        "C": "To the extent of",
+        "D": "In tandem with"
+      },
+      "section": "乙、測驗題",
+      "passage": "At 6 a.m. on 1 October 1964, two sleek trains set off in opposite directions in a daring experiment. The two trains reached their [[41]], Tokyo and Osaka, exactly on time, at 10 a.m., depositing their passengers after a 320-mile journey that had once taken almost seven hours. This was the [[42]] of Japan’s Shinkansen era. [[43]] the 1964 Tokyo Olympic Games, the Shinkansen, or the bullet train, marked the country’s astonishing recovery from the trauma of WWII. Japan’s challenging topography and widely [[44]] climates, from the freezing winters of the north to the tropical humidity farther south, have made Japanese railroad engineers world leaders in rail technology. Not least of these is seismic activity. Japan is one of the most geologically unstable places on the planet, prone to earthquakes and tsunamis. Despite these factors, there has not been a single [[45]] as a result of a rail crash over its history. More than a means of transportation, the Shinkansen has become a potent symbol of Japan’s continuing economic and technological development.",
+      "answer": "D"
+    },
+    {
+      "number": 44,
+      "type": "choice",
+      "stem": "請依上文選出第 44 題空格最適當的答案。",
+      "options": {
+        "A": "steady",
+        "B": "similar",
+        "C": "constant",
+        "D": "varying"
+      },
+      "section": "乙、測驗題",
+      "passage": "At 6 a.m. on 1 October 1964, two sleek trains set off in opposite directions in a daring experiment. The two trains reached their [[41]], Tokyo and Osaka, exactly on time, at 10 a.m., depositing their passengers after a 320-mile journey that had once taken almost seven hours. This was the [[42]] of Japan’s Shinkansen era. [[43]] the 1964 Tokyo Olympic Games, the Shinkansen, or the bullet train, marked the country’s astonishing recovery from the trauma of WWII. Japan’s challenging topography and widely [[44]] climates, from the freezing winters of the north to the tropical humidity farther south, have made Japanese railroad engineers world leaders in rail technology. Not least of these is seismic activity. Japan is one of the most geologically unstable places on the planet, prone to earthquakes and tsunamis. Despite these factors, there has not been a single [[45]] as a result of a rail crash over its history. More than a means of transportation, the Shinkansen has become a potent symbol of Japan’s continuing economic and technological development.",
+      "answer": "D"
+    },
+    {
+      "number": 45,
+      "type": "choice",
+      "stem": "請依上文選出第 45 題空格最適當的答案。",
+      "options": {
+        "A": "residue",
+        "B": "creation",
+        "C": "compression",
+        "D": "fatality"
+      },
+      "section": "乙、測驗題",
+      "passage": "At 6 a.m. on 1 October 1964, two sleek trains set off in opposite directions in a daring experiment. The two trains reached their [[41]], Tokyo and Osaka, exactly on time, at 10 a.m., depositing their passengers after a 320-mile journey that had once taken almost seven hours. This was the [[42]] of Japan’s Shinkansen era. [[43]] the 1964 Tokyo Olympic Games, the Shinkansen, or the bullet train, marked the country’s astonishing recovery from the trauma of WWII. Japan’s challenging topography and widely [[44]] climates, from the freezing winters of the north to the tropical humidity farther south, have made Japanese railroad engineers world leaders in rail technology. Not least of these is seismic activity. Japan is one of the most geologically unstable places on the planet, prone to earthquakes and tsunamis. Despite these factors, there has not been a single [[45]] as a result of a rail crash over its history. More than a means of transportation, the Shinkansen has become a potent symbol of Japan’s continuing economic and technological development.",
+      "answer": "D"
+    },
+    {
+      "number": 46,
+      "type": "choice",
+      "stem": "Accordingtothepassage,whatdoestheterm“floordrobe”referto?",
+      "section": null,
+      "options": {
+        "A": "Clothesinthewardrobe.",
+        "B": "Clothesinbasketsorinapile.",
+        "C": "Householdfloorcleaners.",
+        "D": "Laundrybasketsfordirtyclothes."
+      },
+      "answer": "B"
+    },
+    {
+      "number": 47,
+      "type": "choice",
+      "stem": "Accordingtothepassage,which of the following statements is Jeff Rice’sview?",
+      "section": null,
+      "options": {
+        "A": "Puttingawayclothingisurgentandinteresting.",
+        "B": "ThosewithADHDmayalsolosetheirbelongingsoften.",
+        "C": "Beingorganizedorfocusedisveryimportantforsomepeople.",
+        "D": "ClutteredlaundrypilescouldbeasignofADHD."
+      },
+      "answer": "D"
+    },
+    {
+      "number": 48,
+      "type": "choice",
+      "stem": "Whois Alma Spaniardiinthepassage?",
+      "section": null,
+      "options": {
+        "A": "Acoach.",
+        "B": "Apatient.",
+        "C": "Anengineer.",
+        "D": "Adoctor."
+      },
+      "answer": "D"
+    },
+    {
+      "number": 49,
+      "type": "choice",
+      "stem": "Whichofthefollowingismostlikelytobethesourceofthispassage?",
+      "section": null,
+      "options": {
+        "A": "Afashionmagazine.",
+        "B": "Atravelguide.",
+        "C": "Aninteriordesignjournal.",
+        "D": "Amedicalreport."
+      },
+      "answer": "D"
+    },
+    {
+      "number": 50,
+      "type": "choice",
+      "stem": "Whatisthemainideaofthepassage?",
+      "section": null,
+      "options": {
+        "A": "Thesocialmediavideoisveryinformativeandusefulforviewerstodoself-diagnosis.",
+        "B": "Healthdiagnosisshouldbegivenbymedicalexperts,notbasedononesymptom.",
+        "C": "PeoplewithADHDcanhavedifficultyfollowingthroughwithmulti-steptasks.",
+        "D": "AvoidingtasksthatrequireeffortfallsundertheinattentivesymptomsofADHD."
+      },
+      "answer": "B"
+    }
+  ],
+  "year": 115,
+  "category": "公共安全學系情報組",
+  "subject": "綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+  "source_pdf": "考古題庫\\公共安全學系情報組\\115年\\綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)\\試題.pdf",
+  "file_type": "試題",
+  "_quality": {
+    "score": 0.9,
+    "issues": [
+      "discontinuous_numbers"
+    ],
+    "strategies_tried": [
+      "pdfplumber"
+    ]
+  },
+  "_answer_source": "答案.pdf",
+  "_answers_merged": 50,
+  "categories": [
+    "公共安全學系情報組"
+  ]
+}

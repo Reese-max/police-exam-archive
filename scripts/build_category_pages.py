@@ -272,8 +272,8 @@ def build_pages(
         )
 
     with_115 = [category for category, stats in summary.items() if stats["last_year"] == 115]
-    if len(with_115) != 13:
-        raise RuntimeError(f"預期 13 個類科含 115 年，實際為 {len(with_115)}：{with_115}")
+    if len(with_115) != 16:
+        raise RuntimeError(f"預期 16 個類科含 115 年，實際為 {len(with_115)}：{with_115}")
 
     for category in IMAGE_CHOICE_ALIASES:
         years_data = all_data.get(category)
@@ -287,7 +287,7 @@ def build_pages(
             raise RuntimeError(f"{category} 圖片題舊類科頁產生失敗")
         _validate_generated_page(Path(page), category, sorted(int(year) for year in years_data))
 
-    print("完整類科頁重建完成：17 個類科，其中 13 個已含 115 年；另重建 2 個圖片題舊類科網址")
+    print(f"完整類科頁重建完成：{len(summary)} 個類科，其中 {len(with_115)} 個已含 115 年；另重建 2 個圖片題舊類科網址")
     return summary
 
 

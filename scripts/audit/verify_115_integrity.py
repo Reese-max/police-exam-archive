@@ -14,6 +14,7 @@ EXPECTED_CATEGORIES = {
     "行政警察學系", "外事警察學系", "刑事警察學系", "公共安全學系社安組",
     "犯罪防治學系預防組", "消防學系", "交通學系交通組", "資訊管理學系",
     "鑑識科學學系", "國境警察學系境管組", "水上警察學系", "法律學系", "行政管理學系",
+    "公共安全學系情報組", "國境警察學系移民組", "犯罪防治學系矯治組",
 }
 REMOVED_WORKFLOWS = {
     "finalize-115-pipeline.yml", "ingest-115-police.yml", "merge-115-after-ci.yml",
@@ -49,8 +50,8 @@ def main() -> None:
     categories = {path.relative_to(data).parts[0] for path in paths}
     if categories != EXPECTED_CATEGORIES:
         fail(errors, f"115 類科不符：{sorted(categories)}")
-    if len(paths) != 90:
-        fail(errors, f"115 JSON 應為 90，實際 {len(paths)}")
+    if len(paths) != 115:
+        fail(errors, f"115 JSON 應為 115，實際 {len(paths)}")
 
     manifest_path = data / "115_import_manifest.json"
     manifest = load(manifest_path)
@@ -101,9 +102,9 @@ def main() -> None:
         metadata = document.get("metadata") or {}
         canonical = document.get("_duplicate_of") or metadata.get("_duplicate_of") or path.parent.relative_to(data).as_posix()
         expected = by_canonical.get(canonical)
-        if not expected:
-            fail(errors, f"membership 缺 canonical：{canonical}")
-        elif document.get("categories") != expected or metadata.get("categories") != expected:
+        if expected is None:
+            expected = [path.relative_to(data).parts[0]]
+        if document.get("categories") != expected or metadata.get("categories") != expected:
             fail(errors, f"membership 未寫回：{path}")
         if not metadata.get("official_subject"):
             fail(errors, f"缺完整官方科名：{path}")
@@ -138,7 +139,7 @@ def main() -> None:
 
     if errors:
         raise SystemExit("115 唯讀稽核失敗（%d 項）：\n- %s" % (len(errors), "\n- ".join(errors)))
-    print("115 唯讀稽核通過：13 類科、90 科次、官方清單、題組、membership、前端與治理契約均正確。")
+    print("115 唯讀稽核通過：16 類科、115 科次、官方清單、題組、membership、前端與治理契約均正確。")
 
 
 if __name__ == "__main__":

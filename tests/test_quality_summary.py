@@ -301,12 +301,12 @@ class TestSummaryAgainstCorpus:
 
     def test_counts(self, summary):
         c = summary["counts"]
-        assert c["json_files"] == 2049
-        assert c["questions"] == 42518
-        assert c["choice"] == 36760
-        assert c["essay"] == 5758
-        assert c["categories"] == 49
-        assert c["subjects"] == 101
+        assert c["json_files"] == 2074
+        assert c["questions"] == 43001
+        assert c["choice"] == 37175
+        assert c["essay"] == 5826
+        assert c["categories"] == 50
+        assert c["subjects"] == 103
 
     def test_duplicates_reported_separately(self, summary):
         c = summary["counts"]
@@ -322,15 +322,15 @@ class TestSummaryAgainstCorpus:
         assert sum(item["questions"] for item in inventory) == c["duplicate_questions"]
 
     def test_year115_choice_included_in_scope(self, summary):
-        # 550 道 115 年選擇題必須計入品質分母範圍
-        assert summary["by_year"]["115"]["choice"] == 550
+        # 965 道 115 年選擇題必須計入品質分母範圍
+        assert summary["by_year"]["115"]["choice"] == 965
         assert summary["coverage"]["last_year"] == 115
 
     def test_quality_denominators_cover_full_choice_scope(self, summary):
         q = summary["quality"]
         for metric in ("option_completeness", "answer_validity"):
             assert q[metric]["denominator"] == summary["counts"]["choice"]
-            assert q[metric]["denominator"] == 36760
+            assert q[metric]["denominator"] == 37175
             assert 0 <= q[metric]["numerator"] <= q[metric]["denominator"]
 
     def test_image_placeholder_scope(self, summary):
@@ -380,15 +380,15 @@ class TestSummaryAgainstCorpus:
         analytics = summary["projections"]["analytics"]
         home = summary["projections"]["site"]
         assert search["stats"] == {
-            "total": 42482,
-            "choice": 36760,
-            "essay": 5722,
-            "categories": 49,
-            "subjects": 101,
+            "total": 42965,
+            "choice": 37175,
+            "essay": 5790,
+            "categories": 50,
+            "subjects": 103,
         }
         assert "頂層" in search["scope"] and "metadata" in search["scope"]
-        assert analytics["stats"]["total"] == 42518
-        assert analytics["stats"]["essay"] == 5758
+        assert analytics["stats"]["total"] == 43001
+        assert analytics["stats"]["essay"] == 5826
         assert "只排除 metadata" in analytics["scope"]
         assert home["category_count"] == 17
         assert home["question_count"] == 24876

@@ -1,0 +1,328 @@
+{
+  "metadata": {
+    "exam_type": "115",
+    "level": "三等",
+    "subject": "外國文（英文兼試移民專業英文）",
+    "exam_time": "2 小時 座號：",
+    "code": "70160",
+    "official_subject": "外國文(英文兼試移民專業英文)",
+    "path_subject": "外國文(英文兼試移民專業英文)",
+    "category_membership": "國境警察學系移民組",
+    "categories": [
+      "國境警察學系移民組"
+    ]
+  },
+  "notes": [
+    "※注意：禁止使用電子計算器。",
+    "不必抄題，作答時請將試題題號及答案依照順序寫在申論試卷上，於本試題上作答者，不予計分。",
+    "請以藍、黑色鋼筆或原子筆在申論試卷上作答。",
+    "本試題為單一選擇題，請選出一個正確或最適當答案。",
+    "共20題，每題1.25分，須用2B鉛筆在試卡上依題號清楚劃記，於本試題或申論試卷上作答者，不予計分。"
+  ],
+  "sections": [
+    "甲、申論題",
+    "乙、測驗題"
+  ],
+  "questions": [
+    {
+      "number": "一",
+      "type": "essay",
+      "stem": "翻譯\n中翻英\n為了能持續改善旅客經驗,並能同時兼顧邊境安全與管制,英國政府即\n將於今年夏天開放讓與成人同行的兒童亦能使用電子通關閘門\n(eGates),依據最近公布的資料,年滿 8 歲及 9 歲且身高至少 120 公分\n(3 英尺 11 英寸)的孩童,將符合使用電子通關閘門的資格。這項對年\n齡限制的調整將讓帶著年幼子女度假返國的家庭受惠。根據 2025 年英\n國入境旅客數據的估算,此次新措施的推動,在未來的一年將有 150 萬\n名兒童可與家人一同使用電子通關閘門入境,有家庭的旅客也不需要在\n海關等候太久。(20 分)\n英翻中\nThe Canadian government has advised international students who intend to\nstudy in Canada to be cautious about getting scammed when they apply for a\nstudent visa. For example, the following warning signs could lead to cases of\nfraud. These entail applying for a student visa without the need to submit a\nletter of acceptance from a recognized learning institution in Canada, paying\na certain amount of fees to guarantee the gaining of scholarship, staying longer\nthan the length of your study permit without the need to applying for an\nextension, promising you to obtain a work permit or a permanent residence\nstraight after your graduation, and asking you to send documents or payment\nthough social media.(20 分)",
+      "section": "甲、申論題"
+    },
+    {
+      "number": "二",
+      "type": "essay",
+      "stem": "英文作文(35 分)\nAs people nowadays travel or migrate more widely and frequently around the\nglobe, the job of immigration officers especially at the airport has become\nmore significant than ever. Problems that an immigration officer might\nencounter include incomplete travel documents, expired visas, unclear\npurposes of entry, the use of forged or altered documents, and inconsistent\nstatements from travelers. When such cases happen, immigration officers\nshould conduct further inspection and even arrange interviews with targeted\ntravelers. The mastery of professional English communication skills has thus\nbeen a must for each officer. Discuss the importance of professional English\ncommunication for immigration officers working at international airports in\n250 words. Please express your thought with illustrations or concrete examples.",
+      "section": "甲、申論題"
+    },
+    {
+      "number": 1,
+      "type": "choice",
+      "stem": "Manynewmigrants face barriers whenattemptingtoaccess public services.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "linguistic",
+        "B": "analytic",
+        "C": "structural",
+        "D": "digital"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 2,
+      "type": "choice",
+      "stem": "Refugees are considered populations due to their unstable conditions.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "secure",
+        "B": "resilient",
+        "C": "vulnerable",
+        "D": "autonomous"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 3,
+      "type": "choice",
+      "stem": "Policies shouldensurethefair ofmigrants into society to build a cohesive community.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "separation",
+        "B": "legislation",
+        "C": "integration",
+        "D": "classification"
+      },
+      "answer": "C"
+    },
+    {
+      "number": 4,
+      "type": "choice",
+      "stem": "Whatever the long-term to Taiwan’s birthrate crisis, there should be a solution that doesn’t endangertheharmonythat Taiwanesesocietyenjoys.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "dedication",
+        "B": "remedy",
+        "C": "stride",
+        "D": "initiation"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 5,
+      "type": "choice",
+      "stem": "National Crime Agency leads a UK taskforce organized crime groups that threaten Europe throughthe Mediterranean regionandtheUK.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "backlash",
+        "B": "uprising",
+        "C": "turnover",
+        "D": "outflow"
+      },
+      "answer": "A"
+    },
+    {
+      "number": 6,
+      "type": "choice",
+      "stem": "As many destination countries adopt immigration policies that favor high-skill migrants, the of high-skill migrants from low-income countries becomes an unstoppable tendency.",
+      "options": {
+        "A": "backlash",
+        "B": "uprising",
+        "C": "turnover",
+        "D": "outflow"
+      },
+      "answer": "D",
+      "section": "甲、申論題",
+      "_recovered_from_pdf_page": 2
+    },
+    {
+      "number": 7,
+      "type": "choice",
+      "stem": "Undocumentedimmigrantshavearighttodueprocessasstatedinlaw;thus,nopersonshouldbe of theirlegal rights toseek propercounsel.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "potentiality",
+        "B": "accountability",
+        "C": "transitivity",
+        "D": "endurability"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 8,
+      "type": "choice",
+      "stem": "As the Privacy Act was written before the internet, the law today offers very limited when data is reused, repurposed or shared across agencies.",
+      "options": {
+        "A": "potentiality",
+        "B": "accountability",
+        "C": "transitivity",
+        "D": "endurability"
+      },
+      "answer": "B",
+      "section": "甲、申論題",
+      "_recovered_from_pdf_page": 2
+    },
+    {
+      "number": 9,
+      "type": "choice",
+      "stem": "The new policy reduces fines by half for foreign nationals who have overstayed, encouraging them to self-report totheauthorities to anopportunityforprompt repatriation.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "entrust",
+        "B": "secure",
+        "C": "deplete",
+        "D": "infuse"
+      },
+      "answer": "B"
+    },
+    {
+      "number": 10,
+      "type": "choice",
+      "stem": "According to Europol, one-third of the organized transnational crime is involved in drug of one form oranother.",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "exclusion",
+        "B": "assumption",
+        "C": "delusion",
+        "D": "cohesion 請依下文回答第16 題至第20題 Children mayface increased risks of harassment, cyberbullying, and identitytheft later in life as a result of parents sharing their photos online,according to recent research.Thepracticeknownas“sharenting”—the documentation of children’s lives and milestones on social media—has become increasingly common. However, scholars now warn that this seemingly harmless activity may carry significant and long-term consequencesfor children’s safety and privacy. Researchers at the University of Southampton found that widespread online sharing can heighten children’s vulnerability to cybercrime.Drawingonasurveyofmorethan1,000parentsinthe United Kingdom, followed byin-depth interviews, the studyrevealed that 45% of parents activelypost images of their children online, while approximately one in six reported that their child had already experienced some form of online harm.Accordingto Rani Govender,onlinechildsafetypolicymanagerattheNSPCC,thefindingsunderscore the seriousness of the issue. She noted that sharing children’s photos or videos at scale can compromise their safety,privacy,andoverallwellbeing.Inparticular,images posted online may unintentionally expose sensitive personal details—suchas birthdays, homelocations, orpet names—which could later facilitate identity fraud. Leadresearcher Pamela Ugwudikedescribedsharentingas“arealandpresentdanger”tochildren.While parents often share images out of pride or affection, she argued that such actions may unknowingly expose children to risks both online and offline. Once images circulate on social media, strangers may gather information that allows them to contact or track children, with potential consequences extending far into the future. Theissueofsharentinghaslonggenerateddebate,especially regarding children’srighttoprivacy.Public discussion intensified in 2019 when actor Gwyneth Paltrow posted a photograph with her daughter Apple on Instagram,prompting the child to publicly object to the image being shared without her consent.Suchincidents highlight a broader concern identified in the research: manyparents remain unfamiliar with how social media privacy settings actually function. The study found that parents, relatives, caregivers, and even schools frequently overestimate the protection offered by“private”accounts.AsGovenderexplained,featuressuchas tagging,resharing,or screenshots can easily override privacy controls,allowing images to circulate far beyond theirintendedaudience. Beyond privacy concerns, experts warn that emerging technologies introduce new and alarming risks. The Internet Watch Foundation(IWF)reported that criminals have begun using artificial intelligence image generators to create highly realistic sexualized images of children based on only a few ordinary, non-sexual photographs.Kerry Smith,headoftheIWF,cautionedthatsuchAI-generated content could enable new forms of abuse, includingsexual extortion and blackmail. Because AIimageryhas become increasinglylifelike and difficult to distinguish from real photographs, she warned that the dangers associated with sharenting now extend into an evolving digital landscape where technological misuse amplifies existing threats."
+      },
+      "answer": "D"
+    },
+    {
+      "number": 11,
+      "type": "choice",
+      "stem": "請依上文選出第 11 題空格最適當的答案。",
+      "options": {
+        "A": "drag",
+        "B": "reform",
+        "C": "shape",
+        "D": "broil"
+      },
+      "section": "乙、測驗題",
+      "passage": "Artificial intelligence and digital surveillance technologies are increasingly central to the global management of mixed migration. From biometric registration in refugee camps to algorithmic risk scoring at border crossings, these systems [[11]] how states and international organizations define, monitor, and control human mobility. In times of geopolitical turbulence, governments are turning to AI to make populations on the move more legible and [[12]], relying on data-driven and technical solutions to [[13]] so-called migration crises. Yet this growing reliance on digital border governance raises urgent questions about transparency, reliability, and the human rights implications of these largely [[14]], high-risk technologies. Moreover, such technologies are deeply embedded within power structures that perpetuate structural inequalities, systemic racism, and social [[15]].",
+      "answer": "C"
+    },
+    {
+      "number": 12,
+      "type": "choice",
+      "stem": "請依上文選出第 12 題空格最適當的答案。",
+      "options": {
+        "A": "manageable",
+        "B": "disputable",
+        "C": "superficial",
+        "D": "retainable"
+      },
+      "section": "乙、測驗題",
+      "passage": "Artificial intelligence and digital surveillance technologies are increasingly central to the global management of mixed migration. From biometric registration in refugee camps to algorithmic risk scoring at border crossings, these systems [[11]] how states and international organizations define, monitor, and control human mobility. In times of geopolitical turbulence, governments are turning to AI to make populations on the move more legible and [[12]], relying on data-driven and technical solutions to [[13]] so-called migration crises. Yet this growing reliance on digital border governance raises urgent questions about transparency, reliability, and the human rights implications of these largely [[14]], high-risk technologies. Moreover, such technologies are deeply embedded within power structures that perpetuate structural inequalities, systemic racism, and social [[15]].",
+      "answer": "A"
+    },
+    {
+      "number": 13,
+      "type": "choice",
+      "stem": "請依上文選出第 13 題空格最適當的答案。",
+      "options": {
+        "A": "obtain",
+        "B": "address",
+        "C": "confront",
+        "D": "decline"
+      },
+      "section": "乙、測驗題",
+      "passage": "Artificial intelligence and digital surveillance technologies are increasingly central to the global management of mixed migration. From biometric registration in refugee camps to algorithmic risk scoring at border crossings, these systems [[11]] how states and international organizations define, monitor, and control human mobility. In times of geopolitical turbulence, governments are turning to AI to make populations on the move more legible and [[12]], relying on data-driven and technical solutions to [[13]] so-called migration crises. Yet this growing reliance on digital border governance raises urgent questions about transparency, reliability, and the human rights implications of these largely [[14]], high-risk technologies. Moreover, such technologies are deeply embedded within power structures that perpetuate structural inequalities, systemic racism, and social [[15]].",
+      "answer": "B"
+    },
+    {
+      "number": 14,
+      "type": "choice",
+      "stem": "請依上文選出第 14 題空格最適當的答案。",
+      "options": {
+        "A": "hampered",
+        "B": "dissolved",
+        "C": "neglected",
+        "D": "unregulated"
+      },
+      "section": "乙、測驗題",
+      "passage": "Artificial intelligence and digital surveillance technologies are increasingly central to the global management of mixed migration. From biometric registration in refugee camps to algorithmic risk scoring at border crossings, these systems [[11]] how states and international organizations define, monitor, and control human mobility. In times of geopolitical turbulence, governments are turning to AI to make populations on the move more legible and [[12]], relying on data-driven and technical solutions to [[13]] so-called migration crises. Yet this growing reliance on digital border governance raises urgent questions about transparency, reliability, and the human rights implications of these largely [[14]], high-risk technologies. Moreover, such technologies are deeply embedded within power structures that perpetuate structural inequalities, systemic racism, and social [[15]].",
+      "answer": "D"
+    },
+    {
+      "number": 15,
+      "type": "choice",
+      "stem": "請依上文選出第 15 題空格最適當的答案。",
+      "options": {
+        "A": "exclusion",
+        "B": "assumption",
+        "C": "delusion",
+        "D": "cohesion"
+      },
+      "section": "乙、測驗題",
+      "passage": "Artificial intelligence and digital surveillance technologies are increasingly central to the global management of mixed migration. From biometric registration in refugee camps to algorithmic risk scoring at border crossings, these systems [[11]] how states and international organizations define, monitor, and control human mobility. In times of geopolitical turbulence, governments are turning to AI to make populations on the move more legible and [[12]], relying on data-driven and technical solutions to [[13]] so-called migration crises. Yet this growing reliance on digital border governance raises urgent questions about transparency, reliability, and the human rights implications of these largely [[14]], high-risk technologies. Moreover, such technologies are deeply embedded within power structures that perpetuate structural inequalities, systemic racism, and social [[15]].",
+      "answer": "A"
+    },
+    {
+      "number": 16,
+      "type": "choice",
+      "stem": "Whichstatement best captures theauthor’s overall attitudetowardsharenting?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "It is harmless whenparents useprivacysettings carefully.",
+        "B": "It is mainly beneficial for strengthening family relationships.",
+        "C": "It carries unintendedlong-term risks despite positive intentions.",
+        "D": "It should be legally prohibited worldwide."
+      },
+      "answer": "C"
+    },
+    {
+      "number": 17,
+      "type": "choice",
+      "stem": "Accordingto thepassage,whyareprivacysettings describedas unreliable protection?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "balancetwodifferent interests",
+        "B": "exposetopossibleharm ordanger",
+        "C": "reduceslightlybut not seriously",
+        "D": "discuss andreachan agreement"
+      },
+      "answer": "D"
+    },
+    {
+      "number": 18,
+      "type": "choice",
+      "stem": "In the sentence “sharing children’s photos online can compromise their safety and privacy,” what does the word compromise most nearly mean？",
+      "options": {
+        "A": "balance two different interests",
+        "B": "expose to possible harm or danger",
+        "C": "reduce slightly but not seriously",
+        "D": "discuss and reach an agreement"
+      },
+      "answer": "B",
+      "section": "甲、申論題",
+      "_recovered_from_pdf_page": 4
+    },
+    {
+      "number": 19,
+      "type": "choice",
+      "stem": "Whydoes the author mention both traditional onlinerisks andAI-generatedthreats?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "Toarguethat artificial intelligenceis themaincauseofonline crime.",
+        "B": "Tosuggest parents shouldespeciallyfocus on preventingAImisuse.",
+        "C": "Tocomparepast internet problems withfuture technological benefits.",
+        "D": "Toshowthat technologyis expandingexistingdangers ratherthan replacingthem."
+      },
+      "answer": "D"
+    },
+    {
+      "number": 20,
+      "type": "choice",
+      "stem": "Whatrhetoricalfunctiondoesthestatisticaldatafromthe Southamptonstudymainlyserveinthearticle?",
+      "section": "乙、測驗題",
+      "options": {
+        "A": "It strengthens thecredibilityofthe warningwithempirical evidence.",
+        "B": "It introduces aneutral background description of social mediahabits.",
+        "C": "It demonstrates that sharentingis not necessarily declining among parents.",
+        "D": "It provides strikingevidencethat mayincrease readers’senseofconcern."
+      },
+      "answer": "A"
+    }
+  ],
+  "year": 115,
+  "category": "國境警察學系移民組",
+  "subject": "外國文(英文兼試移民專業英文)",
+  "source_pdf": "考古題庫\\國境警察學系移民組\\115年\\外國文(英文兼試移民專業英文)\\試題.pdf",
+  "file_type": "試題",
+  "_quality": {
+    "score": 0.8,
+    "issues": [
+      "discontinuous_numbers",
+      "merged_questions=1"
+    ],
+    "strategies_tried": [
+      "pdfplumber"
+    ]
+  },
+  "_answer_source": "答案.pdf",
+  "_answers_merged": 20,
+  "categories": [
+    "國境警察學系移民組"
+  ]
+}
