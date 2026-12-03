@@ -258,6 +258,78 @@ def _exam_categories(query):
     return found
 
 
+_FREQUENCY_WORDS = re.compile(r"最常考|常考|熱門考點|熱門考法|出題頻率|考最多|考過幾次|考了幾次|出題最多|頻率")
+_RECENT_YEARS = re.compile(r"近\s*([0-9０-９一二兩三四五六七八九十]+)\s*年")
+
+
+def _frequency_law(query):
+    if not _FREQUENCY_WORDS.search(query):
+        return None
+    return last_named_law(query, _essay_law_names(), _essay_law_aliases())
+
+
+def _frequency_inputs(law_name, query):
+    years = None
+    recent = _RECENT_YEARS.search(query)
+    if recent:
+        raw = recent.group(1).translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+        number = int(raw) if raw.isdigit() else _requested_count(raw + "題")
+        if number and number > 0:
+            appearances = (json.loads(row[0]).get("appears_in", [])
+                           for row in retriever.connection.execute("SELECT doc_json FROM questions"))
+            latest = max((int(item["year"]) for items in appearances for item in items
+                          if str(item.get("year", "")).isdigit()), default=None)
+            if latest is not None:
+                years = set(range(latest - number + 1, latest + 1))
+    return retriever.article_frequency(law_name, years=years,
+                                       categories=_exam_categories(query) or None, limit=10), years
+
+
+def _frequency_reply(query, law_name, stats, years):
+    if not stats:
+        return [{"role": "assistant", "content": "目前沒有這部法規的出題統計。"}]
+    lines = [f"{law_name}出題頻率（前 {len(stats)} 條）"]
+    for index, item in enumerate(stats, 1):
+        distribution = "、".join(f"民國{year}年 {count} 題" for year, count in
+                                  sorted(item["year_distribution"].items(), key=lambda pair: int(pair[0])))
+        lines.append(f"{index}. {item['article_no']}：{item['count']} 題；{distribution or '年度未提供'}")
+        samples = []
+        seen_questions = set()
+        for question in item["questions"]:
+            if question["question_id"] not in seen_questions:
+                samples.append(question)
+                seen_questions.add(question["question_id"])
+            if len(samples) == 2:
+                break
+        for question in samples:
+            fields = (f"{question['year']}年" if question.get("year") is not None else None,
+                      question.get("category"), question.get("subject"),
+                      f"第{question['number']}題" if question.get("number") is not None else None,
+                      question["question_id"])
+            lines.append("   " + "／".join(str(value) for value in fields if value))
+    window = f"民國{min(years)}–{max(years)}年" if years else "索引全部年度"
+    categories = _exam_categories(query)
+    lines.append(f"統計範圍：{window}；類科：{'、'.join(sorted(categories)) if categories else '不限'}。")
+    lines.append("對應方式：明寫條號或向量相近（門檻 0.80）；人工抽樣約 94% 準確，可能有誤差。")
+    report = "\n".join(lines)
+    context = [{"law_name": law_name, "article_no": item["article_no"], "content": item["content"],
+                "count": item["count"], "year_distribution": item["year_distribution"]} for item in stats]
+    try:
+        answer = _cached_chat_answer(
+            "根據提供的條文內容與出題統計，寫一段 100–200 字的考點摘要。只能引用統計中已有的數字；"
+            "不得增加、推算或猜測數字，也不要重述次數。", [], context, use_cache=False)
+        summary = str(answer.get("grounded") or "").strip() if answer.get("status") == "ok" else ""
+        if 100 <= len(summary) <= 200 and not re.search(r"\d|[０-９]", summary):
+            report += "\n\n考點摘要：" + _safe_model_text(summary)
+    except Exception:
+        pass
+    messages = [{"role": "assistant", "content": report}]
+    sources = _chat_sources([], stats)
+    if sources:
+        messages.append(sources)
+    return messages
+
+
 def _named_categories(query):
     """The category words as the user wrote them, for 「考題資料中沒有…」 messages."""
     return "、".join(dict.fromkeys(match.group() for match in _category_matches(query)))
@@ -1425,6 +1497,12 @@ def chat(message, history, fresh=False):
             message, earlier, context="\n".join(questions[-3:]), choice_only=True)
         messages.append({"role": "assistant", "content": _render_quiz_questions(
             results, warning, _requested_count(message))})
+        yield list(messages), ""
+        return
+    frequency_law = executor.submit(_frequency_law, message).result() if _FREQUENCY_WORDS.search(message) else None
+    if frequency_law:
+        stats, frequency_years = executor.submit(_frequency_inputs, frequency_law, message).result()
+        messages.extend(_frequency_reply(message, frequency_law, stats, frequency_years))
         yield list(messages), ""
         return
     essay_match = _ESSAY_PREFIX.match(message)

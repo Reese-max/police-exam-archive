@@ -412,9 +412,13 @@ def test_hybrid_confidence_is_calculated_from_question_type_filtered_vectors(app
             return ('{"question_id":"choice","type":"choice","stem":"選擇題","appears_in":[],"sources":[]}',)
         def __iter__(self):
             return iter([("choice", '{"type":"choice"}')])
+    class NoTable:
+        def fetchone(self):
+            return None
     class Connection:
-        def execute(self, *args):
-            return Cursor()
+        def execute(self, sql, *args):
+            # an index without the question_articles table
+            return NoTable() if "sqlite_master" in sql else Cursor()
     instance.connection = Connection()
     monkeypatch.setattr(retrieval, "keyword_search", lambda *a: [("essay", 1.0)])
     monkeypatch.setattr(retrieval, "phrase_ids", lambda *a: {"essay"})
@@ -2339,6 +2343,53 @@ def test_enabled_essay_path_uses_question_and_renders_sources_and_warning(app, m
     assert "⚠️ 擬答由 AI 撰寫" in answer_text
     assert "第 8 條" in answer_text and messages[-1]["metadata"]["title"] == \
         "檢索到的考題與條文（1 題、1 條）"
+
+
+def test_frequency_detection_requires_law_and_frequency_language(app, monkeypatch):
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("警察職權行使法", "刑事訴訟法"))
+    monkeypatch.setattr(app, "_essay_law_aliases", lambda: {"警職法": "警察職權行使法", "刑訴法": "刑事訴訟法"})
+    assert app._frequency_law("警職法最常考哪幾條") == "警察職權行使法"
+    assert app._frequency_law("近五年刑訴法熱門考點") == "刑事訴訟法"
+    assert app._frequency_law("最常考哪幾條") is None
+    assert app._frequency_law("警職法第六條規定什麼") is None
+
+
+def test_frequency_reply_keeps_program_statistics_and_falls_back_when_ai_fails(app, monkeypatch):
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *args, **kwargs: {"status": "error"})
+    rows = [{"law_name": "警察職權行使法", "article_no": "第6條", "content": "條文內容",
+             "law_modified_date": "20240101", "url": "", "count": 2,
+             "year_distribution": {"113": 2},
+             "questions": [{"question_id": "q1", "year": 113, "category": "行政警察",
+                            "subject": "警察法規", "number": 4}]}]
+    messages = app._frequency_reply("警職法最常考哪幾條", "警察職權行使法", rows, {113})
+    assert "第6條：2 題" in messages[0]["content"]
+    assert "113年／行政警察／警察法規／第4題／q1" in messages[0]["content"]
+    assert "約 94% 準確" in messages[0]["content"]
+    assert "考點摘要" not in messages[0]["content"]
+    assert messages[1]["metadata"]["title"].startswith("檢索到的考題與條文")
+    assert "第6條" in messages[1]["content"]
+    assert app._frequency_reply("警職法常考", "警察職權行使法", [], None)[0]["content"] == \
+        "目前沒有這部法規的出題統計。"
+
+
+def test_recent_frequency_uses_latest_index_year_and_existing_track_filter(app, monkeypatch):
+    class Connection:
+        def execute(self, query):
+            assert query == "SELECT doc_json FROM questions"
+            return [(json.dumps({"appears_in": [{"year": 115}]}),),
+                    (json.dumps({"appears_in": [{"year": 111}]}),)]
+
+    class FakeRetriever:
+        connection = Connection()
+        def article_frequency(self, law_name, **kwargs):
+            self.call = (law_name, kwargs)
+            return []
+
+    fake = FakeRetriever()
+    monkeypatch.setattr(app, "retriever", fake)
+    _, years = app._frequency_inputs("刑事訴訟法", "近五年行政警察類科刑訴熱門考點")
+    assert years == {111, 112, 113, 114, 115}
+    assert fake.call == ("刑事訴訟法", {"years": years, "categories": {"行政警察", "行政警察學系"}, "limit": 10})
 
 
 def test_source_followup_after_essay_replays_search_without_prefix(app, monkeypatch):
