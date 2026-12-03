@@ -123,8 +123,23 @@ def format_results(results, *, include_notice=True, laws=None):
             if isinstance(row, dict) and row.get("year") is not None
             and is_legal_subject(row.get("subject"))
         }, key=lambda year: (0, int(year)) if year.isdecimal() else (1, year))
-        for year in legal_years:
-            lines.append(f"此為民國{year}年試題，法規可能已修正，請以現行條文為準")
+        articles = item.get("articles") or []
+        if articles:
+            appeared = [int(year) for year in _result_years(item) if year.isdecimal()]
+            cutoff = f"{max(appeared) + 1911:04d}1231" if appeared else None
+            changed = sorted({(article.get("law_name"), article.get("law_modified_date"))
+                              for article in articles
+                              if cutoff and isinstance(article.get("law_modified_date"), str)
+                              and len(article["law_modified_date"]) == 8
+                              and article["law_modified_date"].isdecimal()
+                              and article["law_modified_date"] > cutoff})
+            # shortcut: the law-level modified date can overstate article changes; exact alerts need article history.
+            if changed:
+                for law_name, modified in changed:
+                    lines.append(f"出題後相關法規已修正（{_one_line(law_name)} {format_law_modified_date(modified)}），答案可能不同，請核對現行條文")
+        else:
+            for year in legal_years:
+                lines.append(f"此為民國{year}年試題，法規可能已修正，請以現行條文為準")
         lines.append("題幹：" + " ".join(item.get("stem", "").split())[:120])
         if item.get("answer_conflicts"):
             lines.append("答案：待核實")
