@@ -22,7 +22,7 @@ import {
 } from '@/components/assistant-ui/elements/thread.aui'
 import { BookXIcon, DownloadIcon, SquarePenIcon, XIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { streamChat } from './gradio'
+import { reportStatus, streamChat } from './gradio'
 import {
   createConversationHistory,
   isTransientProgress,
@@ -155,6 +155,7 @@ const ThreadControls = () => {
   const [wrongAnswersOpen, setWrongAnswersOpen] = useState(false)
 
   useEffect(() => {
+    void reportStatus().catch(() => undefined)
     const refresh = () =>
       setWrongAnswers(readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)))
     window.addEventListener(WRONG_ANSWERS_CHANGED, refresh)

@@ -79,6 +79,41 @@ const getApiRoot = () => {
   return location.href.split('/gradio_api/')[0]
 }
 
+async function callJsonApi<T>(name: string, data: unknown[]): Promise<T> {
+  const root = getApiRoot()
+  const response = await fetch(`${root}/gradio_api/call/${name}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data }),
+  })
+  if (!response.ok) throw new Error('無法連線至回報服務')
+  const { event_id: eventId } = (await response.json()) as { event_id?: string }
+  if (!eventId) throw new Error('回報服務沒有回傳事件編號')
+  const events = await fetch(
+    `${root}/gradio_api/call/${name}/${encodeURIComponent(eventId)}`,
+  )
+  if (!events.ok) throw new Error('無法取得回報結果')
+  for await (const event of responseEvents(events)) {
+    if (event.event === 'error') throw new Error('回報服務發生錯誤')
+    if (event.event === 'complete') {
+      const values = JSON.parse(event.data) as unknown[]
+      return values[0] as T
+    }
+  }
+  throw new Error('回報服務沒有完成此次請求')
+}
+
+let reportStatusRequest: Promise<{ enabled: boolean }> | undefined
+
+export const reportStatus = () =>
+  reportStatusRequest ??= callJsonApi<{ enabled: boolean }>('report_status', [])
+
+export const submitErrorReport = (payload: import('./lib/report-error.ts').ReportErrorPayload) =>
+  callJsonApi<{ ok: boolean; message: string; url: string | null }>(
+    'report_error',
+    [payload.question, payload.answer, payload.note, payload.question_ids],
+  )
+
 const errorMessage = (reason?: string) =>
   `伺服器暫時無法回應，請稍後再試。${reason ? `（原因：${reason}）` : ''}`
 
