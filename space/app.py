@@ -488,8 +488,17 @@ def index_path():
     if not repo:
         raise ValueError("請設定公開 Dataset 的 HF_DATASET_REPO，或設定本機 RAG_INDEX_PATH")
     from huggingface_hub import hf_hub_download
-    return Path(hf_hub_download(repo, "index-bge-m3.sqlite", repo_type="dataset",
-                                local_dir=ROOT / ".space-data", token=False))
+    # Right after a dataset publish the Space has twice got a resolve response without
+    # X-Repo-Commit and crashed at startup, while the same request elsewhere succeeded.
+    for attempt in range(6):
+        try:
+            return Path(hf_hub_download(repo, "index-bge-m3.sqlite", repo_type="dataset",
+                                        local_dir=ROOT / ".space-data", token=False))
+        except Exception as error:
+            if attempt == 5:
+                raise
+            print(f"索引下載失敗，{15 * (attempt + 1)} 秒後重試：{type(error).__name__}", flush=True)
+            time.sleep(15 * (attempt + 1))
 
 
 def initialize(db):
