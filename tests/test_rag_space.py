@@ -1335,6 +1335,131 @@ def test_search_filters_by_the_named_year_and_says_when_it_has_none(app, monkeyp
     assert calls == [{112}, None, {105}, None]
 
 
+@pytest.mark.parametrize("query, categories", [
+    ("列出112年行政警察的考題", {"行政警察", "行政警察學系"}),
+    ("行政警察學系的考題", {"行政警察", "行政警察學系"}),
+    ("行政警察人員特考題目", {"行政警察", "行政警察學系"}),
+    ("外事警察考過哪些題目", {"外事警察", "外事警察學系"}),
+    ("刑事警察考題", {"刑事警察", "刑事警察學系"}),
+    ("公共安全的考題", {"公共安全", "公共安全學系社安組"}),
+    ("社安組考題", {"公共安全", "公共安全學系社安組"}),
+    ("情報組考題", {"公共安全學系情報組"}),
+    ("國安特考題目", {"公共安全學系情報組"}),
+    ("情報人員考題", {"公共安全學系情報組"}),
+    ("列出113年移民組的考題", {"國境警察學系移民組"}),
+    ("移民特考考題", {"國境警察學系移民組"}),
+    ("移民行政的題目", {"國境警察學系移民組"}),
+    ("國境警察學系移民組考題", {"國境警察學系移民組"}),
+    ("國境警察考題", {"國境警察", "國境警察學系境管組"}),
+    ("境管組考題", {"國境警察", "國境警察學系境管組"}),
+    ("預防組考題", {"犯罪防治預防組", "犯罪防治學系預防組"}),
+    ("犯罪防治預防組考題", {"犯罪防治預防組", "犯罪防治學系預防組"}),
+    ("矯治組考題", {"犯罪防治矯治組", "犯罪防治學系矯治組"}),
+    ("監獄官考題", {"犯罪防治矯治組", "犯罪防治學系矯治組"}),
+    ("犯罪防治的考題", {"犯罪防治預防組", "犯罪防治學系預防組",
+                      "犯罪防治矯治組", "犯罪防治學系矯治組"}),
+    ("消防警察考過哪些題目", {"消防警察", "消防學系"}),
+    ("消防學系的考題", {"消防警察", "消防學系"}),
+    ("交通組考題", {"交通警察交通組", "交通學系交通組"}),
+    ("電訊組考題", {"交通警察電訊組", "交通學系電訊組"}),
+    ("交通警察考題", {"交通警察交通組", "交通學系交通組",
+                    "交通警察電訊組", "交通學系電訊組"}),
+    ("資管考題", {"資訊管理", "資訊管理學系"}),
+    ("資訊管理學系考題", {"資訊管理", "資訊管理學系"}),
+    ("鑑識科學考題", {"鑑識科學", "鑑識科學學系"}),
+    ("刑事鑑識考題", {"鑑識科學", "鑑識科學學系"}),
+    ("水上警察考題", {"水上警察", "水上警察學系"}),
+    ("水警考題", {"水上警察", "水上警察學系"}),
+    ("警察法制考題", {"警察法制", "法律學系"}),
+    ("法律學系考題", {"警察法制", "法律學系"}),
+    ("行政管理考題", {"行政管理", "行政管理學系"}),
+    ("行管考題", {"行政管理", "行政管理學系"}),
+    # 法規與科目名稱不是類科：這些字詞單獨出現時一律不篩
+    ("消防法第6條", set()), ("刑事訴訟法考過哪些", set()), ("入出國及移民法", set()),
+    ("道路交通管理處罰條例", set()), ("行政法考題", set()), ("行政程序法第6條", set()),
+    ("移民法規有哪些", set()), ("法律常識題目", set()), ("鑑識題目", set()),
+    ("公共題目", set()), ("交通法規", set()), ("警察職權行使法", set()),
+])
+def test_exam_categories(app, query, categories):
+    assert app._exam_categories(query) == categories
+
+
+def test_search_filters_by_the_named_category_and_drops_it_first(app, monkeypatch):
+    calls = []
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            calls.append((query, kwargs.get("years"), kwargs.get("categories")))
+            return [] if kwargs.get("categories") else [{"question_id": "x"}]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    results, _, _, warning = app._search_data("列出112年行政警察的考題")
+    assert results == [{"question_id": "x"}]
+    assert calls == [("行政警察", {112}, {"行政警察", "行政警察學系"}),
+                     ("行政警察", {112}, None)]
+    assert warning.startswith("考題資料中沒有112年行政警察的相關題目")
+    assert "其他類科" in warning
+
+    calls.clear()
+    results, _, _, warning = app._search_data("消防警察考過哪些題目")
+    assert results == [{"question_id": "x"}]
+    assert calls == [("消防警察", None, {"消防警察", "消防學系"}), ("消防警察", None, None)]
+    assert warning.startswith("考題資料中沒有消防警察的相關題目")
+
+
+def test_search_relaxes_everything_when_year_and_track_have_nothing(app, monkeypatch):
+    calls = []
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            calls.append(kwargs)
+            return [] if kwargs.get("years") or kwargs.get("categories") else [{"question_id": "x"}]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    results, _, _, warning = app._search_data("99年外事警察的考題")
+    assert results == [{"question_id": "x"}]
+    assert [call.get("years") for call in calls] == [{99}, {99}, None]
+    assert calls[1].get("categories") is None and calls[2].get("categories") is None
+    assert warning.startswith("考題資料中沒有99年外事警察的相關題目")
+    assert "不限年度與類科" in warning
+
+
+def test_search_removes_category_words_from_the_search_text(app, monkeypatch):
+    calls = []
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            calls.append(query)
+            return [{"question_id": "x"}]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    app._search_data("行政警察的查證身分題目")
+    app._search_data("外事警察和行政警察的考題")
+    assert calls == ["查證身分", "外事警察和行政警察"]
+
+
+def test_follow_up_with_its_own_year_or_track_keeps_the_other(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    searched = _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "回答。[題1]", "supplement": "",
+        "citations": ["[題1]"], "invalid_citations": []})
+    history = [{"role": "user", "content": "列出112年行政警察的考題"},
+               {"role": "assistant", "content": "答"}]
+    _run_chat(app, "那113年呢？", history)
+    _run_chat(app, "那外事警察呢？", history)
+    _run_chat(app, "那外事警察跟剛才比較呢？", history)
+    assert [query for query, _ in searched] == [
+        "列出行政警察的考題 那113年呢？", "列出112年 的考題 那外事警察呢？",
+        "列出112年行政警察的考題 那外事警察跟剛才比較呢？"]
+
+
 @pytest.mark.parametrize("query, count", [
     ("列出20題職權行使法", 20), ("出十題考我", 10), ("給我二十五題", 25), ("來兩道題", 2), ("請出3個選擇題", 3),
     ("出１２題", 12), ("全部列出112年考題", 31), ("列出所有考題", 31), ("出100題", 100), ("請出1000題", 1000),

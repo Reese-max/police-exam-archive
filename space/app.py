@@ -153,6 +153,85 @@ def _exam_years(query):
     return years
 
 
+# Exam-track aliases -> index categories. The index carries most tracks under both an old
+# and a new name (the same exam was catalogued twice), so an alias always yields the pair.
+# Deliberately conservative: bare 行政/刑事/消防/交通/移民/法律/公共/鑑識 are subjects and
+# law names (行政法, 刑事訴訟法, 消防法, 道路交通管理處罰條例, 入出國及移民法), never tracks.
+_CATEGORY_ALIASES = {
+    "行政警察學系": {"行政警察", "行政警察學系"},
+    "行政警察": {"行政警察", "行政警察學系"},
+    "外事警察學系": {"外事警察", "外事警察學系"},
+    "外事警察": {"外事警察", "外事警察學系"},
+    "刑事警察學系": {"刑事警察", "刑事警察學系"},
+    "刑事警察": {"刑事警察", "刑事警察學系"},
+    "公共安全學系社安組": {"公共安全", "公共安全學系社安組"},
+    "公共安全學系情報組": {"公共安全學系情報組"},
+    "公共安全學系": {"公共安全", "公共安全學系社安組", "公共安全學系情報組"},
+    "公共安全": {"公共安全", "公共安全學系社安組"},
+    "社安組": {"公共安全", "公共安全學系社安組"},
+    "情報組": {"公共安全學系情報組"},
+    "國安特考": {"公共安全學系情報組"},
+    "情報人員": {"公共安全學系情報組"},
+    "犯罪防治學系預防組": {"犯罪防治預防組", "犯罪防治學系預防組"},
+    "犯罪防治預防組": {"犯罪防治預防組", "犯罪防治學系預防組"},
+    "預防組": {"犯罪防治預防組", "犯罪防治學系預防組"},
+    "犯罪防治學系矯治組": {"犯罪防治矯治組", "犯罪防治學系矯治組"},
+    "犯罪防治矯治組": {"犯罪防治矯治組", "犯罪防治學系矯治組"},
+    "矯治組": {"犯罪防治矯治組", "犯罪防治學系矯治組"},
+    "監獄官": {"犯罪防治矯治組", "犯罪防治學系矯治組"},
+    "犯罪防治學系": {"犯罪防治預防組", "犯罪防治學系預防組", "犯罪防治矯治組", "犯罪防治學系矯治組"},
+    "犯罪防治": {"犯罪防治預防組", "犯罪防治學系預防組", "犯罪防治矯治組", "犯罪防治學系矯治組"},
+    "消防警察": {"消防警察", "消防學系"},
+    "消防學系": {"消防警察", "消防學系"},
+    "交通警察交通組": {"交通警察交通組", "交通學系交通組"},
+    "交通學系交通組": {"交通警察交通組", "交通學系交通組"},
+    "交通組": {"交通警察交通組", "交通學系交通組"},
+    "交通警察電訊組": {"交通警察電訊組", "交通學系電訊組"},
+    "交通學系電訊組": {"交通警察電訊組", "交通學系電訊組"},
+    "電訊組": {"交通警察電訊組", "交通學系電訊組"},
+    "交通警察": {"交通警察交通組", "交通學系交通組", "交通警察電訊組", "交通學系電訊組"},
+    "交通學系": {"交通警察交通組", "交通學系交通組", "交通警察電訊組", "交通學系電訊組"},
+    "資訊管理學系": {"資訊管理", "資訊管理學系"},
+    "資訊管理": {"資訊管理", "資訊管理學系"},
+    "資管": {"資訊管理", "資訊管理學系"},
+    "鑑識科學學系": {"鑑識科學", "鑑識科學學系"},
+    "鑑識科學": {"鑑識科學", "鑑識科學學系"},
+    "刑事鑑識": {"鑑識科學", "鑑識科學學系"},
+    "國境警察學系境管組": {"國境警察", "國境警察學系境管組"},
+    "國境警察學系移民組": {"國境警察學系移民組"},
+    "國境警察學系": {"國境警察", "國境警察學系境管組", "國境警察學系移民組"},
+    "國境警察": {"國境警察", "國境警察學系境管組"},
+    "境管組": {"國境警察", "國境警察學系境管組"},
+    "移民組": {"國境警察學系移民組"},
+    "移民特考": {"國境警察學系移民組"},
+    "移民行政": {"國境警察學系移民組"},
+    "水上警察學系": {"水上警察", "水上警察學系"},
+    "水上警察": {"水上警察", "水上警察學系"},
+    "水警": {"水上警察", "水上警察學系"},
+    "警察法制": {"警察法制", "法律學系"},
+    "法律學系": {"警察法制", "法律學系"},
+    "行政管理學系": {"行政管理", "行政管理學系"},
+    "行政管理": {"行政管理", "行政管理學系"},
+    "行管": {"行政管理", "行政管理學系"},
+}
+# Longest alias wins at each position: 國境警察學系移民組 stays 移民組, not 國境警察+移民組.
+_CATEGORY_PATTERN = re.compile(
+    "|".join(sorted(map(re.escape, _CATEGORY_ALIASES), key=len, reverse=True)))
+
+
+def _exam_categories(query):
+    """The index categories the query names; empty when it names none or only subjects."""
+    found = set()
+    for match in _CATEGORY_PATTERN.finditer(query):
+        found.update(_CATEGORY_ALIASES[match.group()])
+    return found
+
+
+def _named_categories(query):
+    """The category words as the user wrote them, for 「考題資料中沒有…」 messages."""
+    return "、".join(dict.fromkeys(match.group() for match in _CATEGORY_PATTERN.finditer(query)))
+
+
 _ESSAY_LEGAL_TOPIC = re.compile(
     r"行政罰|刑罰|刑法|行政處分|處分|撤銷|廢止|強制|羈押|保護令|原則|"
     r"管束|臨檢|拘提|逮捕|搜索|扣押|罰鍰|裁罰|正當程序"
@@ -683,17 +762,37 @@ def _carry_law(query, earlier):
 def _search_data(query, laws=None):
     started = time.perf_counter()
     years = _exam_years(query)
+    categories = _exam_categories(query)
     # an essay's own text ("某次測驗共有30題") is not a request for more questions
     requested = _requested_count(query) if laws is None else None
     k = min(requested or 5, MAX_QUESTIONS)
-    # the filter and k carry the year and count; left in the text, "112年"/"20題" only blur keyword matching,
-    # and "列出…的考題" keeps the law name from matching as a phrase at all
+    # the filters and k carry the year, track and count; left in the text, "112年"/"行政警察"/"20題"
+    # only blur keyword matching, and "列出…的考題" keeps the law name from matching as a phrase at all
     plain = _LISTING.sub(" ", _COUNT.sub(" ", query) if requested else query).strip() or query
-    results = (retriever.search(_EXAM_YEARS.sub(" ", plain).strip() or plain, k=k, mode=mode,
-                                **options, years=years)
-               if years else retriever.search(plain, k=k, mode=mode, **options))
+    text = plain
+    if years or categories:
+        # A pure listing query ("112年行政警察的考題") is nothing but filters: keep the track
+        # words and drop only the year, or keyword/vector matching has nothing left at all.
+        text = (" ".join(_CATEGORY_PATTERN.sub(" ", _EXAM_YEARS.sub(" ", plain)).split())
+                .strip("，、的與和及至到")
+                or " ".join(_EXAM_YEARS.sub(" ", plain).split()).strip("，、的與和及至到")
+                or plain)
+    results = retriever.search(text, k=k, mode=mode, **options,
+                               years=years or None, categories=categories or None)
     warning = ""
-    if years and not results:
+    if categories and not results:
+        named = _named_categories(query)
+        year_note = f"{'、'.join(map(str, sorted(years)))}年" if years else ""
+        if years:
+            # keep the year, drop the track: that track may simply have run no exam that year
+            results = retriever.search(text, k=k, mode=mode, **options, years=years)
+            if results:
+                warning = f"{_NO_YEAR}{year_note}{named}的相關題目，以下為同年度其他類科的考題。\n\n"
+        if not results:
+            results = retriever.search(plain, k=k, mode=mode, **options)
+            warning = (f"{_NO_YEAR}{year_note}{named}的相關題目，以下為不限年度與類科的考題。\n\n"
+                       if years else f"{_NO_YEAR}{named}的相關題目，以下為其他類科的考題。\n\n")
+    elif years and not results:
         results = retriever.search(plain, k=k, mode=mode, **options)
         warning = f"{_NO_YEAR}{'、'.join(map(str, sorted(years)))}年的相關題目，以下為其他年份的考題。\n\n"
     if requested and requested > MAX_QUESTIONS and len(results) == MAX_QUESTIONS:
@@ -924,6 +1023,8 @@ def _topic(questions):
 def _search_turn(question, earlier=None, laws=None, context=None):
     if earlier and _exam_years(question) and not _COMPARE.search(question):
         earlier = _EXAM_YEARS.sub("", earlier)  # "那113年呢？" replaces the year, not adds to it
+    if earlier and _exam_categories(question) and not _COMPARE.search(question):
+        earlier = _CATEGORY_PATTERN.sub(" ", earlier)  # "那外事警察呢？" replaces the track too
     if earlier and _is_follow_up(question):
         return executor.submit(_search_data, f"{earlier} {question}", laws).result()
     found = executor.submit(lambda: _search_data(_carry_law(question, context or earlier), laws)).result()
