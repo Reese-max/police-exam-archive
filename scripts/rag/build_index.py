@@ -569,6 +569,24 @@ def _build_index(corpus, db, *, embed, model, embedder_factory, device, batch_si
                         "INSERT OR REPLACE INTO meta VALUES ('laws_sha256', ?)", (json_text(laws_hash),)
                     )
                 connection.commit()
+            tables = {row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )}
+            if {"questions", "question_vectors", "vectors", "law_articles", "law_vectors"}.issubset(tables):
+                if __package__:
+                    from .question_articles import VERSION as QUESTION_ARTICLES_VERSION, VECTOR_MIN_SCORE, build_question_articles
+                else:
+                    from question_articles import VERSION as QUESTION_ARTICLES_VERSION, VECTOR_MIN_SCORE, build_question_articles
+                mapping_exists = "question_articles" in tables
+                mapping_meta = {key: json.loads(value) for key, value in connection.execute(
+                    "SELECT key, value FROM meta WHERE key IN "
+                    "('question_articles_version','question_articles_min_score')"
+                )}
+                if (connection.total_changes > changes_before or not mapping_exists
+                        or mapping_meta.get("question_articles_version") != QUESTION_ARTICLES_VERSION
+                        or mapping_meta.get("question_articles_min_score") != VECTOR_MIN_SCORE):
+                    build_question_articles(connection)
+            connection.commit()
         index_changed = connection.total_changes > changes_before or guard_added
     finally:
         connection.close()
