@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
@@ -347,7 +348,10 @@ def test_incremental_update_preserves_existing_law_tables(tmp_path, monkeypatch)
                    "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=A1234567&flno=6")
         connection.execute("INSERT INTO law_articles VALUES (?, ?, ?, ?, ?, ?, ?, ?)", article)
         connection.execute("INSERT INTO law_fts(article_id, text) VALUES (?, ?)", (article[0], article[5]))
-        connection.execute("INSERT INTO law_vectors VALUES (?, ?)", (article[0], b"law-vector"))
+        # a real float32 vector the size of the question vectors: the question->article links decode it
+        size = len(connection.execute("SELECT embedding FROM vectors WHERE embedding IS NOT NULL").fetchone()[0])
+        law_vector = struct.pack("<f", 1.0) * (size // 4)
+        connection.execute("INSERT INTO law_vectors VALUES (?, ?)", (article[0], law_vector))
         connection.execute("INSERT INTO meta VALUES ('laws_sha256', ?)", (json.dumps("a" * 64),))
 
     result = update(root, db, embedder_factory=lambda _: pytest.fail("metadata-only update must not encode"))
@@ -355,7 +359,7 @@ def test_incremental_update_preserves_existing_law_tables(tmp_path, monkeypatch)
     with closing(sqlite3.connect(db)) as connection:
         assert connection.execute("SELECT * FROM law_articles").fetchone() == article
         assert connection.execute("SELECT * FROM law_fts").fetchone()[1] == "警察查證身分"
-        assert connection.execute("SELECT embedding FROM law_vectors").fetchone()[0] == b"law-vector"
+        assert connection.execute("SELECT embedding FROM law_vectors").fetchone()[0] == law_vector
         assert json.loads(connection.execute(
             "SELECT value FROM meta WHERE key='laws_sha256'"
         ).fetchone()[0]) == "a" * 64
