@@ -263,7 +263,6 @@ def test_quiz_grades_normal_multiple_free_and_unanswered(app):
 @pytest.mark.parametrize("item", [
     ({"answer_conflicts": [{"value": "A"}, {"value": "C"}]}, "A、C"),
     ({"question_numbers": [{"archive_number": 1, "official_number": 2}]}, "A"),
-    ({"answer_confidence": "unknown"}, "A"),
 ])
 def test_uncertain_official_answers_are_flagged_while_still_graded(app, item):
     item, candidates = item
@@ -273,6 +272,12 @@ def test_uncertain_official_answers_are_flagged_while_still_graded(app, item):
     assert "（答案待核實）" in report
     assert f"候選答案：{candidates}" in report
     assert "1 題答案待核實" in report
+
+
+def test_unknown_confidence_alone_is_not_flagged(app):
+    # every indexed question has answer_confidence "unknown"; flagging it marked all answers as uncertain
+    score, report, _ = app._grade_quiz([{**_quiz_result("A"), "answer_confidence": "unknown"}], {1: "A"})
+    assert score == 1 and "待核實" not in report
 
 
 def test_quiz_grade_splits_multiple_answers_like_display(app):
@@ -413,7 +418,7 @@ def test_quiz_replay_is_identical_and_only_wrong_answers_call_ai(app, monkeypatc
 
     def explain(query, got_results, laws, **kwargs):
         generations.append((query, got_results, kwargs))
-        return {"status": "ok", "grounded": "[題1] 第一題解釋"}
+        return {"status": "ok", "grounded": "第 2 題解釋。[題1]"}
 
     monkeypatch.setattr(app, "_cached_chat_answer", explain)
     quiz = "考我2題警察職權行使法"
@@ -425,6 +430,7 @@ def test_quiz_replay_is_identical_and_only_wrong_answers_call_ai(app, monkeypatc
     assert searches[0][0] == "警察職權行使法"
     assert searches[0][1]["k"] == 2 and searches[0][1]["question_types"] == {"choice"}
     assert "得分：1 / 2" in graded and "錯題解析：" in graded
+    assert "第 2 題解釋。" in graded and "[題1]" not in graded and "第 1 題" not in graded.split("錯題解析：")[1]
     assert len(generations) == 1 and len(generations[0][1]) == 1
     assert generations[0][1][0]["low_confidence"] is False
     assert generations[0][1][0]["stem"].startswith("原測驗第 2 題；")
