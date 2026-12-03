@@ -20,9 +20,10 @@ import {
   Thread,
   type ThreadComponents,
 } from '@/components/assistant-ui/elements/thread.aui'
-import { BookXIcon, DownloadIcon, SquarePenIcon, XIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { reportStatus, streamChat } from './gradio'
+import { BookXIcon, CameraIcon, DownloadIcon, SquarePenIcon, XIcon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { recognizeImage, reportStatus, streamChat } from './gradio'
+import { isSupportedImageDataUrl, MAX_IMAGE_BYTES, thumbnailDimensions } from './lib/photo-ocr'
 import {
   createConversationHistory,
   isTransientProgress,
@@ -153,6 +154,9 @@ const ThreadControls = () => {
     readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)),
   )
   const [wrongAnswersOpen, setWrongAnswersOpen] = useState(false)
+  const [ocrBusy, setOcrBusy] = useState(false)
+  const [ocrStatus, setOcrStatus] = useState<{ text: string; ok: boolean } | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     void reportStatus().catch(() => undefined)
@@ -187,6 +191,63 @@ const ThreadControls = () => {
     URL.revokeObjectURL(url)
   }
 
+  const recognizeSelectedImage = async (file?: File) => {
+    if (!file) return
+    setOcrBusy(true)
+    setOcrStatus(null)
+    try {
+      let imageDataUrl: string
+      if (file.size > MAX_IMAGE_BYTES) {
+        const objectUrl = URL.createObjectURL(file)
+        try {
+          const image = new Image()
+          image.src = objectUrl
+          await image.decode()
+          const size = thumbnailDimensions(image.naturalWidth, image.naturalHeight)
+          const canvas = document.createElement('canvas')
+          canvas.width = size.width
+          canvas.height = size.height
+          const context = canvas.getContext('2d')
+          if (!context) throw new Error('瀏覽器無法處理這張圖片')
+          context.drawImage(image, 0, 0, size.width, size.height)
+          const blob = await new Promise<Blob>((resolve, reject) =>
+            canvas.toBlob((value) => value ? resolve(value) : reject(new Error('圖片縮圖失敗')), 'image/jpeg', 0.85),
+          )
+          if (blob.size > MAX_IMAGE_BYTES) throw new Error('縮圖後仍超過 5 MB，請改選較小的圖片')
+          imageDataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('圖片讀取失敗'))
+            reader.onerror = () => reject(new Error('圖片讀取失敗'))
+            reader.readAsDataURL(blob)
+          })
+        } finally {
+          URL.revokeObjectURL(objectUrl)
+        }
+      } else {
+        imageDataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('圖片讀取失敗'))
+          reader.onerror = () => reject(new Error('圖片讀取失敗'))
+          reader.readAsDataURL(file)
+        })
+      }
+      if (!isSupportedImageDataUrl(imageDataUrl)) throw new Error('圖片格式不支援，請選擇 JPEG、PNG 或 WEBP 圖片')
+      const result = await recognizeImage(imageDataUrl)
+      if (!result.ok) throw new Error(result.message)
+      const currentText = aui.composer.getState().text
+      aui.composer.setText(currentText ? `${currentText}\n${result.text}` : result.text)
+      setOcrStatus({ text: '已辨識，請確認文字後再送出', ok: true })
+    } catch (error) {
+      setOcrStatus({
+        text: error instanceof Error ? error.message : '圖片辨識失敗，請稍後再試',
+        ok: false,
+      })
+    } finally {
+      setOcrBusy(false)
+      if (fileInput.current) fileInput.current.value = ''
+    }
+  }
+
   const retryWrongAnswers = () => {
     const ids = wrongAnswers.slice(-30).reverse().map((item) => item.question_id)
     if (!ids.length) return
@@ -203,39 +264,72 @@ const ThreadControls = () => {
 
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="lg"
-        className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
-        disabled={isRunning}
-        onClick={newConversation}
-      >
-        <SquarePenIcon aria-hidden="true" />
-        <span className="max-[420px]:sr-only">新對話</span>
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="lg"
-        className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
-        disabled={!hasMessages}
-        onClick={exportMarkdown}
-      >
-        <DownloadIcon aria-hidden="true" />
-        <span className="max-[420px]:sr-only">匯出對話</span>
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="lg"
-        className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
-        aria-label={`錯題本（${wrongAnswers.length}）`}
-        onClick={() => setWrongAnswersOpen(true)}
-      >
-        <BookXIcon aria-hidden="true" />
-        <span className="max-[420px]:sr-only">錯題本 ({wrongAnswers.length})</span>
-      </Button>
+      <div className="flex flex-col items-start">
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
+            disabled={isRunning}
+            onClick={newConversation}
+          >
+            <SquarePenIcon aria-hidden="true" />
+            <span className="max-[420px]:sr-only">新對話</span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
+            disabled={!hasMessages}
+            onClick={exportMarkdown}
+          >
+            <DownloadIcon aria-hidden="true" />
+            <span className="max-[420px]:sr-only">匯出對話</span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
+            aria-label={`錯題本（${wrongAnswers.length}）`}
+            onClick={() => setWrongAnswersOpen(true)}
+          >
+            <BookXIcon aria-hidden="true" />
+            <span className="max-[420px]:sr-only">錯題本 ({wrongAnswers.length})</span>
+          </Button>
+          <input
+            ref={fileInput}
+            className="sr-only"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            capture="environment"
+            aria-label="選擇題目圖片"
+            onChange={(event) => void recognizeSelectedImage(event.currentTarget.files?.[0])}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
+            aria-label={ocrBusy ? '辨識中…' : '拍照辨識題目'}
+            disabled={ocrBusy || isRunning}
+            onClick={() => fileInput.current?.click()}
+          >
+            <CameraIcon aria-hidden="true" />
+            <span className="max-[420px]:sr-only">{ocrBusy ? '辨識中…' : '拍照辨識'}</span>
+          </Button>
+        </div>
+        {ocrStatus && (
+          <p role="status" aria-live="polite" className={`mt-1 text-xs ${ocrStatus.ok ? 'text-muted-foreground' : 'text-destructive'}`}>
+            {ocrStatus.text}
+          </p>
+        )}
+        {ocrBusy && !ocrStatus && (
+          <p role="status" aria-live="polite" className="mt-1 text-xs text-muted-foreground">辨識中…</p>
+        )}
+      </div>
       <Dialog open={wrongAnswersOpen} onOpenChange={setWrongAnswersOpen}>
         <DialogContent animated={false} className="sm:max-w-lg" aria-describedby={undefined}>
           <DialogHeader>
