@@ -606,6 +606,12 @@ class Retriever:
             raise ValueError("candidates 必須大於 0")
         limit = max(k, candidates, 20 if reranker else 0)
         allowed = None
+        wanted_types = set(question_types or ())
+        typed = None
+        if wanted_types:
+            typed = {identifier for identifier, raw in self.connection.execute(
+                "SELECT question_id, doc_json FROM questions"
+            ) if json.loads(raw).get("type") in wanted_types}
         if question_types:
             limit = self.connection.execute("SELECT count(*) FROM questions").fetchone()[0]
         if years or categories:
@@ -624,14 +630,18 @@ class Retriever:
         keywords = [keyword_search(self.connection, q, limit) for q in queries] if mode != "vector" else []
         if allowed is not None:
             keywords = [[row for row in ranking if row[0] in allowed] for ranking in keywords]
+        if typed is not None:
+            keywords = [[row for row in ranking if row[0] in typed] for ranking in keywords]
         keyword = (keywords[0] if len(keywords) == 1 else
                    rrf([[row[0] for row in ranking] for ranking in keywords], k=rrf_k)) if keywords else []
         if mode == "keyword":
             ranking = keyword
         elif mode == "vector":
-            ranking = [row for row in self.vector_search(queries, limit) if allowed is None or row[0] in allowed]
+            ranking = [row for row in self.vector_search(queries, limit)
+                       if (allowed is None or row[0] in allowed) and (typed is None or row[0] in typed)]
         else:
-            vector = [row for row in self.vector_search(queries, limit) if allowed is None or row[0] in allowed]
+            vector = [row for row in self.vector_search(queries, limit)
+                      if (allowed is None or row[0] in allowed) and (typed is None or row[0] in typed)]
             top1_vector_score = vector[0][1] if vector else None
             ranking = rrf([[row[0] for row in keyword], [row[0] for row in vector]],
                           k=rrf_k, weights=[keyword_weight, vector_weight])
@@ -640,6 +650,8 @@ class Retriever:
             exact = set().union(*(phrase_ids(self.connection, q, limit) for q in queries))
             if allowed is not None:
                 exact &= allowed
+            if typed is not None:
+                exact &= typed
         keyword_phrase_hit = bool(exact)
         if phrase_priority and mode != "vector":
             # Preserve keyword's exact-hit order: weak vectors cannot displace it.
@@ -647,7 +659,6 @@ class Retriever:
             positions = {identifier: index for index, identifier in enumerate(promoted)}
             ranking.sort(key=lambda row: (0, positions[row[0]]) if row[0] in positions else (1, 0))
         results = []
-        wanted_types = set(question_types or ())
         limit_ranked = (len(ranking) if wanted_types else max(k, 20) if reranker else k)
         for rank, (identifier, score) in enumerate(ranking[:limit_ranked], 1):
             doc = json.loads(self.connection.execute(

@@ -81,8 +81,9 @@ _FOLLOW_UP = re.compile(
 _LAW_WORD = re.compile(r"法|條例|通則|規則|辦法|細則|標準")
 # 「出三題考我」「考考我」「給我5題練習」: the answer is asked to hold the answers back, so must the sources.
 _QUIZ = re.compile(
-    r"考(?:考)?我(?!們)|測驗我|(?:出|給我|來)\s*(?:[一二兩三四五六七八九十百千幾0-9０-９]+|全部|所有)的?\s*[個道]?\s*"
+    r"(?<![參思報])考(?:考)?我(?!們)|測驗我|(?:出|給我|來)\s*(?:[一二兩三四五六七八九十百千幾0-9０-９]+|全部|所有)的?\s*[個道]?\s*"
     r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題|(?:不要|先別|別|不用)先?(?:給|公布|告訴|說|講)?我?答案")
+_QUIZ_PREFIX = re.compile(r"^\s*(?:請\s*)?(?:給我|(?<![參思報])考(?:考)?我(?!們)|測驗我|出|來)\s*")
 _ANSWER_LINES = ("答案：", "注意：", "考選部答案 PDF：", "原始答案 PDF：", "更正查詢：")
 # Exam years (民國 90–119, or 西元 2011–2030): "112年", "99年", "110到112年", "111、112年", "2023年".
 # "112年以前" is open-ended, "3年以下" is not a year, and "95年修正" or "112年1月1日施行" dates a law,
@@ -812,7 +813,7 @@ def _search_data(query, laws=None, *, choice_only=False):
     # only blur keyword matching, and "列出…的考題" keeps the law name from matching as a phrase at all
     plain = _LISTING.sub(" ", _COUNT.sub(" ", query) if requested else query).strip() or query
     if choice_only:
-        plain = _QUIZ.sub(" ", plain).strip() or plain
+        plain = _QUIZ.sub(" ", _QUIZ_PREFIX.sub(" ", plain)).strip() or plain
     text = plain
     topic = ""
     if years or categories:
@@ -1112,12 +1113,21 @@ def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only
         earlier = _CATEGORY_PATTERN.sub(" ", earlier)  # "那外事警察呢？" replaces the track too
     if earlier and _is_follow_up(question):
         return run(f"{earlier} {question}")
+    if choice_only and earlier and not _quiz_search_topic(question):
+        question = f"{earlier} {question}"
     found = run(_carry_law(question, context or earlier))
     if earlier and _low_confidence_without_laws(*found[:2]):
         retry = run(f"{earlier} {question}")
         if not _low_confidence_without_laws(*retry[:2]):
             return retry
     return found
+
+
+def _quiz_search_topic(question):
+    plain = _COUNT.sub(" ", question)
+    plain = _LISTING.sub(" ", plain)
+    plain = _QUIZ.sub(" ", _QUIZ_PREFIX.sub(" ", plain))
+    return bool(re.sub(r"[\s，。！？、,.!?：:]+", "", plain))
 
 
 def _parse_quiz_answers(text):
@@ -1146,19 +1156,42 @@ def _quiz_answer_text(item):
     status = item.get("answer_status")
     if status == "free":
         return "送分"
-    values = item.get("answer_values") or []
-    if status == "multiple" and not values and item.get("answer"):
-        values = re.split(r"\s*(?:或|、|/|,|，)\s*", str(item["answer"]))
+    values = _quiz_answer_values(item)
     if status == "multiple" and values:
         return "或".join(str(value) for value in values)
     return str(item.get("answer") or "未解析")
 
 
+def _quiz_answer_values(item):
+    values = item.get("answer_values") or []
+    if item.get("answer_status") == "multiple" and not values and item.get("answer"):
+        values = re.split(r"\s*(?:或|、|/|,|，)\s*", str(item["answer"]))
+    return values
+
+
+def _quiz_answer_uncertain(item):
+    misnumbered = any(row.get("archive_number") != row.get("official_number")
+                      for row in item.get("question_numbers") or [])
+    return bool(item.get("answer_conflicts") or misnumbered
+                or item.get("answer_confidence") not in ("trusted", "verified"))
+
+
+def _quiz_answer_candidates(item):
+    values = [row.get("value") for row in item.get("answer_conflicts", []) if row.get("value")]
+    return values or _quiz_answer_values(item) or ([item.get("answer")] if item.get("answer") else [])
+
+
 def _quiz_citations(item):
-    citations = item.get("citations") or item.get("appears_in") or []
+    citations = list(item.get("citations") or item.get("appears_in") or [])
+    appearances = item.get("appears_in") or []
+    if appearances:
+        primary = appearances[0]
+        keys = ("year", "category", "subject", "number")
+        citations.sort(key=lambda citation: not all(
+            primary.get(key) is None or citation.get(key) == primary.get(key) for key in keys))
     lines = []
     groups = group_citations(citations)
-    for group in groups[:3]:
+    for group in groups[:1]:
         citation = group[0]
         categories = "、".join(sorted({str(row.get("category")) for row in group if row.get("category")}))
         details = "／".join((str(citation.get("year") or "未解析"), categories or "未解析",
@@ -1171,20 +1204,21 @@ def _quiz_citations(item):
         answer_urls = [row.get("answer_pdf_url") for row in group]
         answer_url = next((url for url in answer_urls if _is_official_exam_pdf(url, file_type="M")), None)
         if not _is_official_exam_pdf(answer_url, file_type="M"):
+            answer_url = next((url for url in answer_urls if _is_official_exam_pdf(url, file_type="S")), None)
+        if (not _is_official_exam_pdf(answer_url, file_type="M")
+                and not _is_official_exam_pdf(answer_url, file_type="S")):
             answer_url = next((url for url in item.get("answer_source_urls", [])
                                if _is_official_exam_pdf(url, file_type="M")), None)
+        if not _is_official_exam_pdf(answer_url, file_type="M") and not _is_official_exam_pdf(answer_url, file_type="S"):
+            answer_url = next((url for url in item.get("answer_source_urls", [])
+                               if _is_official_exam_pdf(url, file_type="S")), None)
         if _is_official_exam_pdf(answer_url, file_type="M"):
             urls.append(f"[考選部答案 PDF]({quote(answer_url, safe=':/?&=%#-._~+;,')})")
-        else:
-            answer_url = next((url for url in answer_urls if _is_official_exam_pdf(url, file_type="S")), None)
-            if not _is_official_exam_pdf(answer_url, file_type="S"):
-                answer_url = next((url for url in item.get("answer_source_urls", [])
-                                   if _is_official_exam_pdf(url, file_type="S")), None)
-            if _is_official_exam_pdf(answer_url, file_type="S"):
-                urls.append(f"[考選部原始答案 PDF]({quote(answer_url, safe=':/?&=%#-._~+;,')})")
+        elif _is_official_exam_pdf(answer_url, file_type="S"):
+            urls.append(f"[考選部原始答案 PDF]({quote(answer_url, safe=':/?&=%#-._~+;,')})")
         lines.append(details + ("；" + "、".join(urls) if urls else ""))
-    if len(groups) > 3:
-        lines.append(f"另有 {len(groups) - 3} 筆出處")
+    if len(groups) > 1:
+        lines.append(f"另有 {len(groups) - 1} 筆出處")
     return "；".join(dict.fromkeys(lines)) or "出處未解析"
 
 
@@ -1219,7 +1253,7 @@ def _grade_quiz(results, answers):
     for index, item in enumerate(results, 1):
         selected = answers.get(index)
         status = item.get("answer_status")
-        accepted = item.get("answer_values") or [item.get("answer")]
+        accepted = _quiz_answer_values(item) or [item.get("answer")]
         accepted = {str(answer).strip().upper() for answer in accepted if answer is not None}
         free = status == "free"
         correct = free or (selected is not None and selected in accepted)
@@ -1228,10 +1262,15 @@ def _grade_quiz(results, answers):
         official = _quiz_answer_text(item)
         mark = "✓" if correct else "✗"
         note = "（送分）" if free else "（未作答）" if selected is None else ""
+        if _quiz_answer_uncertain(item):
+            candidates = "、".join(map(str, _quiz_answer_candidates(item)))
+            note += "（答案待核實）" + (f"候選答案：{candidates}" if candidates else "")
         lines.append(f"第 {index} 題：你的答案 {yours}，正確答案 {official} {mark}{note}；出處：{_quiz_citations(item)}")
         if not correct and not free:
             incorrect.append((index, selected, item))
-    summary = [f"得分：{score} / {len(results)}", *lines]
+    uncertain_count = sum(_quiz_answer_uncertain(item) for item in results)
+    summary = [f"得分：{score} / {len(results)}" +
+               (f"（{uncertain_count} 題答案待核實）" if uncertain_count else ""), *lines]
     if score == len(results):
         summary.append("全部答對，恭喜！可以再考一次。")
     return score, "\n".join(summary), incorrect
@@ -1253,8 +1292,10 @@ def chat(message, history, fresh=False):
 
     messages.append({"role": "user", "content": message})
     conversation = _history_text(history)
+    # shortcut: answers replay retrieval and can change after index updates; upgrade: retain quiz results per session.
     questions = [item["content"] for item in conversation
                  if item["role"] == "user" and item["content"].strip()
+                 # shortcut: source-reference turns break quiz/answer pairing; upgrade: track quiz state per turn.
                  and not _SOURCE_REFERENCE.search(item["content"])]
     answers = _parse_quiz_answers(message)
     previous_quiz = questions[-1] if questions and _QUIZ.search(questions[-1]) else None
@@ -1266,19 +1307,36 @@ def chat(message, history, fresh=False):
         _, report, incorrect = _grade_quiz(results, answers)
         messages.append({"role": "assistant", "content": report})
         if incorrect:
+            explanation_items = incorrect[:10]
+            if len(incorrect) > 10:
+                messages[-1]["content"] += "\n\n（錯題超過 10 題，只解析前 10 題。）"
             explanation_query = "\n".join(
                 f"使用者在第 {number} 題" +
                 (f"選了 {selected}、" if selected else "未作答，") +
                 f"正確答案 {_quiz_answer_text(item)}，請逐題解釋為什麼 " +
                 _quiz_answer_text(item) + " 正確" +
                 (f"、{selected} 錯在哪。" if selected else "。")
-                for number, selected, item in incorrect)
+                for number, selected, item in explanation_items)
+            explanation_query += "\n請以原測驗題號標示每題解析，使用「第 n 題」文字，不要使用 [題n] 引用。"
+            explanation_data = []
+            for number, _, item in explanation_items:
+                data = dict(item)
+                passage = " ".join(str(item.get("passage") or "").split())
+                stem = " ".join(str(item.get("stem") or "").split())
+                data["stem"] = f"原測驗第 {number} 題；" + (f"題組文章：{passage}；" if passage else "") + stem
+                data["low_confidence"] = False
+                explanation_data.append(data)
             try:
                 explanation = _cached_chat_answer(
-                    explanation_query, [item for _, _, item in incorrect], [],
+                    explanation_query, explanation_data, [],
                     history=(), use_cache=False)
                 if explanation.get("status") == "ok" and explanation.get("grounded"):
-                    messages[-1]["content"] += "\n\n錯題解析：\n" + _safe_model_text(explanation["grounded"])
+                    original_numbers = [number for number, _, _ in explanation_items]
+                    grounded = re.sub(
+                        r"\[題\s*(\d+)\]",
+                        lambda match: f"第 {original_numbers[int(match.group(1)) - 1] if 0 < int(match.group(1)) <= len(original_numbers) else int(match.group(1))} 題",
+                        str(explanation["grounded"]))
+                    messages[-1]["content"] += "\n\n錯題解析：\n" + _safe_model_text(grounded)
             except Exception:
                 pass
         yield list(messages), ""

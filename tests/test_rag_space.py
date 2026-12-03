@@ -260,6 +260,141 @@ def test_quiz_grades_normal_multiple_free_and_unanswered(app):
     assert app._grade_quiz([], {})[1] == "這次沒有檢索到可計分的題目，請重新出題。"
 
 
+@pytest.mark.parametrize("item", [
+    ({"answer_conflicts": [{"value": "A"}, {"value": "C"}]}, "A、C"),
+    ({"question_numbers": [{"archive_number": 1, "official_number": 2}]}, "A"),
+    ({"answer_confidence": "unknown"}, "A"),
+])
+def test_uncertain_official_answers_are_flagged_while_still_graded(app, item):
+    item, candidates = item
+    question = {**_quiz_result("A"), **item}
+    score, report, _ = app._grade_quiz([question], {1: "A"})
+    assert score == 1
+    assert "（答案待核實）" in report
+    assert f"候選答案：{candidates}" in report
+    assert "1 題答案待核實" in report
+
+
+def test_quiz_grade_splits_multiple_answers_like_display(app):
+    question = _quiz_result("A或B", status="multiple")
+    assert app._quiz_answer_text(question) == "A或B"
+    assert app._grade_quiz([question], {1: "B"})[0] == 1
+
+
+@pytest.mark.parametrize("message", [
+    "請參考我國憲法，警察能否搜索？", "請思考我國憲法的規定", "報考我國警察考試要準備什麼？",
+])
+def test_common_words_containing_kao_wo_do_not_trigger_quiz(app, message):
+    assert not app._QUIZ.search(message)
+
+
+def test_quiz_request_words_and_count_are_removed_from_search_topic(app, monkeypatch):
+    calls = []
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            calls.append((query, kwargs))
+            return [{"question_id": "x", "type": "choice"}]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    monkeypatch.setattr(app, "law_k", 0)
+    monkeypatch.setattr(app, "options", {})
+    app._search_data("給我3題警察職權行使法", choice_only=True)
+    assert calls[0][0] == "警察職權行使法"
+
+
+def test_quiz_without_topic_uses_earlier_subject(app, monkeypatch):
+    seen = []
+    monkeypatch.setattr(app, "_search_turn", lambda query, earlier=None, **kwargs:
+                        (seen.append((query, earlier)) or ([], [], 0, "")))
+    history = [{"role": "user", "content": "警察職權行使法第六條的查證身分要件為何？"},
+               {"role": "assistant", "content": "回答"}]
+    list(app.chat("考我3題", history))
+    assert seen[0][1] and "警察職權行使法" in seen[0][1]
+
+
+def test_wrong_answer_explanations_include_passage_and_original_numbers(app, monkeypatch):
+    results = [_quiz_result("A", number=1),
+               {**_quiz_result("B", number=2), "passage": "判斷本題所需文章"}]
+    calls = []
+    monkeypatch.setattr(app, "_search_turn", lambda *a, **k: (results, [], 0, ""))
+
+    def explain(query, got_results, laws, **kwargs):
+        calls.append((query, got_results))
+        return {"status": "ok", "grounded": "[題2] 解析"}
+
+    monkeypatch.setattr(app, "_cached_chat_answer", explain)
+    history = [{"role": "user", "content": "考我2題警察法規"},
+               {"role": "assistant", "content": "題目"}]
+    text = list(app.chat("1.A 2.C", history))[-1][0][-1]["content"]
+    assert len(calls[0][1]) == 1
+    assert "判斷本題所需文章" in calls[0][1][0]["stem"]
+    assert calls[0][1][0]["low_confidence"] is False
+    assert "使用者在第 2 題" in calls[0][0]
+    assert "第 2 題 解析" in text and "[題2]" not in text
+
+
+def test_wrong_answer_explanations_cap_items_and_retain_low_confidence(app, monkeypatch):
+    results = [{**_quiz_result("A", number=i), "low_confidence": i == 1} for i in range(1, 13)]
+    calls = []
+    monkeypatch.setattr(app, "_search_turn", lambda *a, **k: (results, [], 0, ""))
+    monkeypatch.setattr(app, "_cached_chat_answer",
+                        lambda query, rows, laws, **kw: calls.append((query, rows)) or {"status": "disabled"})
+    history = [{"role": "user", "content": "考我12題警察法規"},
+               {"role": "assistant", "content": "題目"}]
+    text = list(app.chat(" ".join(f"{i}.B" for i in range(1, 13)), history))[-1][0][-1]["content"]
+    assert len(calls[0][1]) == 10
+    assert calls[0][1][0]["low_confidence"] is False
+    assert "只解析前 10 題" in text
+
+
+def test_quiz_citations_keep_header_source_first_and_limit_groups(app):
+    citations = [{"year": 115, "category": f"類科{i}", "subject": "警察法規", "number": i}
+                 for i in range(1, 5)]
+    question = {**_quiz_result("A"), "appears_in": citations, "citations": citations}
+    report = app._grade_quiz([question], {1: "A"})[1]
+    assert "115／類科1／警察法規／第 1 題" in report
+    assert report.count("警察法規／第") == 1
+    assert "另有 3 筆出處" in report
+
+
+def test_quiz_answer_pdf_prefers_same_group_over_item_fallback(app):
+    question = _quiz_result("A")
+    group_s = "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=109070&c=507&s=1004&q=1"
+    unrelated_m = "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=M&code=109070&c=501&s=1004&q=1"
+    question["citations"] = [{**question["citations"][0], "answer_pdf_url": group_s,
+                              "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=109070&c=507&s=1004&q=1"}]
+    question["answer_source_urls"] = [unrelated_m]
+    rendered = app._quiz_citations(question)
+    assert group_s in rendered
+    assert unrelated_m not in rendered
+
+
+def test_hybrid_confidence_is_calculated_from_question_type_filtered_vectors(app, monkeypatch):
+    import retrieval
+
+    instance = object.__new__(retrieval.Retriever)
+    class Cursor:
+        def fetchone(self):
+            return ('{"question_id":"choice","type":"choice","stem":"選擇題","appears_in":[],"sources":[]}',)
+        def __iter__(self):
+            return iter([("choice", '{"type":"choice"}')])
+    class Connection:
+        def execute(self, *args):
+            return Cursor()
+    instance.connection = Connection()
+    monkeypatch.setattr(retrieval, "keyword_search", lambda *a: [("essay", 1.0)])
+    monkeypatch.setattr(retrieval, "phrase_ids", lambda *a: {"essay"})
+    instance.vector_search = lambda *a: [("essay", 0.95), ("choice", 0.2)]
+    results = instance._search_snapshot(
+        "警察法", k=1, mode="hybrid", keyword_weight=1, vector_weight=1, rrf_k=60,
+        phrase_priority=True, expand_abbreviations=False, candidates=50,
+        min_vector_score=0.555, reranker=None, question_types={"choice"})
+    assert results[0]["top1_vector_score"] == 0.2
+    assert results[0]["keyword_phrase_hit"] is False
+    assert results[0]["low_confidence"] is True
+
+
 def test_quiz_mentions_only_a_real_shortage(app):
     text = app._render_quiz_questions([_quiz_result("A", number=1)], requested=3)
     assert "只找到 1 題符合條件的選擇題" in text
@@ -290,7 +425,9 @@ def test_quiz_replay_is_identical_and_only_wrong_answers_call_ai(app, monkeypatc
     assert searches[0][0] == "警察職權行使法"
     assert searches[0][1]["k"] == 2 and searches[0][1]["question_types"] == {"choice"}
     assert "得分：1 / 2" in graded and "錯題解析：" in graded
-    assert len(generations) == 1 and generations[0][1] == [results[1]]
+    assert len(generations) == 1 and len(generations[0][1]) == 1
+    assert generations[0][1][0]["low_confidence"] is False
+    assert generations[0][1][0]["stem"].startswith("原測驗第 2 題；")
     assert "第 2 題選了 C、正確答案 B" in generations[0][0]
     assert "為什麼 B 正確、C 錯在哪" in generations[0][0]
     assert generations[0][2]["use_cache"] is False
