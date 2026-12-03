@@ -412,8 +412,11 @@ def _update(root, db, *, catalog, catalog_out, device, batch_size, embedder_fact
                                  and initial_header[18:20] == b"\x01\x01"
                                  and len(header) >= 20 and header[:16] == b"SQLite format 3\x00"
                                  and header[18:20] == b"\x01\x01")
+        laws = root / "rag/laws.jsonl"
+        # Changed laws re-embed only the law tables; without the file the old ones stay.
         result = build_index(corpus_path, candidate, model=MODEL, device=device,
-                             batch_size=batch_size, embedder_factory=embedder_factory)
+                             batch_size=batch_size, embedder_factory=embedder_factory,
+                             laws=laws if laws.is_file() else None)
         candidate_meta, _, _ = seed_info(candidate)
         if candidate_meta.get("model_identity") != meta.get("model_identity"):
             raise ValueError("候選索引的模型身分與原索引不一致；拒絕替換")
