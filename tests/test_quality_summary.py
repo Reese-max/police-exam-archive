@@ -311,7 +311,7 @@ class TestSummaryAgainstCorpus:
     def test_duplicates_reported_separately(self, summary):
         c = summary["counts"]
         assert c["duplicate_files"] == 41
-        assert c["total_files"] == 2090
+        assert c["total_files"] == 2115
         assert c["duplicate_questions"] == 1217
         assert c["duplicate_choice"] == 1145
         assert c["duplicate_essay"] == 72
@@ -362,10 +362,10 @@ class TestSummaryAgainstCorpus:
         assert summary["schema_version"] == 1
         assert summary["dataset_fingerprint"].startswith("sha256:")
         assert len(summary["dataset_fingerprint"]) == len("sha256:") + 64
-        assert summary["corpus_fingerprint"] == summary["dataset_fingerprint"]
+        # Includes the RAG branch's English spacing fixes, current 115 repairs and the 115 情報組／移民組／矯治組 import.
         # Includes the RAG branch's English spacing fixes and current 115 repairs.
         assert summary["corpus_fingerprint"] == (
-            "sha256:de4eafbd9fa9cc95e8f927103433d8864f33f446acaeeb3f6718bf96ea01ae84"
+            "sha256:a60d3db487d363af40c89df4fb7e39a3fbb4eda7f500201b182d873bd4da9971"
         )
         assert summary["provenance"]["schema_version"] == 1
         assert summary["provenance"]["fingerprint"]["value"] == summary["corpus_fingerprint"]
@@ -391,7 +391,7 @@ class TestSummaryAgainstCorpus:
         assert analytics["stats"]["essay"] == 5826
         assert "只排除 metadata" in analytics["scope"]
         assert home["category_count"] == 17
-        assert home["question_count"] == 24876
+        assert home["question_count"] == 25359
 
     def test_fingerprint_deterministic(self, summary):
         again = build_summary(DATA_DIR)

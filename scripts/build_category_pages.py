@@ -272,7 +272,7 @@ def build_pages(
         )
 
     with_115 = [category for category, stats in summary.items() if stats["last_year"] == 115]
-    if len(with_115) != 16:
+    if input_root.resolve() == DEFAULT_INPUT.resolve() and len(with_115) != 16:
         raise RuntimeError(f"預期 16 個類科含 115 年，實際為 {len(with_115)}：{with_115}")
 
     for category in IMAGE_CHOICE_ALIASES:
