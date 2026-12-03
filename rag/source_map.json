@@ -2448,6 +2448,54 @@
       "resolved_by": "moex_catalog",
       "subject_code": "0504"
     },
+    "公共安全學系情報組/115年/國家安全(含傳統安全與非傳統安全)": {
+      "answer_pdf_url": null,
+      "category_code": "502",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1213&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "1213"
+    },
+    "公共安全學系情報組/115年/國家安全相關法規(包括國家機密保護法、國家情報工作法、國家安全法、通訊保障及監察法、特種勤務條例)": {
+      "answer_pdf_url": null,
+      "category_code": "502",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1212&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "1212"
+    },
+    "公共安全學系情報組/115年/國文(作文與測驗)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0102&q=1",
+      "category_code": "502",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0102&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0102"
+    },
+    "公共安全學系情報組/115年/外國文(英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0211&q=1",
+      "category_code": "502",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0211&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0211"
+    },
+    "公共安全學系情報組/115年/情報學(含各國安全制度)": {
+      "answer_pdf_url": null,
+      "category_code": "502",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=1210&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "1210"
+    },
+    "公共安全學系情報組/115年/綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=502&s=0504&q=1",
+      "category_code": "502",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=502&s=0504&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0504"
+    },
     "公共安全學系社安組/106年/中華民國憲法與警察專業英文": {
       "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=106070&c=504&s=0207&q=1",
       "category_code": "504",
@@ -6143,6 +6191,94 @@
       "question_pdf_url": null,
       "resolved_by": null,
       "subject_code": null
+    },
+    "國境警察學系移民組/115年/入出國及移民法規(包括入出國及移民法、人口販運防制法、國籍法、臺灣地區與大陸地區人民關係條例、香港澳門關係條例)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0712&q=1",
+      "category_code": "701",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0712&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0712"
+    },
+    "國境警察學系移民組/115年/國文(作文與測驗)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0102&q=1",
+      "category_code": "701",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0102&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0102"
+    },
+    "國境警察學系移民組/115年/外國文(印尼文兼試移民專業英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=706&s=0217&q=1",
+      "category_code": "706",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=706&s=0217&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0217"
+    },
+    "國境警察學系移民組/115年/外國文(泰文兼試移民專業英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=705&s=0216&q=1",
+      "category_code": "705",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=705&s=0216&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0216"
+    },
+    "國境警察學系移民組/115年/外國文(英文兼試移民專業英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0212&q=1",
+      "category_code": "701",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0212&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0212"
+    },
+    "國境警察學系移民組/115年/外國文(西班牙文兼試移民專業英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=702&s=0213&q=1",
+      "category_code": "702",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=702&s=0213&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0213"
+    },
+    "國境警察學系移民組/115年/外國文(越南文兼試移民專業英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=704&s=0215&q=1",
+      "category_code": "704",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=704&s=0215&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0215"
+    },
+    "國境警察學系移民組/115年/外國文(韓文兼試移民專業英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=703&s=0214&q=1",
+      "category_code": "703",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=703&s=0214&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0214"
+    },
+    "國境警察學系移民組/115年/法學知識與英文(包括中華民國憲法、法學緒論、英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0503&q=1",
+      "category_code": "701",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0503&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0503"
+    },
+    "國境警察學系移民組/115年/移民執法與刑事法(包括刑法與刑事訴訟法)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0608&q=1",
+      "category_code": "701",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0608&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0608"
+    },
+    "國境警察學系移民組/115年/行政法": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115060&c=701&s=0404&q=1",
+      "category_code": "701",
+      "exam_code": "115060",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115060&c=701&s=0404&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0404"
     },
     "外事警察/106年/中華民國憲法與警察專業英文": {
       "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=106070&c=502&s=0207&q=1",
@@ -10318,6 +10454,70 @@
       "exam_code": "114120",
       "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=114120&c=115&s=0808&q=1",
       "resolved_by": "download_cache",
+      "subject_code": "0808"
+    },
+    "犯罪防治學系矯治組/115年/刑事政策": {
+      "answer_pdf_url": null,
+      "category_code": "116",
+      "exam_code": "115120",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0517&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0517"
+    },
+    "犯罪防治學系矯治組/115年/刑法與少年事件處理法": {
+      "answer_pdf_url": null,
+      "category_code": "116",
+      "exam_code": "115120",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0506&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0506"
+    },
+    "犯罪防治學系矯治組/115年/國文(作文與測驗)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115120&c=116&s=0101&q=1",
+      "category_code": "116",
+      "exam_code": "115120",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0101&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0101"
+    },
+    "犯罪防治學系矯治組/115年/法學知識與英文(包括中華民國憲法、法學緒論、英文)": {
+      "answer_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=115120&c=116&s=0312&q=1",
+      "category_code": "116",
+      "exam_code": "115120",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0312&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0312"
+    },
+    "犯罪防治學系矯治組/115年/犯罪學與再犯預測": {
+      "answer_pdf_url": null,
+      "category_code": "116",
+      "exam_code": "115120",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0702&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0702"
+    },
+    "犯罪防治學系矯治組/115年/監獄學": {
+      "answer_pdf_url": null,
+      "category_code": "116",
+      "exam_code": "115120",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0706&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0706"
+    },
+    "犯罪防治學系矯治組/115年/監獄行刑法與羈押法": {
+      "answer_pdf_url": null,
+      "category_code": "116",
+      "exam_code": "115120",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0704&q=1",
+      "resolved_by": "moex_catalog",
+      "subject_code": "0704"
+    },
+    "犯罪防治學系矯治組/115年/諮商與矯正輔導": {
+      "answer_pdf_url": null,
+      "category_code": "116",
+      "exam_code": "115120",
+      "question_pdf_url": "https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=115120&c=116&s=0808&q=1",
+      "resolved_by": "moex_catalog",
       "subject_code": "0808"
     },
     "犯罪防治學系預防組/106年/中華民國憲法與警察專業英文": {
