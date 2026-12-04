@@ -1120,6 +1120,63 @@ def _run_chat(app, message, history=None):
     return updates, updates[-1][0]
 
 
+@pytest.mark.parametrize(("message", "expected"), [
+    ("批改：題目\n答案：作答", ("題目", "作答")),
+    ("批改:題目 我的作答:作答", ("題目", "作答")),
+    ("幫我改這題申論：題目 我的答案：作答", ("題目", "作答")),
+    ("申論：請說明警察職權", None),
+    ("警察可以查證身分嗎？", None),
+    ("批改申論題有哪些技巧？", None),
+])
+def test_parse_grade_request_explicit_formats_only(app, message, expected):
+    assert app._parse_grade_request(message) == expected
+
+
+@pytest.mark.parametrize("message", ["批改：題目", "批改：\n答案：作答", "批改：題目\n答案："])
+def test_grade_request_missing_question_or_answer_shows_format(app, monkeypatch, message):
+    searched = []
+    monkeypatch.setattr(app, "_search_data", lambda *args, **kwargs: searched.append(args))
+    _, messages = _run_chat(app, message)
+    assert "格式範例：批改：題目文字" in messages[-1]["content"]
+    assert not searched
+
+
+def test_grade_request_allows_4000_chars_but_limits_each_field_to_2000(app, monkeypatch):
+    assert app._parse_grade_request("批改：" + "題" * 1000 + "\n答案：" + "答" * 1000) is not None
+    assert app._parse_grade_request("批改：" + "題" * 2001 + "\n答案：作答")[0] is not None
+    searched = []
+    monkeypatch.setattr(app, "_search_data", lambda *args, **kwargs: searched.append(args))
+    _, messages = _run_chat(app, "批改：" + "題" * 2001 + "\n答案：作答")
+    assert "題目與作答各自請勿超過 2,000 字。" in messages[-1]["content"]
+    assert not searched
+
+
+def test_grade_request_rejects_messages_over_4000_chars(app):
+    _, messages = _run_chat(app, "批改：" + "題" * 2000 + "\n答案：" + "答" * 2000)
+    assert "批改訊息請勿超過 4,000 字。" in messages[-1]["content"]
+
+
+def test_grade_request_searches_only_question_and_includes_sources(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    searched = _set_chat_search(app, monkeypatch)
+    generated = []
+    monkeypatch.setattr(app, "grade_essay", lambda q, a, results, laws: generated.append((q, a)) or {
+        "status": "ok", "grounded": "## 批改總分：80 / 100"})
+    _, messages = _run_chat(app, "批改：題目文字\n答案：作答文字")
+    assert searched[0][0] == "題目文字"
+    assert generated == [("題目文字", "作答文字")]
+    assert "## 批改總分：80 / 100" in messages[-2]["content"]
+    assert "[題1]" in messages[-1]["content"] and "[條1]" in messages[-1]["content"]
+
+
+def test_grade_request_without_ai_shows_configuration_message(app, monkeypatch):
+    monkeypatch.delenv("RAG_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("RAG_LLM_FALLBACK_API_KEY", raising=False)
+    _set_chat_search(app, monkeypatch)
+    _, messages = _run_chat(app, "批改：題目\n答案：作答")
+    assert "尚未設定 AI 服務" in messages[-2]["content"]
+
+
 @pytest.mark.parametrize(("query", "law_names", "expected"), [
     ("試比較行政罰與刑罰之異同", (),
      ["試比較行政罰與刑罰之異同", "行政罰", "刑罰之異同"]),
