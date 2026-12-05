@@ -106,6 +106,38 @@ def test_grade_essay_accepts_inline_citations_present_in_data(monkeypatch):
     assert "依[條1]規定" in result["grounded"] and "對照[題1]補上要件" in result["grounded"]
 
 
+def test_grade_essay_bounds_citations_to_sent_context(monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    questions, laws = [{"stem": "考題"}], [{"article_no": "第6條", "content": "內容"}]
+    # only the question block fits in the context actually sent; the law never reaches the model
+    monkeypatch.setattr(
+        answer, "MAX_CONTEXT_CHARS", len(answer._question_block(1, questions[0])))
+    rejected = answer.grade_essay("題目", "作答", questions, laws,
+                                  client=SequenceClient(_grade_json(), _grade_json()))
+    assert rejected["status"] == "error" and rejected["reason"] == "批改暫時無法完成"
+    accepted = answer.grade_essay("題目", "作答", questions, laws,
+                                  client=SequenceClient(_grade_json(citations=("[題1]",))))
+    assert accepted["status"] == "ok"
+
+
+@pytest.mark.parametrize(("retrieved", "cited", "flagged"), [
+    ("第6條", "第6條之99", True),
+    ("第6條之1", "第6條", True),
+    ("第6條之1", "第6條之1", False),
+    ("第6條", "第6條", False),
+])
+def test_grade_essay_marks_unretrieved_full_article_numbers(
+        monkeypatch, retrieved, cited, flagged):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient(_grade_json(law_explanation=f"依{cited}規定。"))
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": retrieved, "content": "內容"}], client=client)
+    assert result["status"] == "ok"
+    assert ("請自行查證" in result["grounded"]) == flagged
+    if flagged:
+        assert f"{cited}（此條號未在檢索資料中，請自行查證）" in result["grounded"]
+
+
 def test_grade_essay_reports_disabled_without_provider(monkeypatch):
     monkeypatch.delenv("RAG_LLM_API_KEY", raising=False)
     monkeypatch.delenv("RAG_LLM_FALLBACK_API_KEY", raising=False)

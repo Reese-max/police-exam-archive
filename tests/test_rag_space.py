@@ -1124,6 +1124,9 @@ def _run_chat(app, message, history=None):
     ("批改：題目\n答案：作答", ("題目", "作答")),
     ("批改:題目 我的作答:作答", ("題目", "作答")),
     ("幫我改這題申論：題目 我的答案：作答", ("題目", "作答")),
+    ("批改：請就警察職權行使法分項作答：一、查證身分的要件為何？\n答案：依法令判斷",
+     ("請就警察職權行使法分項作答：一、查證身分的要件為何？", "依法令判斷")),
+    ("批改：題目提及答案：為何\n作答：內容", ("題目提及答案：為何", "內容")),
     ("申論：請說明警察職權", None),
     ("警察可以查證身分嗎？", None),
     ("批改申論題有哪些技巧？", None),
@@ -1132,7 +1135,10 @@ def test_parse_grade_request_explicit_formats_only(app, message, expected):
     assert app._parse_grade_request(message) == expected
 
 
-@pytest.mark.parametrize("message", ["批改：題目", "批改：\n答案：作答", "批改：題目\n答案："])
+@pytest.mark.parametrize("message", [
+    "批改：題目", "批改：\n答案：作答", "批改：題目\n答案：",
+    "批改：請就警察職權行使法分項作答：一、查證身分的要件為何",
+])
 def test_grade_request_missing_question_or_answer_shows_format(app, monkeypatch, message):
     searched = []
     monkeypatch.setattr(app, "_search_data", lambda *args, **kwargs: searched.append(args))

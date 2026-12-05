@@ -793,13 +793,13 @@ _GRADE_ITEMS = (("爭點是否完整", "issue_coverage"), ("法條引用是否�
                 ("論述結構", "structure"), ("結論", "conclusion"))
 
 
-def _validated_essay_grade(payload, results, laws):
+def _validated_essay_grade(payload, included):
     if (not isinstance(payload, dict) or not isinstance(payload.get("criteria"), list)
             or len(payload["criteria"]) != 4 or not isinstance(payload.get("suggestions"), list)
             or any(not isinstance(value, str) or not value.strip() for value in payload["suggestions"])):
         return None
-    available = {f"[題{i}]" for i in range(1, len(results or []) + 1)}
-    available.update(f"[條{i}]" for i in range(1, len(laws or []) + 1))
+    available = {f"[{kind}{number}]" for kind, limit in included.items()
+                 for number in range(1, limit + 1)}
 
     def text_citations_ok(text):
         # shown text follows the citations-array rule: a [題n]/[條n] it contains must exist in the data
@@ -842,12 +842,17 @@ def grade_essay(question, answer, results, laws, *, client=None):
         "{\"item\":\"structure\",\"score\":0,\"explanation\":\"...\",\"citations\":[]},"
         "{\"item\":\"conclusion\",\"score\":0,\"explanation\":\"...\",\"citations\":[]}],\"suggestions\":[\"...\"]}。"
         "四項各 0 至 25 分；引用只能用資料中存在的 [題n] 或 [條n]。")
+    context = build_context(results, laws)
+    # Only evidence actually sent (after truncation) can be cited.
+    included = {"題": 0, "條": 0}
+    for kind, number in BLOCK_PATTERN.findall(context):
+        included[kind] = max(included.get(kind, 0), int(number))
     messages = [
         {"role": "system", "content": prompt},
         {"role": "user", "content": (
             f"<question>\n{_chat_user_text(question, keys)}\n</question>\n"
             f"<answer>\n{_chat_user_text(answer, keys)}\n</answer>\n"
-            f"<data>\n{_chat_redact(build_context(results, laws), keys)}\n</data>")},
+            f"<data>\n{_chat_redact(context, keys)}\n</data>")},
     ]
     validated = None
     for _ in range(2):
@@ -858,20 +863,25 @@ def grade_essay(question, answer, results, laws, *, client=None):
             candidate = json.loads(text[start:end + 1]) if 0 <= start < end else None
         except (TypeError, ValueError):
             candidate = None
-        validated = _validated_essay_grade(candidate, results, laws) if candidate is not None else None
+        validated = _validated_essay_grade(candidate, included) if candidate is not None else None
         if validated is not None:
             break
     if validated is None:
         return _chat_result("error", reason="批改暫時無法完成")
     criteria, suggestions = validated
     law_text = " ".join(str(law.get("article_no") or law.get("content") or "") for law in laws or [])
+    retrieved_articles = {
+        (int(article), int(subarticle) if subarticle else None)
+        for article, subarticle in ARTICLE_PATTERN.findall(law_text)
+    }
     lines = [f"## 批改總分：{sum(row[1] for row in criteria)} / 100", "",
              "| 項目 | 得分 | 說明 |", "|---|---:|---|"]
     for label, score, explanation, citations in criteria:
-        explanation = re.sub(
-            r"第\s*(\d+)\s*條",
-            lambda m: m.group(0) if re.search(rf"第\s*0*{int(m.group(1))}\s*條", law_text)
-            else m.group(0) + "（此條號未在檢索資料中，請自行查證）", explanation)
+        explanation = ARTICLE_PATTERN.sub(
+            lambda match: match.group(0)
+            if (int(match.group(1)), int(match.group(2)) if match.group(2) else None)
+               in retrieved_articles
+            else match.group(0) + "（此條號未在檢索資料中，請自行查證）", explanation)
         detail = (explanation + (" " + " ".join(citations) if citations else "")).replace("|", "\\|")
         lines.append(f"| {label} | {score} / 25 | {detail.replace(chr(10), ' ')} |")
     lines.extend(("", "### 改寫建議", *(f"- {suggestion}" for suggestion in suggestions)))

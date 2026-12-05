@@ -91,7 +91,9 @@ _GRADE_INTENT = re.compile(
 _GRADE_START = re.compile(
     r"^\s*(?:請)?(?:幫我)?(?:批改(?:一下)?|批閱(?:一下)?|改(?:一下)?(?:這題|這道)?申論(?:題)?)\s*[：:]\s*",
     re.DOTALL)
-_GRADE_ANSWER = re.compile(r"(?:我的答案|我的作答|答案|作答)\s*[：:]\s*", re.DOTALL)
+# A bare 「答案：/作答：」 marks the answer only at a line start: the question itself can say
+# 「分項作答：一、…」. The explicit 「我的答案／我的作答」 forms still work inline.
+_GRADE_ANSWER = re.compile(r"(?m)(?:^\s*(?:答案|作答)|我的答案|我的作答)\s*[：:]\s*")
 _GRADE_FORMAT = "格式範例：批改：題目文字\n答案：你的作答"
 
 
