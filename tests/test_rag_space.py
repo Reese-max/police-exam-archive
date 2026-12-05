@@ -2917,6 +2917,8 @@ def test_chat_revision_reports_expired_answer(app, monkeypatch):
     ("error", "排版服務暫時無法使用，請稍後再試。"),
     ("conflict", "這份擬答剛被其他操作修改，請重新產生或再試一次。"),
     ("partial", "擬答可能已部分更新，請重新產生或再試一次。"),
+    ("limited", "AI 回答已達目前小時上限，請稍後再試。"),
+    ("disabled", "尚未設定 AI 服務，無法修改擬答。"),
 ])
 def test_chat_revision_failures_include_original_answer_id(app, monkeypatch, status, message):
     monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")

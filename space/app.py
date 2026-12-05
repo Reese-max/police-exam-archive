@@ -1787,6 +1787,8 @@ def chat(message, history, fresh=False):
                 "conflict": "這份擬答剛被其他操作修改，請重新產生或再試一次。",
                 "partial": "擬答可能已部分更新，請重新產生或再試一次。",
                 "expired": "原擬答已過期，請重新產生擬答。",
+                "limited": "AI 回答已達目前小時上限，請稍後再試。",
+                "disabled": "尚未設定 AI 服務，無法修改擬答。",
             }.get(answer_result.get("status"), "排版服務暫時無法使用，請稍後再試。")
             messages[-1] = {"role": "assistant", "content":
                             f"{reason}\n\n擬答編號：{_essay_token(revise_answer_id)}"}
