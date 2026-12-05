@@ -2478,8 +2478,9 @@ def test_enabled_essay_path_uses_question_and_renders_sources_and_warning(app, m
     monkeypatch.setattr(app, "essay_enabled", lambda: True)
     generated = []
 
-    def generate(query, results, laws, *, history=()):
+    def generate(query, results, laws, *, history=(), progress=None):
         generated.append((query, results, laws, history))
+        progress({"title": "初稿標題", "sections": [{"id": "s1", "heading": "", "text": "初稿內容。"}]})
         return _space_essay_result(unverified=["第 8 條"])
 
     monkeypatch.setattr(app, "generate_essay", generate)
@@ -2489,6 +2490,10 @@ def test_enabled_essay_path_uses_question_and_renders_sources_and_warning(app, m
     assert [query for query, _ in searched] == ["警察得否查證身分？"]
     assert generated[0][0] == "警察得否查證身分？"
     assert "正在撰寫申論擬答並排版，通常需要 1–2 分鐘" in updates[0][0][-1]["content"]
+    # #194: the first draft shows before layout polishing finishes, then the final answer replaces it
+    preview = [update[0][-1]["content"] for update in updates if "初稿完成" in update[0][-1]["content"]]
+    assert len(preview) == 1 and "初稿標題" in preview[0] and "初稿內容。" in preview[0]
+    assert "初稿完成" not in answer_text
     assert "申論擬答" in answer_text
     assert "**一、核心說明**" in answer_text and "依檢索資料回答。" in answer_text
     assert "共 32 行、2 頁，尚餘 12 行" in answer_text
