@@ -2843,6 +2843,23 @@ def test_essay_reply_keeps_one_numbered_item_per_line(app):
     assert "**一、要件**\n\n（一）合理懷疑。\n\n1\\. 客觀事實。\n\n2\\) 非單純臆測。" in rendered
 
 
+def test_essay_reply_reports_unverified_judgment_citations(app):
+    rendered = app._essay_reply({"title": "摘要", "sections": [], "unverified_articles": [],
+                                 "unverified_judgments": ["釋字第 999 號"]})
+
+    assert "釋字第 999 號" in rendered and "請自行核對" in rendered
+
+
+def test_essay_sources_include_retrieved_judgments(app):
+    judgment = {"title": "釋字第 535 號", "court": "司法院大法官", "excerpt": "臨檢要件。",
+                "url": "https://example.invalid/535"}
+
+    source = app._chat_sources([], [], judgments=[judgment])
+
+    assert "裁判 1 筆" in source["metadata"]["title"]
+    assert "[判1]" in source["content"] and "釋字第 535 號" in source["content"]
+
+
 def test_essay_path_shares_hourly_limit_and_refunds_failed_generation(app, monkeypatch):
     monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
     monkeypatch.setenv("RAG_LLM_MAX_PER_HOUR", "1")

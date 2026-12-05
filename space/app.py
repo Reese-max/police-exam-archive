@@ -1323,6 +1323,11 @@ def _essay_reply(essay, results=()):
         parts.append("下列條號不在本次檢索到的條文中，請自行核對：" + "、".join(
             _safe_model_text(article) for article in unverified
         ) + "。")
+    unverified_judgments = essay.get("unverified_judgments") or []
+    if unverified_judgments:
+        parts.append("下列裁判字號未出現在本次檢索到的裁判資料中，請自行核對：" + "、".join(
+            _safe_model_text(citation) for citation in unverified_judgments
+        ) + "。")
     answer_id = essay.get("answer_id")
     token = _essay_token(answer_id)
     if token:
@@ -1887,11 +1892,14 @@ def chat(message, history, fresh=False):
                     }, ensure_ascii=False),
                 })
             low_confidence_without_laws = _low_confidence_without_laws(results, law_results)
-            if not low_confidence_without_laws:
-                seen = answer_result.get("included") or {
-                    "題": len(results), "條": len(law_results)}
+            seen = answer_result.get("included") or {
+                "題": len(results), "條": len(law_results)}
+            judgments = answer_result.get("judgments") or []
+            source_results = [] if low_confidence_without_laws else results[:seen.get("題", 0)]
+            source_laws = [] if low_confidence_without_laws else law_results[:seen.get("條", 0)]
+            if not low_confidence_without_laws or judgments:
                 source_message = _chat_sources(
-                    results[:seen.get("題", 0)], law_results[:seen.get("條", 0)])
+                    source_results, source_laws, judgments=judgments[:seen.get("判", 0)])
                 if source_message:
                     messages.append(source_message)
             yield list(messages), ""
