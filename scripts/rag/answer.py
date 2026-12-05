@@ -1088,6 +1088,12 @@ def _bigrams(text):
 
 
 TO_ASCII_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
+
+
+def _article_text(text):
+    """Full-width digits to ASCII, and laws.jsonl's 「第131-1條」 to the 「第131條之1」 form ARTICLE_PATTERN reads."""
+    return re.sub(r"第\s*(\d+)\s*[-－‐–—]\s*(\d+)\s*條", r"第\1條之\2",
+                  str(text).translate(TO_ASCII_DIGITS))
 # list item marks by level: (一) → 1. → ⑴
 LIST_ITEM_PATTERN = re.compile(r"\s*(?:([(（][一二三四五六七八九十]+[)）])|(\d+[.．])|([⑴-⒇]))")
 
@@ -1096,7 +1102,7 @@ def _retrieved_articles(laws):
     """(article number, display name, bigrams) for each retrieved article with one clear number."""
     articles = []
     for law in laws or []:
-        number = ARTICLE_PATTERN.findall(str(law.get("article_no") or "").translate(TO_ASCII_DIGITS))
+        number = ARTICLE_PATTERN.findall(_article_text(str(law.get("article_no") or "")))
         grams = _bigrams(str(law.get("content") or ""))
         if len(number) == 1 and grams:
             articles.append((number[0], f"{law.get('law_name') or ''}{law.get('article_no')}", grams))
@@ -1108,13 +1114,12 @@ def _misplaced_articles(sections, laws):
 
     Returns (section number, paragraph start, cited article, the closer article's name), three at most.
     """
-    to_ascii_digits = TO_ASCII_DIGITS
     articles = _retrieved_articles(laws)
     found = []
     for order, section in enumerate(sections, 1):
         cited = None  # the one article the current run of paragraphs is written under
         for paragraph in section["text"].split("\n"):
-            named = set(ARTICLE_PATTERN.findall(paragraph.translate(to_ascii_digits)))
+            named = set(ARTICLE_PATTERN.findall(_article_text(paragraph)))
             if named:
                 cited = named.pop() if len(named) == 1 else None
             grams = _bigrams(paragraph)
@@ -1155,7 +1160,7 @@ def _unlabeled_articles(sections, laws):
     for order, section in enumerate(sections, 1):
         named, lists = set(), {}  # lists: level -> items of the open list at that level
         for paragraph in section["text"].split("\n"):
-            named |= set(ARTICLE_PATTERN.findall(paragraph.translate(TO_ASCII_DIGITS)))
+            named |= set(ARTICLE_PATTERN.findall(_article_text(paragraph)))
             mark = LIST_ITEM_PATTERN.match(paragraph)
             level = next(index for index, group in enumerate(mark.groups()) if group) if mark else -1
             for open_level in [key for key in lists if key > level]:
@@ -1286,8 +1291,8 @@ def _local_trim_sections(response_text, targets, sections):
             continue
         if any(term in original and term not in revised for term in QUALIFIER_TERMS):
             continue
-        original_articles = ARTICLE_PATTERN.findall(original.translate(TO_ASCII_DIGITS))
-        revised_articles = ARTICLE_PATTERN.findall(revised.translate(TO_ASCII_DIGITS))
+        original_articles = ARTICLE_PATTERN.findall(_article_text(original))
+        revised_articles = ARTICLE_PATTERN.findall(_article_text(revised))
         if any(article not in revised_articles for article in original_articles):
             continue
         accepted[key] = revised
@@ -1670,14 +1675,13 @@ def _essay_notes(essay, laws, context, *, judgments=()):
         [essay["title"], *(part for section in essay["sections"]
                             for part in (section["heading"], section["text"]))]
     )
-    to_ascii_digits = str.maketrans("０１２３４５６７８９", "0123456789")
     # shortcut: 只比對阿拉伯數字條號、不分法規名稱；upgrade: 依法規名稱配對並支援國字條號。
     context_articles = {
         (int(article), int(subarticle) if subarticle else None)
-        for article, subarticle in ARTICLE_PATTERN.findall(context.translate(to_ascii_digits))
+        for article, subarticle in ARTICLE_PATTERN.findall(_article_text(context))
     }
     unverified = []
-    for article, subarticle in ARTICLE_PATTERN.findall(full_text.translate(to_ascii_digits)):
+    for article, subarticle in ARTICLE_PATTERN.findall(_article_text(full_text)):
         value = (int(article), int(subarticle) if subarticle else None)
         if value not in context_articles:
             formatted = f"第 {value[0]} 條"
