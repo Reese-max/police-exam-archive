@@ -1177,6 +1177,23 @@ def test_grade_request_without_ai_shows_configuration_message(app, monkeypatch):
     assert "尚未設定 AI 服務" in messages[-2]["content"]
 
 
+def test_grade_request_reply_is_sanitized_but_keeps_score_table(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "grade_essay", lambda *args, **kwargs: {
+        "status": "ok",
+        "grounded": ("## 批改總分：80 / 100\n\n| 項目 | 得分 | 說明 |\n|---|---:|---|\n"
+                     "| 爭點是否完整 | 20 / 25 | 只看 ![pixel](https://example.com/pixel) "
+                     "[參考](https://evil.example) <script>x</script> |\n\n"
+                     "### 改寫建議\n- 補上要件")})
+    _, messages = _run_chat(app, "批改：題目\n答案：作答")
+    rendered = messages[-2]["content"]
+    assert "example.com/pixel" not in rendered and "evil.example" not in rendered
+    assert "<script>" not in rendered and "&lt;script&gt;" in rendered
+    assert "批改總分：80 / 100" in rendered and "| 項目 |" in rendered
+    assert "| 爭點是否完整 | 20 / 25 |" in rendered and "### 改寫建議" in rendered
+
+
 @pytest.mark.parametrize(("query", "law_names", "expected"), [
     ("試比較行政罰與刑罰之異同", (),
      ["試比較行政罰與刑罰之異同", "行政罰", "刑罰之異同"]),
@@ -2532,6 +2549,30 @@ def test_source_followup_after_essay_replays_search_without_prefix(app, monkeypa
     _run_chat(app, "[題1] 為什麼這樣考？", history)
 
     assert [query for query, _ in searched] == ["警察得否查證身分？"]
+
+
+def test_source_followup_after_grading_replays_question_search(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    results, laws = _chat_evidence()
+    searched = []
+
+    def search(query, law_count=None):
+        searched.append((query, law_count))
+        return results, laws, 1.0, ""
+
+    monkeypatch.setattr(app, "_search_data", search)
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "說明。[條1]", "supplement": "",
+        "citations": ["[條1]"], "invalid_citations": []})
+    app._answer_cache.clear()
+    app._answer_requests.clear()
+    history = [{"role": "user", "content": "批改：警察得否查證身分？\n答案：可以"},
+               {"role": "assistant", "content": "## 批改總分：80 / 100"}]
+    _run_chat(app, "[條1] 為什麼適用？", history)
+
+    # same retrieval as the grading turn: the question alone, with the essay law count
+    assert searched == [("警察得否查證身分？", app.ESSAY_LAW_K)]
 
 
 def test_essay_turn_and_its_source_followup_retrieve_more_law_articles(app, monkeypatch):

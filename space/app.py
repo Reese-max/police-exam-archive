@@ -1553,7 +1553,8 @@ def chat(message, history, fresh=False):
             generate=lambda q, found, found_laws, history=(): grade_essay(
                 q, essay_answer, found, found_laws))
         if result.get("status") == "ok":
-            reply = result.get("grounded") or "批改暫時無法完成"
+            # model prose is sanitized like other replies; the table's own | # - chars survive
+            reply = _safe_model_text(result.get("grounded")) or "批改暫時無法完成"
         elif result.get("status") == "disabled":
             reply = "尚未設定 AI 服務，無法批改。"
         elif result.get("status") == "limited":
@@ -1673,10 +1674,15 @@ def chat(message, history, fresh=False):
         # numbers match. shortcut: history beyond the recent window is not replayed; upgrade: keep
         # each turn's results per session.
         asked = _ESSAY_PREFIX.match(questions[-1]) if essay_enabled() else None
+        graded = _parse_grade_request(questions[-1])
         if asked and asked.group(1).strip():
             # An essay turn searched its question alone, without the prefix.
             results, law_results, elapsed_ms, warning = _search_turn(
                 asked.group(1).strip(), laws=ESSAY_LAW_K)
+        elif graded and graded[0]:
+            # A grading turn searched its parsed question alone, with the essay law count.
+            results, law_results, elapsed_ms, warning = _search_turn(
+                graded[0], laws=ESSAY_LAW_K)
         else:
             # replay with the context that turn had, so a carried law (那第7條呢) resolves the same way
             results, law_results, elapsed_ms, warning = _search_turn(

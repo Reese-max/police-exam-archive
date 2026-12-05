@@ -800,6 +800,12 @@ def _validated_essay_grade(payload, results, laws):
         return None
     available = {f"[題{i}]" for i in range(1, len(results or []) + 1)}
     available.update(f"[條{i}]" for i in range(1, len(laws or []) + 1))
+
+    def text_citations_ok(text):
+        # shown text follows the citations-array rule: a [題n]/[條n] it contains must exist in the data
+        return all(f"[{kind}{int(number)}]" in available
+                   for kind, number in CITATION_PATTERN.findall(text))
+
     criteria = []
     for item, (label, key) in zip(payload["criteria"], _GRADE_ITEMS):
         if not isinstance(item, dict) or item.get("item") != key:
@@ -807,10 +813,13 @@ def _validated_essay_grade(payload, results, laws):
         score, explanation, citations = item.get("score"), item.get("explanation"), item.get("citations")
         if (isinstance(score, bool) or not isinstance(score, int) or not 0 <= score <= 25
                 or not isinstance(explanation, str) or not explanation.strip()
+                or not text_citations_ok(explanation)
                 or not isinstance(citations, list)
                 or any(not isinstance(ref, str) or ref not in available for ref in citations)):
             return None
         criteria.append((label, score, explanation.strip(), citations))
+    if not all(text_citations_ok(value) for value in payload["suggestions"]):
+        return None
     return criteria, [value.strip() for value in payload["suggestions"]]
 
 

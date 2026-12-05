@@ -31,12 +31,13 @@ class FakeClient:
         }}]}
 
 
-def _grade_json(*, law_explanation="依第99條規定。", citations=("[條1]", "[題1]"), scores=(20, 21, 22, 23)):
+def _grade_json(*, law_explanation="依第99條規定。", citations=("[條1]", "[題1]"),
+                scores=(20, 21, 22, 23), suggestions=("補上法條要件與涵攝。",)):
     names = ("issue_coverage", "law_accuracy", "structure", "conclusion")
     criteria = [{"item": name, "score": score, "explanation": law_explanation,
                  "citations": list(citations) if index == 0 else []}
                 for index, (name, score) in enumerate(zip(names, scores))]
-    return json.dumps({"criteria": criteria, "suggestions": ["補上法條要件與涵攝。"]}, ensure_ascii=False)
+    return json.dumps({"criteria": criteria, "suggestions": list(suggestions)}, ensure_ascii=False)
 
 
 def test_grade_essay_formats_validated_json_and_marks_unretrieved_article(monkeypatch):
@@ -80,6 +81,29 @@ def test_grade_essay_rejects_out_of_range_scores_and_unknown_citations(monkeypat
                                 [{"article_no": "第6條", "content": "內容"}], client=client)
     assert result["status"] == "error"
     assert result["reason"] == "批改暫時無法完成" and len(client.calls) == 2
+
+
+@pytest.mark.parametrize("bad_json", [
+    lambda: _grade_json(law_explanation="依[條9]規定。"),
+    lambda: _grade_json(suggestions=("可參考[題99]的寫法。",)),
+])
+def test_grade_essay_rejects_unknown_inline_citations_in_text(monkeypatch, bad_json):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient(bad_json(), bad_json())
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": "第6條", "content": "內容"}], client=client)
+    assert result["status"] == "error"
+    assert result["reason"] == "批改暫時無法完成" and len(client.calls) == 2
+
+
+def test_grade_essay_accepts_inline_citations_present_in_data(monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient(_grade_json(
+        law_explanation="依[條1]規定。", suggestions=("對照[題1]補上要件。",)))
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": "第6條", "content": "內容"}], client=client)
+    assert result["status"] == "ok" and len(client.calls) == 1
+    assert "依[條1]規定" in result["grounded"] and "對照[題1]補上要件" in result["grounded"]
 
 
 def test_grade_essay_reports_disabled_without_provider(monkeypatch):
