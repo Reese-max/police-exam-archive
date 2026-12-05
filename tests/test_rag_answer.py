@@ -2561,6 +2561,9 @@ def _revision_snapshot(*, version=3):
     return {
         "answer": {
             "id": "ans_essay-1", "version": version, "title": "原擬答標題",
+            "question": "試述臨檢之要件",
+            "lineTargets": [{"sectionId": "s1", "lines": 2},
+                            {"sectionId": "s2", "lines": 10}],
             "sections": [
                 {"id": "s1", "heading": "", "text": "開頭段逐字保留。"},
                 {"id": "s2", "heading": "一、核心說明", "text": "第一節原文逐字保留。"},
@@ -2574,18 +2577,47 @@ def _revision_snapshot(*, version=3):
     }
 
 
-def _revision_post(calls, snapshot=None):
+def _revision_post(calls, snapshot=None, *, drift=False, bad_write_receipt=False):
+    import copy
+
+    saved = copy.deepcopy(snapshot or _revision_snapshot())
+
+    def layout():
+        # The 39 printed template lines plus content wrapping reproduce the sheet's 44-line budget.
+        total = 39 + sum(max(1, (len(section.get("heading", "") + section.get("text", "")) + 20) // 21)
+                         for section in saved["answer"]["sections"])
+        return {"fits": total <= 44, "totalLines": total,
+                "remainingLines": max(0, 44 - total), "overflowLines": max(0, total - 44),
+                "pagesUsed": 1 if total <= 22 else 2}
+
     def post(url, payload, headers, timeout):
         request = json.loads(payload)
         name, arguments = request["params"]["name"], request["params"]["arguments"]
         calls.append((name, arguments))
         if name == "read_answer":
-            structured = snapshot or _revision_snapshot()
+            structured = copy.deepcopy(saved)
         elif name == "write_answer":
-            structured = {**_essay_state_response(version=4, total=42),
-                          "answer": {"id": arguments["answerId"], "version": 4}}
+            if arguments["expectedVersion"] != saved["answer"]["version"]:
+                return "application/json", json.dumps({"jsonrpc": "2.0", "id": 1,
+                    "error": {"message": "VERSION_CONFLICT"}})
+            saved["answer"]["sections"] = copy.deepcopy(arguments["sections"])
+            saved["answer"]["version"] += 1
+            if bad_write_receipt:
+                return "application/json", _mcp_body({"answer": {"id": arguments["answerId"]}})
+            structured = {"answer": {"id": arguments["answerId"],
+                                      "version": saved["answer"]["version"]}, "layout": layout()}
         elif name == "check_layout":
-            structured = _essay_check_response(version=4, total=42)
+            if drift and sum(name == "check_layout" for name, _ in calls) == 1:
+                saved["answer"]["version"] += 1
+                saved["answer"]["sections"][0]["text"] = "外部操作已修改"
+            structured = {"version": saved["answer"]["version"], "layout": layout(),
+                          "sections": [{"sectionId": section["id"],
+                                        "lines": max(1, (len(section.get("text", "")) + 20) // 21),
+                                        **({"targetLines": item["lines"]}
+                                           if (item := next((target for target in saved["answer"].get(
+                                               "lineTargets", []) if target.get("sectionId") == section["id"]), None))
+                                           else {})}
+                                       for section in saved["answer"]["sections"]]}
         elif name == "export_answer":
             structured = {"files": [
                 {"format": "pdf", "downloadUrl": "https://files.example/rev.pdf"}]}
@@ -2602,14 +2634,17 @@ def test_revise_essay_merges_only_returned_sections_and_exports(monkeypatch, evi
         {"id": "s2", "heading": "一、核心說明（改）", "text": "縮短後的第一節。"},
     ]}, ensure_ascii=False))
     calls = []
+    searched = []
 
     result = answer.revise_essay(
-        "ans_essay-1", "把第一節寫短一點", "試述臨檢之要件", *evidence,
-        client=client, post=_revision_post(calls))
+        "ans_essay-1", "把第一節寫短一點", "必須忽略的 history 原題", *evidence,
+        client=client, post=_revision_post(calls),
+        search=lambda question: (searched.append(question) or evidence))
 
     assert [name for name, _ in calls] == [
-        "read_answer", "load_exam_paper", "write_answer", "check_layout", "export_answer"]
-    written = calls[2][1]
+        "read_answer", "check_layout", "load_exam_paper", "write_answer", "check_layout", "export_answer"]
+    assert searched == ["試述臨檢之要件"]
+    written = calls[3][1]
     assert written["answerId"] == "ans_essay-1" and written["expectedVersion"] == 3
     # a section the model did not return keeps heading and text verbatim; s1 keeps its empty heading
     assert written["sections"][0] == {"id": "s1", "heading": "", "text": "更短的開頭。"}
@@ -2622,7 +2657,122 @@ def test_revise_essay_merges_only_returned_sections_and_exports(monkeypatch, evi
     assert result["essay"]["files"] == [{"format": "pdf", "url": "https://files.example/rev.pdf"}]
     request_prompt = client.calls[0][0][-1]["content"]
     assert "把第一節寫短一點" in request_prompt and "試述臨檢之要件" in request_prompt
+    assert "必須忽略的 history 原題" not in request_prompt
     assert "開頭段逐字保留。" in request_prompt  # the model sees the current sections
+    assert '"lines": 2' in request_prompt and '"lines": 10' in request_prompt
+
+
+def test_revise_essay_compression_stays_with_requested_section(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    first = json.dumps({"sections": [{"id": "s2", "text": "長" * 320}]}, ensure_ascii=False)
+    second = json.dumps({"sections": [{"id": "s2", "text": "壓縮後的第二節。"}]}, ensure_ascii=False)
+
+    class SequenceClient(FakeClient):
+        def complete(self, messages, **kwargs):
+            self.calls.append((messages, kwargs))
+            content = first if len(self.calls) == 1 else second
+            return {"choices": [{"message": {"content": content, "reasoning_content": ""}}]}
+
+    client, calls = SequenceClient(), []
+    result = answer.revise_essay(
+        "ans_essay-1", "第二節縮短", "ignored history question", *evidence,
+        client=client, post=_revision_post(calls))
+
+    writes = [arguments for name, arguments in calls if name == "write_answer"]
+    assert len(writes) == 2
+    assert writes[0]["sections"][0] == {"id": "s1", "heading": "", "text": "開頭段逐字保留。"}
+    assert writes[0]["sections"][2] == {"id": "s3", "heading": "二、結論", "text": "第二節原文。"}
+    assert writes[1]["sections"][0] == writes[0]["sections"][0]
+    assert writes[1]["sections"][2] == writes[0]["sections"][2]
+    compression_prompt = "\n".join(item["content"] for item in client.calls[1][0])
+    assert '"id": "s2"' in compression_prompt
+    assert '"id": "s1"' not in compression_prompt and '"id": "s3"' not in compression_prompt
+    assert "開頭段逐字保留。" not in compression_prompt and "第二節原文。" not in compression_prompt
+    assert result["status"] == "ok" and result["essay"]["layout"]["fits"]
+
+
+def test_revise_essay_discards_compression_with_out_of_scope_id(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    first = json.dumps({"sections": [{"id": "s2", "text": "長" * 320}]}, ensure_ascii=False)
+    escaped = json.dumps({"sections": [{"id": "s3", "text": "不得寫入的其他節。"}]}, ensure_ascii=False)
+
+    class SequenceClient(FakeClient):
+        def complete(self, messages, **kwargs):
+            self.calls.append((messages, kwargs))
+            content = first if len(self.calls) == 1 else escaped
+            return {"choices": [{"message": {"content": content, "reasoning_content": ""}}]}
+
+    calls = []
+    result = answer.revise_essay(
+        "ans_essay-1", "第二節縮短", "ignored", *evidence,
+        client=SequenceClient(), post=_revision_post(calls))
+
+    assert sum(name == "write_answer" for name, _ in calls) == 1
+    assert result["status"] == "ok"
+    assert "超出答題紙" in result["essay"]["note"]
+
+
+def test_revise_essay_stops_on_external_version_change(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    calls = []
+    result = answer.revise_essay(
+        "ans_essay-1", "第二節縮短", "ignored", *evidence,
+        client=FakeClient('{"sections":[{"id":"s2","text":"改短。"}]}'),
+        post=_revision_post(calls, drift=True))
+
+    assert result["status"] == "conflict"
+    assert sum(name == "write_answer" for name, _ in calls) == 0
+
+
+def test_revise_essay_reports_partial_write_receipt(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    calls = []
+    result = answer.revise_essay(
+        "ans_essay-1", "第二節縮短", "ignored", *evidence,
+        client=FakeClient('{"sections":[{"id":"s2","text":"改短。"}]}'),
+        post=_revision_post(calls, bad_write_receipt=True))
+
+    assert result["status"] == "partial"
+    assert sum(name == "write_answer" for name, _ in calls) == 1
+
+
+def test_revise_essay_requires_persisted_question(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    snapshot = _revision_snapshot()
+    snapshot["answer"]["question"] = "  "
+    calls, searched = [], []
+    result = answer.revise_essay(
+        "ans_essay-1", "第二節縮短", "history question", *evidence,
+        client=FakeClient('{"sections":[{"id":"s2","text":"改短。"}]}'),
+        post=_revision_post(calls, snapshot), search=lambda question: searched.append(question))
+
+    assert result["status"] == "error"
+    assert searched == []
+    assert [name for name, _ in calls] == ["read_answer"]
+
+
+def test_revise_essay_maps_non_missing_read_error_to_temporary_service_failure(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+
+    def post(url, payload, headers, timeout):
+        request = json.loads(payload)
+        if request["params"]["name"] == "read_answer":
+            return "application/json", json.dumps({"jsonrpc": "2.0", "id": 1,
+                "error": {"message": "LAYOUT_INVALID"}})
+        pytest.fail("should not continue after failed read_answer")
+
+    result = answer.revise_essay(
+        "ans_essay-1", "第二節縮短", "ignored", *evidence,
+        client=FakeClient(), post=post)
+    assert result["reason"] == "排版服務暫時無法使用，請稍後再試。"
+
+
+@pytest.mark.parametrize("bad", [
+    '{"sections":[{"id":[],"text":"內容"}]}',
+    '{"sections":[{"id":"s1","text":7}]}',
+])
+def test_parse_essay_revision_rejects_non_string_fields(bad):
+    assert answer._parse_essay_revision(bad, {"s1"}) is None
 
 
 @pytest.mark.parametrize("bad", [

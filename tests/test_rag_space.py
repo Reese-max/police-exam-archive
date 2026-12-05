@@ -2783,11 +2783,14 @@ def _essay_follow_up_history(app, answer_id="ans_abc-1", tag=None):
 
 @pytest.mark.parametrize("message", [
     "第二節寫短一點",
+    "第二節縮短",
+    "把這篇再短一點",
+    "重寫剛才那份",
+    "開頭改成兩句",
+    "精簡一點",
     "開頭再精簡一點",
     "結語幫我補充警力配置的說明",
-    "把一、改成條列式",
     "刪掉第三點",
-    "請擴充臨檢程序那一段",
     "幫我把整篇改寫得更口語",
 ])
 def test_essay_revision_intent_accepts_edit_requests(app, message):
@@ -2797,8 +2800,14 @@ def test_essay_revision_intent_accepts_edit_requests(app, message):
 @pytest.mark.parametrize("message", [
     "申論：試述行政罰之種類",
     "[條2] 為什麼這樣規定",
-    "警察職權行使法第 6 條是什麼",
+    "補充說明一下比例原則",
+    "警職法第6條調整了什麼？",
+    "刪除個資有哪些法律要件？",
+    "第二節有法律依據嗎？",
     "那臨檢的程序呢？",
+    "申論：試述臨檢要件",
+    "[條1] 為什麼",
+    "警察職權行使法第 6 條是什麼",
     "批改第二節並給分",
     "把剛剛的內容整理成筆記",
 ])
@@ -2842,10 +2851,17 @@ def test_essay_reply_appends_signed_answer_id(app):
     token = app._ESSAY_TOKEN.search(reply).group(1)
     assert token.startswith("ans_abc-1.")
     assert app._essay_answer_id([{"role": "assistant", "content": reply}]) == "ans_abc-1"
+    assert app._essay_token("ans_" + "a" * 101) is None
     # answers without an id (service down) carry no token
     bare = app._essay_reply({"title": "標題", "sections": [], "layout": None,
                              "files": [], "note": "", "unverified_articles": []})
     assert "擬答編號" not in bare
+    invalid = app._essay_reply({"title": "標題", "sections": [], "layout": None,
+                                "files": [], "note": "", "answer_id": "../invalid",
+                                "unverified_articles": []})
+    assert "擬答編號" not in invalid
+    assert app._essay_answer_id([{"role": "assistant",
+                                  "content": "引用 擬答編號：" + token}]) is None
 
 
 def test_chat_revision_calls_revise_essay_and_lists_changed(app, monkeypatch):
@@ -2858,8 +2874,9 @@ def test_chat_revision_calls_revise_essay_and_lists_changed(app, monkeypatch):
                         lambda *args, **kwargs: pytest.fail("normal chat must not run"))
     revised = []
 
-    def revise(answer_id, request, question, results, laws):
-        revised.append((answer_id, request, question, results, laws))
+    def revise(answer_id, request, question, results, laws, *, search):
+        found_results, found_laws = search("試述臨檢之要件")
+        revised.append((answer_id, request, "試述臨檢之要件", found_results, found_laws))
         result = _space_essay_result()
         result["essay"]["answer_id"] = answer_id
         result["essay"]["changed"] = ["二、結論"]
@@ -2885,15 +2902,34 @@ def test_chat_revision_reports_expired_answer(app, monkeypatch):
     _set_chat_search(app, monkeypatch)
     monkeypatch.setattr(app, "essay_enabled", lambda: True)
     monkeypatch.setattr(app, "revise_essay",
-                        lambda *args: {"status": "expired",
-                                       "reason": "原擬答已過期，請重新產生擬答。"})
+                        lambda *args, **kwargs: {"status": "expired",
+                                                 "reason": "原擬答已過期，請重新產生擬答。"})
     history = [{"role": "user", "content": "申論：試述臨檢之要件"},
                {"role": "assistant", "content":
                 "📝 **申論擬答**\n\n擬答編號：" + app._essay_token("ans_abc-1")}]
 
     _, messages = _run_chat(app, "第二節寫短一點", history)
 
-    assert messages[-1]["content"] == "原擬答已過期，請重新產生擬答。"
+    assert messages[-1]["content"].startswith("原擬答已過期，請重新產生擬答。\n\n擬答編號：ans_abc-1.")
+
+
+@pytest.mark.parametrize(("status", "message"), [
+    ("error", "排版服務暫時無法使用，請稍後再試。"),
+    ("conflict", "這份擬答剛被其他操作修改，請重新產生或再試一次。"),
+    ("partial", "擬答可能已部分更新，請重新產生或再試一次。"),
+])
+def test_chat_revision_failures_include_original_answer_id(app, monkeypatch, status, message):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "revise_essay", lambda *args, **kwargs: {"status": status})
+    history = [{"role": "user", "content": "申論題：試述臨檢要件"},
+               {"role": "assistant", "content": "擬答編號：" + app._essay_token("ans_abc-1")}]
+
+    _, messages = _run_chat(app, "第二節縮短", history)
+
+    assert messages[-1]["content"].startswith(message)
+    assert "擬答編號：ans_abc-1." in messages[-1]["content"]
 
 
 def test_chat_follow_up_without_valid_token_stays_normal_chat(app, monkeypatch):

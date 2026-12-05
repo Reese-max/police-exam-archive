@@ -1236,7 +1236,8 @@ def _dropped_qualifiers(sections, laws):
 
 
 def _essay_polish(essay, answer_id, version, *, messages, draft, providers, client,
-                  post, keys, laws, per_line, compress_rule, started, mark, timeout):
+                  post, keys, laws, per_line, compress_rule, started, mark, timeout,
+                  revision_ids=None):
     """Shared post-create flow: check_layout loop, revisions, restore, export."""
     essay["answer_id"] = answer_id
     fitting_sections = None
@@ -1257,8 +1258,12 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
     while True:
         checked = _essay_check(answer_id, post)
         used, notes, check_payload = "", [], None
+        if revision_ids is not None and checked is None:
+            return "service_error"
         if checked:
-            version, essay["layout"], used, notes, check_payload = checked
+            checked_version, essay["layout"], used, notes, check_payload = checked
+            if revision_ids is not None and checked_version != version:
+                return "conflict"
         layout = essay["layout"]
         reminders = [note for note in notes if note.startswith("結構提醒")]
         misplaced = _misplaced_articles(essay["sections"], laws)
@@ -1305,10 +1310,13 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
                     if failures >= 2:
                         break
         local_targets = []
+        target_sections = ([_section for _section in essay["sections"]
+                            if _section["id"] in revision_ids]
+                           if revision_ids is not None else essay["sections"])
         if (not force_full_revision and not layout["fits"]
                 and 1 <= layout["overflowLines"] <= 3 and not reminders
                 and not misplaced_any and check_payload):
-            local_targets = _local_trim_targets(check_payload, essay["sections"], layout["overflowLines"])
+            local_targets = _local_trim_targets(check_payload, target_sections, layout["overflowLines"])
         # live: a draft reached 45 lines at 429 s and went out with no file; an overflow of the best draft
         # that local trimming can fix gets one short trim past the budget or the revision cap
         overtime = ((revisions >= 6 or late) and local_targets and not overtime_trim and failures < 2
@@ -1373,15 +1381,44 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
             if revised_text and not edit_count:
                 force_full_revision = True
         else:
+            compression_messages = messages
+            compression_draft = draft
+            if revision_ids is not None:
+                compression_draft = json.dumps(
+                    {"title": essay["title"], "sections": target_sections}, ensure_ascii=False)
+                compression_messages = [dict(messages[0]), dict(messages[1])]
+                compression_messages[1]["content"] = re.sub(
+                    r"(?s)<answer>.*?</answer>",
+                    "<answer>\n" + json.dumps(target_sections, ensure_ascii=False) + "\n</answer>",
+                    compression_messages[1]["content"])
             revised_text, _ = _complete_text(
-                messages + [
-                    {"role": "assistant", "content": draft},
+                compression_messages + [
+                    {"role": "assistant", "content": compression_draft},
                     {"role": "user", "content": _chat_redact(request, keys).translate(
                         str.maketrans("", "", "{}"))},
                 ],
                 revision_providers, client, revision_timeout,
             )
-            revised = _parse_essay(_chat_redact(revised_text, keys)) if revised_text else None
+            if revised_text and revision_ids is not None:
+                changes = _parse_essay_revision(
+                    _chat_redact(revised_text, keys), revision_ids)
+                if changes is None:
+                    revised = None
+                else:
+                    revised_sections = []
+                    for section in essay["sections"]:
+                        change = changes.get(section["id"])
+                        if change is None:
+                            revised_sections.append(section)
+                        else:
+                            revised_sections.append({
+                                **section,
+                                "heading": section["heading"] if change["heading"] is None else change["heading"],
+                                "text": change["text"],
+                            })
+                    revised = {"title": essay["title"], "sections": revised_sections}
+            else:
+                revised = _parse_essay(_chat_redact(revised_text, keys)) if revised_text else None
             mark("revision" if revised else "revision failed")
             force_full_revision = False
         if revised is None:
@@ -1395,9 +1432,23 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
                 "expectedVersion": version,
                 "sections": _essay_sheet_sections(revised["sections"]),
             }, post=post)
-            answer_id, version, essay["layout"] = _essay_state(updated)
         except Exception as error:
             # live: a 67-line draft's revision was refused here and the answer went out with no file
+            failures += 1
+            mark(f"write failed: {getattr(error, 'code', 'unknown')}")
+            if failures >= 2:
+                break
+            continue
+        try:
+            # The write is committed before this parser runs; an invalid receipt must be reported as partial.
+            if not isinstance(updated, dict) or not isinstance(updated.get("answer"), dict):
+                if revision_ids is not None:
+                    return "partial"
+                raise ValueError("invalid essay response")
+            answer_id, version, essay["layout"] = _essay_state(updated)
+        except Exception as error:
+            if revision_ids is not None:
+                return "partial"
             failures += 1
             mark(f"write failed: {getattr(error, 'code', 'unknown')}")
             if failures >= 2:
@@ -1407,6 +1458,25 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         draft = (json.dumps({"title": essay["title"], "sections": essay["sections"]}, ensure_ascii=False)
                  if local_targets else _chat_redact(revised_text, keys))
 
+    if (revision_ids is not None and not essay["layout"]["fits"]
+            and best_overflow_sections is not None
+            and best_overflow_layout["totalLines"] < essay["layout"]["totalLines"]):
+        try:
+            restored = _essay_call("write_answer", {
+                "answerId": answer_id,
+                "expectedVersion": version,
+                "sections": _essay_sheet_sections(best_overflow_sections),
+            }, post=post)
+            answer_id, version, essay["layout"] = _essay_state(restored)
+            essay["sections"] = [dict(section) for section in best_overflow_sections]
+            checked = _essay_check(answer_id, post)
+            if checked is None:
+                return "partial"
+            if checked[0] != version:
+                return "conflict"
+        except Exception:
+            return "partial"
+
     if not essay["layout"]["fits"] and fitting_sections is not None:
         try:
             restored = _essay_call("write_answer", {
@@ -1415,11 +1485,23 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
                 "sections": _essay_sheet_sections(fitting_sections),
             }, post=post)
             answer_id, version, essay["layout"] = _essay_state(restored)
-            essay["sections"] = [dict(section) for section in fitting_sections]
+            if revision_ids is not None:
+                # restore only the sections this request was allowed to change
+                restore_by_id = {section["id"]: section for section in fitting_sections}
+                essay["sections"] = [restore_by_id.get(section["id"], section)
+                                     for section in essay["sections"]]
+            else:
+                essay["sections"] = [dict(section) for section in fitting_sections]
             checked = _essay_check(answer_id, post)  # export only a version check_layout has seen
             if checked:
-                version, essay["layout"] = checked[:2]
+                if revision_ids is not None and checked[0] != version:
+                    return "conflict"
+                essay["layout"] = checked[1]
+            elif revision_ids is not None:
+                return "partial"
         except Exception:
+            if revision_ids is not None:
+                return "partial"
             pass
     if not essay["layout"]["fits"]:
         essay["note"] = f"超出答題紙 {essay['layout']['overflowLines']} 行，未產生檔案。"
@@ -1595,7 +1677,8 @@ def _parse_essay_revision(text, section_ids):
         return None
     changed = {}
     for section in sections:
-        if not isinstance(section, dict) or section.get("id") not in section_ids:
+        if not isinstance(section, dict) or not isinstance(section.get("id"), str) \
+                or section["id"] not in section_ids:
             return None
         if not isinstance(section.get("text"), str) or not section["text"].strip():
             return None
@@ -1614,7 +1697,7 @@ def _parse_essay_revision(text, section_ids):
     return changed
 
 
-def revise_essay(answer_id, request, question, results, laws, *, client=None, post=None):
+def revise_essay(answer_id, request, question, results, laws, *, client=None, post=None, search=None):
     """Apply a follow-up edit request to an existing answer sheet, then re-run the shared polish."""
     providers = _chat_providers()
     if not providers:
@@ -1631,26 +1714,49 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
     try:
         snapshot = _essay_call("read_answer", {"answerId": answer_id}, post=post)
         answer, layout_data = snapshot.get("answer"), snapshot.get("layout")
+        if not isinstance(answer, dict) or not isinstance(answer.get("question"), str) \
+                or not answer["question"].strip():
+            return _chat_result("error", reason="排版服務暫時無法使用，請稍後再試。")
+        question = answer["question"]
+        checked = _essay_check(answer_id, post)
+        if checked is None:
+            return _chat_result("error", reason="排版服務暫時無法使用，請稍後再試。")
+        if checked and checked[0] != int(answer["version"]):
+            return _chat_result("conflict", reason="這份擬答剛被其他操作修改，請重新產生或再試一次。")
+        if search is not None:
+            results, laws = search(question)
         version = int(answer["version"])
         layout = _essay_layout(layout_data)
-    except EssayServiceError:
-        return _chat_result("expired", reason="原擬答已過期，請重新產生擬答。")
+    except EssayServiceError as error:
+        if error.code == "ANSWER_NOT_FOUND":
+            return _chat_result("expired", reason="原擬答已過期，請重新產生擬答。")
+        return _chat_result("error", reason="排版服務暫時無法使用，請稍後再試。")
     except Exception:
-        return _chat_result("error", reason="擬答服務回應格式錯誤")
+        return _chat_result("error", reason="排版服務暫時無法使用，請稍後再試。")
 
     try:
         sections = [{"id": section["id"],
                      "heading": section.get("heading") or "",
                      "text": section["text"]} for section in answer["sections"]]
     except Exception:
-        return _chat_result("error", reason="擬答服務回應格式錯誤")
+        return _chat_result("error", reason="排版服務暫時無法使用，請稍後再試。")
 
     context = build_context(results, laws)
     keys = _essay_keys()
     safe_request = _chat_user_text(request, keys)
     safe_question = _chat_user_text(question, keys)
     safe_context = _chat_redact(context, keys)
-    safe_answer = _chat_redact(json.dumps(sections, ensure_ascii=False), keys)
+    raw_line_targets = answer.get("lineTargets")
+    line_targets = {section.get("id"): section.get("lines")
+                    for section in answer["sections"]
+                    if isinstance(section, dict) and isinstance(section.get("lines"), int)}
+    line_targets.update({item.get("sectionId"): item.get("lines")
+                    for item in (raw_line_targets if isinstance(raw_line_targets, list) else [])
+                    if isinstance(item, dict)})
+    prompt_sections = [{**section, **({"lines": line_targets[section["id"]]}
+                                      if isinstance(line_targets.get(section["id"]), int) else {})}
+                       for section in sections]
+    safe_answer = _chat_redact(json.dumps(prompt_sections, ensure_ascii=False), keys)
     template_id, budget, per_line = _essay_sheet()
     started = time.monotonic()
 
@@ -1699,10 +1805,17 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
             "expectedVersion": version,
             "sections": _essay_sheet_sections(merged),
         }, post=post)
-        answer_id, version, layout = _essay_state(updated)
     except Exception as error:
         mark(f"write failed: {getattr(error, 'code', 'unknown')}")
-        return _chat_result("error", reason="排版服務寫入失敗")
+        if getattr(error, "code", "") in ("ESSAY_VERSION_CONFLICT", "VERSION_CONFLICT"):
+            return _chat_result("conflict", reason="這份擬答剛被其他操作修改，請重新產生或再試一次。")
+        if isinstance(error, ValueError) and not isinstance(error, EssayServiceError):
+            return _chat_result("partial", reason="擬答可能已部分更新，請重新產生或再試一次。")
+        return _chat_result("error", reason="排版服務暫時無法使用，請稍後再試。")
+    try:
+        answer_id, version, layout = _essay_state(updated)
+    except Exception:
+        return _chat_result("partial", reason="擬答可能已部分更新，請重新產生或再試一次。")
 
     essay = {
         "title": str(answer.get("title") or "")[:100],
@@ -1715,10 +1828,16 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
         "answer_id": answer_id,
     }
     draft = json.dumps({"title": essay["title"], "sections": merged}, ensure_ascii=False)
-    _essay_polish(essay, answer_id, version, messages=messages, draft=draft,
+    polish_status = _essay_polish(essay, answer_id, version, messages=messages, draft=draft,
                   providers=providers, client=client, post=post, keys=keys,
                   laws=laws, per_line=per_line, compress_rule=compress_rule,
-                  started=started, mark=mark, timeout=timeout)
+                  started=started, mark=mark, timeout=timeout, revision_ids=set(revised))
+    if polish_status in ("conflict", "partial", "service_error"):
+        reason = ("這份擬答剛被其他操作修改，請重新產生或再試一次。"
+                  if polish_status == "conflict" else
+                  "排版服務暫時無法使用，請稍後再試。" if polish_status == "service_error" else
+                  "擬答可能已部分更新，請重新產生或再試一次。")
+        return _chat_result(polish_status, reason=reason)
     _essay_notes(essay, laws, context)
     result = _chat_result("ok")
     result["essay"] = essay
