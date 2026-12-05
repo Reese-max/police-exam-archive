@@ -2490,6 +2490,26 @@ def test_reexport_saved_essay_serves_local_service_files_like_new_essays(app, mo
                                 + quote("申論擬答.pdf")}]
 
 
+
+def test_reexport_saved_essay_keeps_the_question_points_line_limit(app, monkeypatch):
+    # a 25-point question is capped at 22 lines, even though 30 lines fit the 44-line sheet
+    calls = []
+    def essay_call(name, arguments):
+        calls.append(name)
+        if name == "create_answer":
+            return {"answer": {"id": "answer-1", "version": 1}}
+        if name == "check_layout":
+            return {"version": 1, "layout": {
+                "fits": True, "totalLines": 30, "remainingLines": 14, "overflowLines": 0, "pagesUsed": 2}}
+        return {"files": [{"format": "pdf", "downloadUrl": "https://files.example/new.pdf"}]}
+    monkeypatch.setattr(app, "_essay_call", essay_call, raising=False)
+    result = app.reexport_essay({
+        "question": "試說明同意搜索之要件。（25分）", "title": "擬答題目",
+        "sections": [{"heading": "一、理由", "text": "具體說明。"}],
+    }, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
+    assert result["ok"] is False and result["layout"]["overflowLines"] == 8
+    assert "export_answer" not in calls
+
 @pytest.mark.parametrize("payload", [
     {"question": "q", "title": "t", "sections": [], "url": "https://bad.example"},
     {"question": 3, "title": "t", "sections": [{"heading": "h", "text": "x"}]},
@@ -2519,7 +2539,7 @@ def test_reexport_saved_essay_overflow_does_not_export(app, monkeypatch):
         "sections": [{"heading": "一、理由", "text": "具體說明。"}],
     }, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
     assert result["ok"] is False
-    assert "超出答題紙 6 行" in result["message"]
+    assert "超出篇幅上限 6 行" in result["message"]
     assert calls == ["create_answer", "check_layout"]
 
 

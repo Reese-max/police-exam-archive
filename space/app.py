@@ -51,7 +51,8 @@ from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
                     essay_enabled, essay_question as read_essay_question, generate_chat_answer,
                     generate_essay, grade_essay, revise_essay, _essay_call, _essay_layout,
-                    _essay_sheet, _essay_sheet_sections,
+                    _essay_sheet, _essay_sheet_sections, _essay_limit_layout, _essay_line_limit,
+                    _essay_question_points,
                     _chat_providers, _complete_text)
 
 
@@ -1995,10 +1996,12 @@ def reexport_essay(payload, request):
         checked = _essay_call("check_layout", {"answerId": answer_id})
         if int(checked["version"]) != version:
             raise ValueError("essay service error")
-        layout = _essay_layout(checked["layout"])
+        # same point-based cap as generate_essay, so the button cannot export an over-length answer
+        layout = _essay_limit_layout(_essay_layout(checked["layout"]),
+                                     _essay_line_limit(_essay_question_points(payload["question"])))
         if not layout["fits"]:
             return {"ok": False,
-                    "message": f"超出答題紙 {layout['overflowLines']} 行，未產生檔案。",
+                    "message": f"超出篇幅上限 {layout['overflowLines']} 行，未產生檔案。",
                     "files": [], "layout": layout}
         exported = _essay_call("export_answer", {
             "answerId": answer_id, "expectedVersion": version, "formats": ["pdf", "docx"],
