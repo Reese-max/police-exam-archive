@@ -4,6 +4,7 @@ import argparse
 import atexit
 import base64
 import hashlib
+import hmac
 import io
 import json
 from collections import deque
@@ -47,8 +48,9 @@ from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_
                        add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
                        load_abbreviations, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
-                    essay_enabled, generate_chat_answer, generate_essay, grade_essay, _chat_providers,
-                    _complete_text)
+                    essay_enabled, essay_question as read_essay_question, generate_chat_answer,
+                    generate_essay, grade_essay, revise_essay,
+                    _chat_providers, _complete_text)
 
 
 executor = ThreadPoolExecutor(max_workers=1)
@@ -119,6 +121,20 @@ _ESSAY_PAIR_CONNECTOR = re.compile(
     r"\s*(?:(?<!涉)(?<!以)及(?![時於以])|(?<!參)(?<!給)與(?!其)|和(?!解)|暨|、)\s*"
 )
 _ESSAY_ARTICLE_REFERENCE = re.compile(r"第\s*\d+(?:[-－]\d+)?\s*條")
+# Only ids the layout service actually creates (ans_<uuid>) are signed or trusted.
+_ANSWER_ID = re.compile(r"^ans_[A-Za-z0-9-]{1,100}$")
+_ESSAY_TOKEN = re.compile(r"(?m)^擬答編號：(ans_[A-Za-z0-9-]{1,100}\.[0-9a-f]{16})$")
+_ESSAY_REVISION_POINTER = re.compile(
+    r"這篇|這份|剛才|剛剛|上面|擬答|全文|整篇|這段|這節|第\s*[0-9０-９一二三四五六七八九十]+\s*[節段點]|開頭|結語")
+_ESSAY_REVISION_VERB = re.compile(
+    r"縮短|精簡|寫短|短一點|長一點|加長|擴充|補充|補上|改寫|改成|換成|刪掉|刪除|調整|重寫")
+_ESSAY_REVISION_SIMPLE = re.compile(r"^(?:縮短|精簡|寫短|短一點|長一點|加長|重寫|改寫)(?:一點)?$")
+_ESSAY_QUESTION = re.compile(r"什麼|哪些|為何|為什麼|如何|怎麼|是否|嗎|呢")
+_ESSAY_GRADING = re.compile(r"批改|打分|評分|給分")
+# shortcut: an unset RAG_ESSAY_REVISION_KEY signs 擬答編號 with a per-process secret, so a Space
+# restart invalidates old tokens together with the answers the layout service drops on its own
+# restart; set the variable to keep tokens valid across restarts.
+_REVISION_KEY = secrets.token_bytes(32)
 _NAMED_LAW = re.compile(r"(?:法|條例|通則|規則|辦法|細則|標準)\s*第")
 # 「那如果我拒絕呢？」「機車也一樣嗎」「第一題答案是B對嗎」 lean on the previous question for
 # their topic; searched alone they match unrelated articles (民法 for 拒絕).
@@ -1191,8 +1207,54 @@ def _safe_model_text(value):
     return escape(MARKDOWN_LINK.sub(_unlink, str(value or "")))
 
 
+def _revision_key():
+    configured = (os.environ.get("RAG_ESSAY_REVISION_KEY") or "").strip()
+    return configured.encode("utf-8") if configured else _REVISION_KEY
+
+
+def _essay_token(answer_id):
+    if not isinstance(answer_id, str) or not _ANSWER_ID.fullmatch(answer_id):
+        return None
+    tag = hmac.new(_revision_key(), answer_id.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+    return f"{answer_id}.{tag}"
+
+
+def _essay_answer_id(conversation):
+    """answerId from the last assistant message's 擬答編號 line, or None when missing or tampered."""
+    for item in reversed(conversation):
+        if item["role"] != "assistant":
+            continue
+        found = _ESSAY_TOKEN.search(item["content"])
+        if not found:
+            return None
+        answer_id, _, tag = found.group(1).rpartition(".")
+        if not _ANSWER_ID.fullmatch(answer_id):
+            return None
+        expected = _essay_token(answer_id).rsplit(".", 1)[-1]
+        return answer_id if hmac.compare_digest(tag, expected) else None
+    return None
+
+
+def _essay_revision_id(message, conversation, quiz_answered):
+    """answerId when the message is a follow-up edit of the previous essay answer sheet."""
+    if quiz_answered or _ESSAY_PREFIX.match(message) or _ESSAY_GRADING.search(message):
+        return None
+    message = str(message or "").strip()
+    if (message.endswith(("？", "?")) or _ESSAY_QUESTION.search(message)
+            or _SOURCE_REFERENCE.search(message)):
+        return None
+    explicit = _ESSAY_REVISION_POINTER.search(message) and _ESSAY_REVISION_VERB.search(message)
+    if not explicit and not (len(message) <= 15 and _ESSAY_REVISION_SIMPLE.fullmatch(message)):
+        return None
+    return _essay_answer_id(conversation)
+
+
 def _essay_reply(essay):
-    parts = [f"📝 **申論擬答：{_safe_model_text(essay.get('title'))}**"]
+    parts = []
+    changed = essay.get("changed") or []
+    if changed:
+        parts.append("已修改：" + "、".join(_safe_model_text(label) for label in changed))
+    parts.append(f"📝 **申論擬答：{_safe_model_text(essay.get('title'))}**")
     for section in essay.get("sections") or []:
         heading = _safe_model_text(section.get("heading"))
         if heading:
@@ -1226,6 +1288,10 @@ def _essay_reply(essay):
         parts.append("下列條號不在本次檢索到的條文中，請自行核對：" + "、".join(
             _safe_model_text(article) for article in unverified
         ) + "。")
+    answer_id = essay.get("answer_id")
+    token = _essay_token(answer_id)
+    if token:
+        parts.append(f"擬答編號：{token}")
     return "\n\n".join(parts)
 
 
@@ -1671,14 +1737,21 @@ def chat(message, history, fresh=False):
     essay_match = _ESSAY_PREFIX.match(message)
     essay_question = essay_match.group(1).strip() if essay_match else ""
     is_essay = bool(essay_question and essay_enabled())
+    revise_answer_id = _essay_revision_id(message, conversation, answers is not None)
     if is_essay:
         results, law_results, elapsed_ms, warning = _search_turn(essay_question, laws=ESSAY_LAW_K)
+    elif revise_answer_id:
+        # revise_essay reads the persisted original question before invoking this callback.
+        results, law_results, elapsed_ms, warning = [], [], 0, ""
     elif questions and _SOURCE_REFERENCE.search(message):
         # "[題1] 為什麼…" points at the previous turn's sources: repeat that turn's retrieval so the
         # numbers match. shortcut: history beyond the recent window is not replayed; upgrade: keep
         # each turn's results per session.
         asked = _ESSAY_PREFIX.match(questions[-1]) if essay_enabled() else None
         graded = _parse_grade_request(questions[-1])
+        previous_user = next((item["content"] for item in reversed(conversation)
+                              if item["role"] == "user"), "")
+        answer_id = _essay_answer_id(conversation)
         if asked and asked.group(1).strip():
             # An essay turn searched its question alone, without the prefix.
             results, law_results, elapsed_ms, warning = _search_turn(
@@ -1687,6 +1760,17 @@ def chat(message, history, fresh=False):
             # A grading turn searched its parsed question alone, with the essay law count.
             results, law_results, elapsed_ms, warning = _search_turn(
                 graded[0], laws=ESSAY_LAW_K)
+        elif (answer_id and not (_ESSAY_PREFIX.match(previous_user)
+                                 or _parse_grade_request(previous_user))):
+            original_question = read_essay_question(answer_id)
+            if original_question:
+                results, law_results, elapsed_ms, warning = _search_turn(
+                    original_question, laws=ESSAY_LAW_K)
+            else:
+                # Preserve the existing replay behavior when the answer sheet is unavailable.
+                results, law_results, elapsed_ms, warning = _search_turn(
+                    questions[-1], executor.submit(_topic, questions[:-1]).result(),
+                    context="\n".join(questions[-4:-1]))
         else:
             # replay with the context that turn had, so a carried law (那第7條呢) resolves the same way
             results, law_results, elapsed_ms, warning = _search_turn(
@@ -1699,20 +1783,42 @@ def chat(message, history, fresh=False):
 
     progress = {"role": "assistant",
                 "content": (f"已完成檢索（{len(results)} 題考題、{len(law_results)} 條條文），"
-                            + ("正在撰寫申論擬答並排版，通常需要 1–2 分鐘…" if is_essay else "正在整理回答…"))}
+                            + ("正在修改擬答並重新排版…" if revise_answer_id else
+                               "正在撰寫申論擬答並排版，通常需要 1–2 分鐘…" if is_essay else "正在整理回答…"))}
     messages.append(progress)
     yield list(messages), ""
 
-    answer_result = _cached_chat_answer(
-        essay_question if is_essay else message,
-        results, law_results, history=conversation,
-        use_cache=not conversation and not is_essay and not fresh,
-        generate=generate_essay if is_essay else None,
-    )
-    if is_essay and answer_result.get("status") == "ok" and not answer_result.get("essay"):
+    if revise_answer_id:
+        def _search_revision_question(question):
+            nonlocal results, law_results, elapsed_ms, warning
+            results, law_results, elapsed_ms, warning = _search_turn(question, laws=ESSAY_LAW_K)
+            return results, law_results
+
+        def _revise(_query, _results, _laws, history=()):
+            return revise_essay(
+                revise_answer_id, message, "", _results, _laws,
+                search=_search_revision_question)
+
+        answer_result = _cached_chat_answer(
+            message, results, law_results, history=conversation,
+            use_cache=False, generate=_revise)
+        if answer_result.get("status") == "expired":
+            messages[-1] = {"role": "assistant", "content":
+                            f"原擬答已過期，請重新產生擬答。\n\n擬答編號：{_essay_token(revise_answer_id)}"}
+            yield list(messages), ""
+            return
+    else:
+        answer_result = _cached_chat_answer(
+            essay_question if is_essay else message,
+            results, law_results, history=conversation,
+            use_cache=not conversation and not is_essay and not fresh,
+            generate=generate_essay if is_essay else None,
+        )
+    if (is_essay or revise_answer_id) and answer_result.get("status") == "ok" \
+            and not answer_result.get("essay"):
         answer_result = {"status": "error", "reason": "模型回應格式錯誤"}
     if answer_result.get("status") == "ok":
-        if is_essay:
+        if is_essay or revise_answer_id:
             messages[-1] = {"role": "assistant", "content": _essay_reply(answer_result["essay"])}
             low_confidence_without_laws = _low_confidence_without_laws(results, law_results)
             if not low_confidence_without_laws:
@@ -1757,6 +1863,18 @@ def chat(message, history, fresh=False):
             if source_message:
                 messages.append(source_message)
     else:
+        if revise_answer_id:
+            reason = {
+                "conflict": "這份擬答剛被其他操作修改，請重新產生或再試一次。",
+                "partial": "擬答可能已部分更新，請重新產生或再試一次。",
+                "expired": "原擬答已過期，請重新產生擬答。",
+                "limited": "AI 回答已達目前小時上限，請稍後再試。",
+                "disabled": "尚未設定 AI 服務，無法修改擬答。",
+            }.get(answer_result.get("status"), "排版服務暫時無法使用，請稍後再試。")
+            messages[-1] = {"role": "assistant", "content":
+                            f"{reason}\n\n擬答編號：{_essay_token(revise_answer_id)}"}
+            yield list(messages), ""
+            return
         if answer_result.get("status") == "disabled":
             reason = "未設定 AI 金鑰，以下是檢索結果："
         elif answer_result.get("status") == "limited":
