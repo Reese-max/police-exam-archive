@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 import os
 from pathlib import Path
+import queue
 import re
 import secrets
 import shutil
@@ -54,6 +55,9 @@ from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
 
 
 executor = ThreadPoolExecutor(max_workers=1)
+# a new essay runs here so chat() can show its first draft while layout polishing continues;
+# sized like the chat concurrency limit (30), it never touches SQLite
+_essay_runner = ThreadPoolExecutor(max_workers=30)
 retriever = None
 options = None
 mode = None
@@ -1807,13 +1811,31 @@ def chat(message, history, fresh=False):
                             f"原擬答已過期，請重新產生擬答。\n\n擬答編號：{_essay_token(revise_answer_id)}"}
             yield list(messages), ""
             return
+    elif is_essay:
+        # #194: the first draft is ready in ~20 s, layout polishing takes about a minute more
+        drafts = queue.SimpleQueue()
+
+        def _essay(query, _results, _laws, history=()):
+            return generate_essay(query, _results, _laws, history=history, progress=drafts.put)
+
+        pending = _essay_runner.submit(
+            _cached_chat_answer, essay_question, results, law_results,
+            history=conversation, use_cache=False, generate=_essay)
+        while True:
+            try:
+                draft = drafts.get(timeout=0.5)
+            except queue.Empty:
+                if pending.done():
+                    break
+                continue
+            messages[-1] = {"role": "assistant", "content":
+                            "✍️ 初稿完成，正在排版與檢查（約再 1 分鐘），內容可能再調整：\n\n" + _essay_reply(draft)}
+            yield list(messages), ""
+        answer_result = pending.result()
     else:
         answer_result = _cached_chat_answer(
-            essay_question if is_essay else message,
-            results, law_results, history=conversation,
-            use_cache=not conversation and not is_essay and not fresh,
-            generate=generate_essay if is_essay else None,
-        )
+            message, results, law_results, history=conversation,
+            use_cache=not conversation and not fresh)
     if (is_essay or revise_answer_id) and answer_result.get("status") == "ok" \
             and not answer_result.get("essay"):
         answer_result = {"status": "error", "reason": "模型回應格式錯誤"}
