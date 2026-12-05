@@ -66,9 +66,9 @@ mode = None
 ESSAY_LOCAL = None
 law_k = 3
 # an essay answers every sub-question from the articles: three hits miss whole sub-questions
-# measured on the eval set: at 8, all 6 missed must-cite articles were never retrieved (ranked 9-30);
-# 16 still fits the 12k-char context (at most ~6.4k used)
-ESSAY_LAW_K = 16
+# 16 raised the eval set's cited articles (11->13/17), but drafts grew ~6 lines and live ones (with
+# judgments added) failed to trim to the sheet: 1 of 1 live, 1 of 4 local runs left no file
+ESSAY_LAW_K = 8
 law_min_score = None
 _answer_cache = {}
 _answer_requests = deque()
