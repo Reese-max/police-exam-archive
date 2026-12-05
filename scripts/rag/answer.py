@@ -1851,6 +1851,9 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
         return _chat_result("error", reason="排版服務暫時無法使用，請稍後再試。")
 
     context = build_context(results, laws)
+    included = {"題": 0, "條": 0}
+    for kind, number in BLOCK_PATTERN.findall(context):
+        included[kind] = max(included.get(kind, 0), int(number))
     keys = _essay_keys()
     safe_request = _chat_user_text(request, keys)
     safe_question = _chat_user_text(question, keys)
@@ -1950,6 +1953,7 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
     _essay_notes(essay, laws, context)
     result = _chat_result("ok")
     result["essay"] = essay
+    result["included"] = included
     return result
 
 

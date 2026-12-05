@@ -2803,6 +2803,21 @@ def test_revise_essay_merges_only_returned_sections_and_exports(monkeypatch, evi
     assert '"lines": 2' in request_prompt and '"lines": 10' in request_prompt
 
 
+def test_revise_essay_reports_sources_that_fit_the_context(monkeypatch, evidence):
+    # Long retrieved questions crowd the laws out of build_context; the UI must not list them as sources.
+    _enable_essay(monkeypatch)
+    client = FakeClient(json.dumps({"sections": [{"id": "s1", "text": "更短的開頭。"}]}, ensure_ascii=False))
+    long_results = [{**evidence[0][0], "stem": "長" * 2500} for _ in range(5)]
+
+    result = answer.revise_essay(
+        "ans_essay-1", "把開頭寫短一點", "", *evidence,
+        client=client, post=_revision_post([]),
+        search=lambda question: (long_results, evidence[1]))
+
+    assert result["status"] == "ok"
+    assert result["included"] == {"題": 5, "條": 0}
+
+
 def test_revise_essay_compression_stays_with_requested_section(monkeypatch, evidence):
     _enable_essay(monkeypatch)
     first = json.dumps({"sections": [{"id": "s2", "text": "長" * 320}]}, ensure_ascii=False)
