@@ -413,6 +413,13 @@ const EssayReexport = () => {
       })
       const updated: ThreadMessage = { ...current, content } as ThreadMessage
       await conversationHistory.update!({ parentId: message.parentId, message: updated })
+      // the saved history alone only shows after a reload; copy/export read the live thread
+      const repository = aui.thread.export()
+      aui.thread.import({
+        ...repository,
+        messages: repository.messages.map((item) =>
+          item.message.id === message.id ? { ...item, message: updated } : item),
+      })
       setFiles(result.files)
     } catch {
       setError('重新產生檔案失敗，請稍後再試。')
