@@ -204,7 +204,8 @@ def _generate(items, args, out_dir):
     # 與 Space 同一條擬答檢索路徑；space/app.py 依賴 torch/gradio，只在 --generate 才延遲匯入
     sys.path.insert(0, str(ROOT / "space"))
     import app
-    app.initialize(args.db)
+    # SQLite 連線只能在建立它的執行緒用；Space 也是在 executor 上 initialize（app.py main）
+    app.executor.submit(app.initialize, args.db).result()
     essays, errors = {}, {}
     try:
         for item in items:
@@ -222,7 +223,7 @@ def _generate(items, args, out_dir):
                 json.dumps(essay, ensure_ascii=False, indent=2), encoding="utf-8")
     finally:
         if app.retriever is not None:
-            app.retriever.close()
+            app.executor.submit(app.retriever.close).result()
         app.executor.shutdown(wait=True)
     return essays, errors
 

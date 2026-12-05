@@ -1,0 +1,265 @@
+{
+  "generated_at": "2026-12-05T11:31:10+00:00",
+  "models": [
+    "MiniMax-M3.1-Flash"
+  ],
+  "prompt_sha256": "b732f2fc88dc3a70c6da96b0c1d3e7268e2f7493d1d9f5c941cf8ed22a0e8ec7",
+  "mode": "generate",
+  "set": "rag\\essay_eval_set.jsonl",
+  "max_lines": 44,
+  "items": [
+    {
+      "id": "e01",
+      "kind": "解釋",
+      "subject": "警察情境實務(包括警察法規、實務操作標準作業程序、人權保障與正當法律程序)",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 3,
+        "must_cite_hit": 2,
+        "must_cite_total": 3,
+        "must_cite_missed": [
+          "警察職權行使法第4條"
+        ],
+        "key_points_hit": 6,
+        "key_points_total": 6,
+        "key_points_missed": [],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e02",
+      "kind": "比較",
+      "subject": "警察法規(包括警察法、行政執行法、社會秩序維護法、警械使用條例、集會遊行法、警察職權行使法、公務人員行政中立法)",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 3,
+        "must_cite_hit": 1,
+        "must_cite_total": 1,
+        "must_cite_missed": [],
+        "key_points_hit": 5,
+        "key_points_total": 5,
+        "key_points_missed": [],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e03",
+      "kind": "案例",
+      "subject": "警察法規(包括警察法、行政執行法、社會秩序維護法、警械使用條例、集會遊行法、警察職權行使法、公務人員行政中立法)",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 3,
+        "must_cite_hit": 2,
+        "must_cite_total": 4,
+        "must_cite_missed": [
+          "警察職權行使法第4條",
+          "警察職權行使法第3條"
+        ],
+        "key_points_hit": 3,
+        "key_points_total": 5,
+        "key_points_missed": [
+          "查證身分",
+          "比例原則"
+        ],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e04",
+      "kind": "案例",
+      "subject": "偵查法學",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 1,
+        "must_cite_hit": 0,
+        "must_cite_total": 1,
+        "must_cite_missed": [
+          "刑事訴訟法第131條之1"
+        ],
+        "key_points_hit": 5,
+        "key_points_total": 5,
+        "key_points_missed": [],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e05",
+      "kind": "比較",
+      "subject": "國境執法",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 2,
+        "must_cite_hit": 1,
+        "must_cite_total": 1,
+        "must_cite_missed": [],
+        "key_points_hit": 5,
+        "key_points_total": 5,
+        "key_points_missed": [],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e06",
+      "kind": "解釋",
+      "subject": "警察法規(包括警察法、行政執行法、社會秩序維護法、警械使用條例、集會遊行法、警察職權行使法、公務人員行政中立法)",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 2,
+        "must_cite_hit": 1,
+        "must_cite_total": 2,
+        "must_cite_missed": [
+          "集會遊行法第25條"
+        ],
+        "key_points_hit": 4,
+        "key_points_total": 6,
+        "key_points_missed": [
+          "扣留",
+          "比例原則"
+        ],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e07",
+      "kind": "案例",
+      "subject": "監獄行刑法與羈押法",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 2,
+        "must_cite_hit": 2,
+        "must_cite_total": 3,
+        "must_cite_missed": [
+          "監獄行刑法第85條"
+        ],
+        "key_points_hit": 5,
+        "key_points_total": 5,
+        "key_points_missed": [],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e08",
+      "kind": "對策",
+      "subject": "警政資訊管理與應用",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 2,
+        "must_cite_hit": 0,
+        "must_cite_total": 0,
+        "must_cite_missed": [],
+        "key_points_hit": 5,
+        "key_points_total": 6,
+        "key_points_missed": [
+          "金流"
+        ],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e09",
+      "kind": "對策",
+      "subject": "警政資訊管理與應用",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 2,
+        "must_cite_hit": 0,
+        "must_cite_total": 0,
+        "must_cite_missed": [],
+        "key_points_hit": 5,
+        "key_points_total": 5,
+        "key_points_missed": [],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    },
+    {
+      "id": "e10",
+      "kind": "解釋",
+      "subject": "國境執法",
+      "score": {
+        "requirements_present": false,
+        "requirements_total": 0,
+        "requirements_covered": null,
+        "requirements_uncovered": [],
+        "requirements_match_sub_questions": null,
+        "sub_questions": 2,
+        "must_cite_hit": 2,
+        "must_cite_total": 2,
+        "must_cite_missed": [],
+        "key_points_hit": 5,
+        "key_points_total": 5,
+        "key_points_missed": [],
+        "unverified_count": 0,
+        "overflow": false,
+        "simplified_chars": 0
+      }
+    }
+  ],
+  "totals": {
+    "questions": 10,
+    "scored": 10,
+    "errors": 0,
+    "must_cite_hit": 11,
+    "must_cite_total": 17,
+    "key_points_hit": 48,
+    "key_points_total": 53,
+    "unverified_count": 0,
+    "simplified_chars": 0,
+    "overflow": 0,
+    "requirements_evaluated": 0,
+    "requirements_covered": 0
+  }
+}
