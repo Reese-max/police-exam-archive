@@ -91,6 +91,18 @@ test('splitReply extracts wrong answer data without showing it as text or source
   )
 })
 
+test('splitReply attaches the structured essay payload to the visible reply', () => {
+  const essay = { question: '原題', title: '題目', sections: [{ heading: '一、理由', text: '說明' }] }
+  assert.deepEqual(splitReply([
+    { role: 'user', content: '擬答：原題' },
+    { role: 'assistant', content: '擬答文字' },
+    { role: 'assistant', content: JSON.stringify(essay), metadata: { title: '__essay_payload__' } },
+  ]), {
+    text: '擬答文字', sources: null, wrongAnswers: null, retryQuestionIds: null,
+    essay,
+  })
+})
+
 test('splitReply exposes ids of questions actually present in a retry quiz', () => {
   assert.deepEqual(
     splitReply([

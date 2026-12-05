@@ -127,6 +127,7 @@ const reasoningDuration = (timing: ThreadGroupPart["timing"]) =>
  */
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
+  AssistantMessageExtra?: ComponentType | undefined;
   Welcome?: ComponentType | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
   ToolGroup?:
@@ -614,6 +615,7 @@ const AssistantMessage: FC = () => {
       s.message.content.every((part) => part.type !== "text" || isPending(part.text)),
   );
   const {
+    AssistantMessageExtra,
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
     ReasoningGroup,
@@ -709,6 +711,8 @@ const AssistantMessage: FC = () => {
         {stopped && <p className="text-muted-foreground">已停止產生回答。</p>}
         <MessageError />
       </div>
+
+      {AssistantMessageExtra && <AssistantMessageExtra />}
 
       <div
         data-slot="aui_assistant-message-footer"

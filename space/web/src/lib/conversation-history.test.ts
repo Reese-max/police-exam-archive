@@ -102,6 +102,20 @@ test('serialize then deserialize restores messages incl. sources part', () => {
   assert.ok(restored.messages[1].message.createdAt instanceof Date)
 })
 
+test('saved essay JSON follows its assistant message through conversation restore', () => {
+  const essay = { question: '原題', title: '題目', sections: [{ heading: '一、理由', text: '說明' }] }
+  const stored = assistantMessage('essay', '擬答', {
+    metadata: {
+      unstable_state: null, unstable_annotations: [], unstable_data: [], steps: [],
+      custom: { essay },
+    },
+  })
+  const repository = deserializeConversation(serializeConversation({
+    headId: 'essay', messages: [{ parentId: null, message: stored }],
+  }))
+  assert.deepEqual(repository.messages[0].message.metadata.custom.essay, essay)
+})
+
 test('deserializeConversation ignores broken content instead of throwing', () => {
   const empty = { headId: null, messages: [] }
   for (const raw of [

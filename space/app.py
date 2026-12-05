@@ -50,7 +50,9 @@ from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_
                        load_abbreviations, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
                     essay_enabled, essay_question as read_essay_question, generate_chat_answer,
-                    generate_essay, grade_essay, revise_essay,
+                    generate_essay, grade_essay, revise_essay, _essay_call, _essay_layout,
+                    _essay_sheet, _essay_sheet_sections, _essay_limit_layout, _essay_line_limit,
+                    _essay_question_points,
                     _chat_providers, _complete_text)
 
 
@@ -1875,7 +1877,20 @@ def chat(message, history, fresh=False):
         answer_result = {"status": "error", "reason": "模型回應格式錯誤"}
     if answer_result.get("status") == "ok":
         if is_essay or revise_answer_id:
-            messages[-1] = {"role": "assistant", "content": _essay_reply(answer_result["essay"], results)}
+            essay = answer_result["essay"]
+            messages[-1] = {"role": "assistant", "content": _essay_reply(essay, results)}
+            saved_question = essay_question if is_essay else read_essay_question(revise_answer_id)
+            if saved_question:
+                messages.append({
+                    "role": "assistant", "metadata": {"title": "__essay_payload__"},
+                    "content": json.dumps({
+                        "question": saved_question[:2000],
+                        "title": essay.get("title"),
+                        "sections": [{"heading": section.get("heading"),
+                                      "text": section.get("text")}
+                                     for section in essay.get("sections") or []],
+                    }, ensure_ascii=False),
+                })
             low_confidence_without_laws = _low_confidence_without_laws(results, law_results)
             seen = answer_result.get("included") or {
                 "題": len(results), "條": len(law_results)}
@@ -1952,6 +1967,68 @@ def chat(message, history, fresh=False):
 
 def report_status():
     return {"enabled": bool(os.environ.get("GITHUB_ISSUE_TOKEN", "").strip())}
+
+
+def reexport_essay(payload, request):
+    """Validate saved essay data and create a fresh answer-sheet export without a model."""
+    if (not isinstance(payload, dict) or set(payload) != {"question", "title", "sections"}
+            or not isinstance(payload["question"], str) or not payload["question"].strip()
+            or len(payload["question"]) > 2000
+            or not isinstance(payload["title"], str) or not payload["title"].strip()
+            or len(payload["title"]) > 100
+            or not isinstance(payload["sections"], list)
+            or not 1 <= len(payload["sections"]) <= 8):
+        return {"ok": False, "message": "擬答資料格式不正確。", "files": []}
+    sections = []
+    total = 0
+    for index, section in enumerate(payload["sections"], 1):
+        if (not isinstance(section, dict) or set(section) != {"heading", "text"}
+                or not isinstance(section["heading"], str) or len(section["heading"]) > 60
+                or not isinstance(section["text"], str) or not section["text"].strip()
+                or len(section["text"]) > 3000):
+            return {"ok": False, "message": "擬答資料格式不正確。", "files": []}
+        total += len(section["heading"]) + len(section["text"])
+        sections.append({"id": f"s{index}", "heading": section["heading"], "text": section["text"]})
+    if total > 12000:
+        return {"ok": False, "message": "擬答資料超過長度限制。", "files": []}
+    if _report_rate_limited(request):
+        return {"ok": False, "message": "重新產生次數已達上限，請稍後再試。", "files": []}
+    try:
+        template_id, _, _ = _essay_sheet()
+        created = _essay_call("create_answer", {
+            "templateId": template_id, "title": payload["title"],
+            "question": payload["question"], "sections": _essay_sheet_sections(sections),
+        })
+        answer = created["answer"]
+        answer_id, version = answer["id"], int(answer["version"])
+        checked = _essay_call("check_layout", {"answerId": answer_id})
+        if int(checked["version"]) != version:
+            raise ValueError("essay service error")
+        # same point-based cap as generate_essay, so the button cannot export an over-length answer
+        layout = _essay_limit_layout(_essay_layout(checked["layout"]),
+                                     _essay_line_limit(_essay_question_points(payload["question"])))
+        if not layout["fits"]:
+            return {"ok": False,
+                    "message": f"超出篇幅上限 {layout['overflowLines']} 行，未產生檔案。",
+                    "files": [], "layout": layout}
+        exported = _essay_call("export_answer", {
+            "answerId": answer_id, "expectedVersion": version, "formats": ["pdf", "docx"],
+        })
+        files = exported.get("files")
+        if not isinstance(files, list):
+            raise ValueError("essay service error")
+        safe_files = []
+        for item in files:
+            if not isinstance(item, dict) or item.get("format") not in ("pdf", "docx"):
+                continue
+            # same publishing as _essay_reply: a local layout service's links are copied to a public path
+            url = _public_essay_url(item.get("downloadUrl"), item["format"])
+            url = quote(str(url or ""), safe=":/?#@!$&*+,;=%-._~")
+            if _valid_http_url(url):
+                safe_files.append({"format": item["format"], "url": url})
+        return {"ok": True, "files": safe_files, "layout": layout}
+    except Exception:
+        return {"ok": False, "message": "重新產生檔案失敗，請稍後再試。", "files": []}
 
 
 def _redact_report_text(value):
@@ -2114,6 +2191,15 @@ def main():
         ocr_input = gr.Textbox(visible=False)
         ocr_output = gr.JSON(visible=False)
         ocr_input.submit(ocr_image, inputs=ocr_input, outputs=ocr_output, api_name="ocr_image")
+        essay_input = gr.JSON(visible=False)
+        essay_output = gr.JSON(visible=False)
+        essay_trigger = gr.Button(visible=False)
+
+        def _reexport_with_request(payload, request: gr.Request):
+            return reexport_essay(payload, request)
+
+        gr.on([essay_trigger.click], _reexport_with_request,
+              inputs=[essay_input], outputs=[essay_output], api_name="reexport_essay")
     host = os.environ.get("RAG_HOST", "0.0.0.0" if os.environ.get("SPACE_ID") else "127.0.0.1")
     demo.queue(default_concurrency_limit=1).launch(
         server_name=host, server_port=int(os.environ.get("RAG_PORT", "7860")), show_error=True)

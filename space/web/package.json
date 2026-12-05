@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "node --test src/gradio.test.ts src/lib/conversation-history.test.ts src/lib/export-markdown.test.ts src/lib/report-error.test.ts src/lib/wrong-answers.test.ts src/lib/photo-ocr.test.ts",
+    "test": "node --test src/gradio.test.ts src/lib/conversation-history.test.ts src/lib/essay.test.ts src/lib/export-markdown.test.ts src/lib/report-error.test.ts src/lib/wrong-answers.test.ts src/lib/photo-ocr.test.ts",
     "lint": "oxlint",
     "preview": "vite preview"
   },

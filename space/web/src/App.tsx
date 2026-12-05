@@ -22,7 +22,7 @@ import {
 } from '@/components/assistant-ui/elements/thread.aui'
 import { BookXIcon, CameraIcon, DownloadIcon, SquarePenIcon, XIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { recognizeImage, reportStatus, streamChat } from './gradio'
+import { recognizeImage, reportStatus, reexportEssay, streamChat } from './gradio'
 import { isSupportedImageDataUrl, MAX_IMAGE_BYTES, thumbnailDimensions } from './lib/photo-ocr'
 import {
   createConversationHistory,
@@ -38,6 +38,7 @@ import {
   writeWrongAnswers,
   type WrongAnswer,
 } from './lib/wrong-answers'
+import { hasSavedEssay } from './lib/essay'
 
 const WRONG_ANSWERS_CHANGED = 'wrong-answers-changed'
 
@@ -116,6 +117,7 @@ const adapter: ChatModelAdapter = {
             ? [{ type: 'reasoning' as const, text: reply.sources.content }]
             : []),
         ],
+        ...(reply.essay && { metadata: { custom: { essay: reply.essay } } }),
       }
     }
   },
@@ -376,9 +378,75 @@ const ThreadControls = () => {
   )
 }
 
+const EssayReexport = () => {
+  const aui = useAui()
+  const message = useAuiState((s) => s.message)
+  const essayValue = useAuiState((s) => s.message.metadata.custom.essay)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [files, setFiles] = useState<{ format: 'pdf' | 'docx'; url: string }[]>([])
+  if (!hasSavedEssay(essayValue)) return null
+
+  const reexport = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await reexportEssay(essayValue)
+      if (!result.ok) {
+        setError(result.message || '重新產生檔案失敗，請稍後再試。')
+        return
+      }
+      const links = result.files.map((file) =>
+        `[下載 ${file.format === 'pdf' ? 'PDF' : 'Word'}](${file.url.replaceAll(')', '%29')})`,
+      )
+      if (!links.length) {
+        setError('檔案已產生，但服務沒有提供下載連結。')
+        return
+      }
+      const current = aui.thread.getState().messages.find((item) => item.id === message.id)
+      if (!current || current.role !== 'assistant') throw new Error('message not found')
+      let textUpdated = false
+      const content = current.content.map((part) => {
+        if (part.type !== 'text' || textUpdated) return part
+        textUpdated = true
+        return { ...part, text: `${part.text}\n\n重新產生的檔案：${links.join('　')}` }
+      })
+      const updated: ThreadMessage = { ...current, content } as ThreadMessage
+      await conversationHistory.update!({ parentId: message.parentId, message: updated })
+      // the saved history alone only shows after a reload; copy/export read the live thread
+      const repository = aui.thread.export()
+      aui.thread.import({
+        ...repository,
+        messages: repository.messages.map((item) =>
+          item.message.id === message.id ? { ...item, message: updated } : item),
+      })
+      setFiles(result.files)
+    } catch {
+      setError('重新產生檔案失敗，請稍後再試。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="ms-2 flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={reexport}>
+        {busy ? '正在重新產生…' : '重新產生 PDF／Word'}
+      </Button>
+      {files.map((file) => (
+        <a key={file.format} href={file.url} target="_blank" rel="noreferrer" className="text-sm underline">
+          下載 {file.format === 'pdf' ? 'PDF' : 'Word'}
+        </a>
+      ))}
+      {error && <span role="status" className="text-sm text-destructive">{error}</span>}
+    </div>
+  )
+}
+
 const threadComponents: ThreadComponents = {
   Welcome,
   ReasoningGroup: SourcesGroup,
+  AssistantMessageExtra: EssayReexport,
   ComposerExtra: ThreadControls,
 }
 
