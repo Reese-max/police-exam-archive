@@ -203,7 +203,8 @@ def search_judgments(query):
             # The service hard-wraps text: a space at a Chinese line break would split a word, English needs one.
             excerpt = _one_line(re.sub(r"(?<=[^\x00-\x7f])[\r\n]+|[\r\n]+(?=[^\x00-\x7f])", "",
                                        str(row.get("hit_excerpt") or "")))
-            excerpt = (excerpt or _one_line(row.get("snippet")))[:600]
+            # the snippet marks search hits with <em>…</em>; other text stays as written
+            excerpt = (excerpt or _one_line(re.sub(r"(?i)</?em>", "", str(row.get("snippet") or ""))))[:600]
             url = row.get("citation_url")
             if not title or not excerpt or not _valid_http_url(url):
                 continue
@@ -1836,8 +1837,10 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None, 
     ]
     # measured on the eval set (#194): at "high" the draft reasons ~33 s of ~35 s, at "low" ~5 s; the 10-question
     # set moved within run-to-run noise (cited articles 11→10, key points 48→48). All-"low" left 3 essays
-    # overflowing the sheet, so trimming keeps its own effort and only the primary provider's draft uses this
-    draft_effort = os.environ.get("RAG_ESSAY_DRAFT_REASONING_EFFORT", "low")
+    # overflowing the sheet, so trimming keeps its own effort and only the primary provider's draft uses this.
+    # Draft-only runs on the same set (44-line sheet): "low" drafts ran 38-88 lines (median 63, all over) in ~17 s,
+    # "medium" 31-79 (median 46) in ~40 s; a reminder line in the request barely moved "low" (median 59)
+    draft_effort = os.environ.get("RAG_ESSAY_DRAFT_REASONING_EFFORT", "medium")
     # _chat_providers drops an unset primary, so providers[0] is the primary only when its key is set
     has_primary = bool((os.environ.get("RAG_LLM_API_KEY") or "").strip())
     draft_providers = [{**provider, "reasoning_effort": draft_effort} if order == 0 and has_primary

@@ -1115,6 +1115,17 @@ def test_search_judgments_filters_sorts_limits_and_sends_utf8_request(monkeypatc
     assert all(len(item["court"]) == 30 for item in regular)
 
 
+
+def test_search_judgments_drops_search_highlight_tags_from_snippets(monkeypatch):
+    # live: the snippet fallback marks hits with <em>, shown to visitors as &lt;em&gt;
+    monkeypatch.setenv("RAG_JUDGMENT_SEARCH_URL", "https://judgments.invalid/search")
+    monkeypatch.setenv("RAG_JUDGMENT_API_KEY", "fake-judgment-key")
+    rows = [{"citation_text": "臺北高等行政法院 102 年度交上字第 9 號", "court_name": "臺北高等行政法院",
+             "hit_excerpt": "", "snippet": "<em>警察實施臨檢</em><EM>程序</EM>應表明身分，a <b> b",
+             "citation_url": "https://example.org/admin"}]
+    monkeypatch.setattr(answer, "urlopen", lambda *args, **kwargs: ResponseForRows(rows))
+    assert answer.search_judgments("臨檢")[0]["excerpt"] == "警察實施臨檢程序應表明身分，a <b> b"
+
 class ResponseForRows:
     def __init__(self, rows):
         self.rows = rows
@@ -2344,8 +2355,8 @@ def test_generate_essay_revises_with_medium_reasoning_at_most(monkeypatch, evide
 
     result = answer.generate_essay("申論題", *evidence, post=post)
 
-    # the draft uses RAG_ESSAY_DRAFT_REASONING_EFFORT (default low, #194); the compression revision is unchanged
-    assert efforts == ["low", revision] and result["essay"]["layout"]["fits"] is True
+    # the draft uses RAG_ESSAY_DRAFT_REASONING_EFFORT (default medium, #194); the compression revision is unchanged
+    assert efforts == ["medium", revision] and result["essay"]["layout"]["fits"] is True
 
 
 def test_generate_essay_trims_again_at_the_configured_effort_after_a_medium_trim_falls_short(
@@ -2378,7 +2389,7 @@ def test_generate_essay_trims_again_at_the_configured_effort_after_a_medium_trim
 
     result = answer.generate_essay("申論題", *evidence, post=post)
 
-    assert efforts == ["low", "medium", "high"] and result["essay"]["layout"]["fits"] is True
+    assert efforts == ["medium", "medium", "high"] and result["essay"]["layout"]["fits"] is True
 
 
 @pytest.mark.parametrize(("outcomes", "fallback", "calls", "status"), [
@@ -3145,7 +3156,7 @@ def test_revise_essay_reports_expired_answer(monkeypatch, evidence):
     assert not client.calls
 
 
-@pytest.mark.parametrize(("configured", "expected"), [(None, "low"), ("high", "high"), ("", "")])
+@pytest.mark.parametrize(("configured", "expected"), [(None, "medium"), ("low", "low"), ("", "")])
 def test_generate_essay_draft_effort_is_configurable_and_reports_the_draft(
         monkeypatch, evidence, configured, expected):
     _enable_essay(monkeypatch)

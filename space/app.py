@@ -1239,16 +1239,24 @@ def _essay_exam_history(results):
             # one exam catalogued under an old and a new track name counts once (shortest name shown)
             aliases = _CATEGORY_ALIASES.get(track, ())
             if len(aliases) == 2:
-                track = min(aliases, key=len)
-            appearances.setdefault((year, track), None)
+                track = min(aliases, key=lambda name: (len(name), name))  # sets have no fixed order
+            # one paper is often shared by many tracks: count years, list the tracks per year
+            tracks = appearances.setdefault(year, set())
+            if track:
+                tracks.add(track)
     if not appearances:
         return ""
-    ordered = sorted(appearances, key=lambda item: (
-        (0, int(item[0])) if item[0].isdigit() else (1, item[0]), item[1]))
-    labels = [f"{_safe_model_text(year)} 年" +
-              (f"{_safe_model_text(track)}" if track else "") for year, track in ordered[:5]]
+    ordered = sorted(appearances, key=lambda year: (0, int(year)) if year.isdigit() else (1, year))
+    labels = []
+    for year in ordered[:5]:
+        tracks = sorted(appearances[year])
+        label = f"{_safe_model_text(year)} 年"
+        if tracks:
+            more = f"等 {len(tracks)} 類科" if len(tracks) > 1 else ""
+            label += f"（{_safe_model_text(tracks[0])}{more}）"
+        labels.append(label)
     summary = "、".join(labels) + ("…" if len(ordered) > 5 else "")
-    return f"相近考題：{summary}，共 {len(ordered)} 次"
+    return f"相近考題：{summary}，共 {len(ordered)} 個年度"
 
 
 def _essay_answer_id(conversation):
