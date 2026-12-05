@@ -1541,7 +1541,7 @@ def test_essay_question_points(question, expected):
 
 
 @pytest.mark.parametrize(("points", "expected"), [
-    (None, 44), (0, 8), (1, 8), (10, 9), (20, 18), (25, 22), (50, 44), (60, 44),
+    (None, 44), (0, 8), (1, 8), (5, 9), (10, 18), (12, 21), (20, 35), (25, 44), (50, 44), (60, 44),
 ])
 def test_essay_line_limit(points, expected):
     assert answer._essay_line_limit(points) == expected
@@ -1562,23 +1562,23 @@ def test_generate_essay_uses_point_based_capacity_for_prompt_and_overflow(
             structured = _essay_state_response(fits=True, total=30)
         elif name == "check_layout":
             structured = _essay_check_response(fits=written, overflow=0 if written else 8,
-                                               total=22 if written else 30,
+                                               total=18 if written else 26,
                                                version=2 if written else 1)
         elif name == "write_answer":
-            structured = _essay_state_response(version=2, total=22)
+            structured = _essay_state_response(version=2, total=18)
         elif name == "export_answer":
             structured = {"files": []}
         else:
             raise AssertionError(name)
         return "application/json", _mcp_body(structured)
 
-    result = answer.generate_essay("試述題目要點（25分）", *evidence, client=client, post=post)
+    result = answer.generate_essay("試述題目要點（10分）", *evidence, client=client, post=post)
 
     system = client.calls[0][0][0]["content"]
     trim_request = client.calls[1][0][-1]["content"]
-    assert "依本題配分，篇幅上限 22 行" in system and "兩頁" not in system and "各節合計等於 22" in system
-    assert "以 350 字為上限" in system
-    assert "答題紙容量 22 行，超出 8 行" in trim_request
+    assert "依本題配分，篇幅上限 18 行" in system and "兩頁" not in system and "各節合計等於 18" in system
+    assert "以 286 字為上限" in system
+    assert "答題紙容量 18 行，超出 8 行" in trim_request
     assert [name for name, _ in calls].count("write_answer") == 1
     assert result["essay"]["layout"]["overflowLines"] == 0
 
@@ -2858,7 +2858,7 @@ def test_revise_essay_does_not_pad_a_40_line_revision(monkeypatch, evidence):
 def test_revise_essay_uses_persisted_question_points_for_capacity(monkeypatch, evidence):
     _enable_essay(monkeypatch)
     snapshot = _revision_snapshot()
-    snapshot["answer"]["question"] = "試述臨檢之要件（20 分）"
+    snapshot["answer"]["question"] = "試述臨檢之要件（10 分）"
     client, calls = FakeClient('{"sections":[{"id":"s2","text":"更新後的內容。"}]}'), []
 
     result = answer.revise_essay(
@@ -3001,6 +3001,38 @@ def test_revise_essay_discards_compression_with_out_of_scope_id(monkeypatch, evi
     assert result["status"] == "ok"
     assert "超出答題紙" in result["essay"]["note"]
 
+
+
+def test_revise_essay_compression_keeps_only_the_requested_section_of_a_full_reply(monkeypatch, evidence):
+    # live: asked to compress s2, the model returned the whole essay (s1-s4); both tries were
+    # discarded and the answer went out 5 lines over with no file
+    _enable_essay(monkeypatch)
+    first = json.dumps({"sections": [{"id": "s2", "text": "長" * 320}]}, ensure_ascii=False)
+    full = json.dumps({"title": "改過的標題", "sections": [
+        {"id": "s1", "heading": "", "text": "不得寫入的開頭。"},
+        {"id": "s2", "heading": "一、核心說明", "text": "壓縮後的第二節。"},
+        {"id": "s3", "heading": "二、結論", "text": "不得寫入的結論。"},
+    ]}, ensure_ascii=False)
+
+    class SequenceClient(FakeClient):
+        def complete(self, messages, **kwargs):
+            self.calls.append((messages, kwargs))
+            content = first if len(self.calls) == 1 else full
+            return {"choices": [{"message": {"content": content, "reasoning_content": ""}}]}
+
+    calls = []
+    result = answer.revise_essay(
+        "ans_essay-1", "第二節縮短", "ignored", *evidence,
+        client=SequenceClient(), post=_revision_post(calls))
+
+    writes = [arguments for name, arguments in calls if name == "write_answer"]
+    assert len(writes) == 2
+    assert writes[1]["sections"] == [
+        {"id": "s1", "heading": "", "text": "開頭段逐字保留。"},
+        {"id": "s2", "heading": "一、核心說明", "text": "壓縮後的第二節。"},
+        {"id": "s3", "heading": "二、結論", "text": "第二節原文。"},
+    ]
+    assert result["status"] == "ok" and result["essay"]["layout"]["fits"]
 
 def test_revise_essay_stops_on_external_version_change(monkeypatch, evidence):
     _enable_essay(monkeypatch)

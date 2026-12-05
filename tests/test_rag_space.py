@@ -2492,7 +2492,7 @@ def test_reexport_saved_essay_serves_local_service_files_like_new_essays(app, mo
 
 
 def test_reexport_saved_essay_keeps_the_question_points_line_limit(app, monkeypatch):
-    # a 25-point question is capped at 22 lines, even though 30 lines fit the 44-line sheet
+    # a 10-point question is capped at 18 lines, even though 30 lines fit the 44-line sheet
     calls = []
     def essay_call(name, arguments):
         calls.append(name)
@@ -2504,10 +2504,10 @@ def test_reexport_saved_essay_keeps_the_question_points_line_limit(app, monkeypa
         return {"files": [{"format": "pdf", "downloadUrl": "https://files.example/new.pdf"}]}
     monkeypatch.setattr(app, "_essay_call", essay_call, raising=False)
     result = app.reexport_essay({
-        "question": "試說明同意搜索之要件。（25分）", "title": "擬答題目",
+        "question": "試說明同意搜索之要件。（10分）", "title": "擬答題目",
         "sections": [{"heading": "一、理由", "text": "具體說明。"}],
     }, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
-    assert result["ok"] is False and result["layout"]["overflowLines"] == 8
+    assert result["ok"] is False and result["layout"]["overflowLines"] == 12
     assert "export_answer" not in calls
 
 @pytest.mark.parametrize("payload", [
