@@ -223,7 +223,7 @@ python scripts/rag/eval_essay.py --essays <擬答目錄> --report rag/essay_eval
 ```
 
 或經 Space 的擬答檢索路徑（`space/app.py` 的 `_search_turn`）加上 `generate_essay` 重新
-產生擬答再評分；需要 `RAG_LLM_API_KEY` 與 `RAG_ESSAY_MCP_URL`／`RAG_ESSAY_MCP_TOKEN`，
+產生擬答再評分；需要 `RAG_LLM_API_KEY`（或 `RAG_LLM_FALLBACK_API_KEY`）與 `RAG_ESSAY_MCP_URL`／`RAG_ESSAY_MCP_TOKEN`，
 缺少任一項直接報錯結束：
 
 ```bash
