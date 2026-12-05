@@ -3206,3 +3206,11 @@ def test_generate_essay_draft_effort_leaves_a_lone_fallback_alone(monkeypatch, e
     monkeypatch.setattr(answer, "_http_complete", fake_complete)
     answer.generate_essay("申論題", *evidence, post=post)
     assert efforts[0] == ""
+
+
+def test_essay_notes_judgment_court_keeps_branch_courts_apart():
+    essay = {"title": "摘要", "note": "", "sections": [{"id": "s1", "heading": "", "text": (
+        "依臺灣高等法院臺中分院110年度上訴字第1號；臺灣高等法院高雄分院110年度上訴字第1號。")}]}
+    judgments = [{"title": "臺灣高等法院臺中分院 110 年度上訴字第 1 號刑事判決"}]
+    answer._essay_notes(essay, [], "", judgments=judgments)
+    assert essay["unverified_judgments"] == ["臺灣高等法院高雄分院 110 年度上訴字第 1 號"]

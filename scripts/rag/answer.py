@@ -89,7 +89,7 @@ ARTICLE_PATTERN = re.compile(r"第\s*(\d+)\s*條(?:\s*之\s*(\d+))?")
 JUDGMENT_CITATION_PATTERN = re.compile(
     r"釋字\s*第\s*[0-9０-９]+\s*號"
     r"|[0-9０-９]+\s*年\s*憲判字\s*第\s*[0-9０-９]+\s*號"
-    r"|(?:[\u4e00-\u9fff]{2,}(?:法院|法庭)\s*)?[0-9０-９]+\s*年度"
+    r"|(?:[\u4e00-\u9fff]{2,}(?:法院|法庭)(?:[一-鿿]{1,6}分院)?\s*)?[0-9０-９]+\s*年度"
     r"\s*[\u4e00-\u9fffA-Za-z]+字\s*第\s*[0-9０-９]+\s*號")
 # Anywhere in the text: the model sometimes writes the marker and the text on one line.
 # "[補充]" anywhere (also "**[補充]**", "### [補充]", "[補充：]"); longer forms such as "[補充說明]"
@@ -1705,7 +1705,7 @@ def _judgment_citations(text):
     for match in JUDGMENT_CITATION_PATTERN.findall(str(text).translate(digits)):
         compact = re.sub(r"\s+", "", match)
         court, number = "", compact
-        split = re.match(r"(.*(?:法院|法庭))(\d+年度.*)", compact)
+        split = re.match(r"(.*(?:法院|法庭)(?:[一-鿿]{1,6}分院)?)(\d+年度.*)", compact)
         if split:
             court, number = split.groups()
             court = _court_name(court)
