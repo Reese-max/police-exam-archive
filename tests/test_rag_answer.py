@@ -2977,3 +2977,23 @@ def test_revise_essay_reports_expired_answer(monkeypatch, evidence):
     assert result["status"] == "expired"
     assert result["reason"] == "原擬答已過期，請重新產生擬答。"
     assert not client.calls
+
+
+@pytest.mark.parametrize("written", ["第131條之1", "第131-1條", "第１３１－１條"])
+def test_essay_notes_accept_hyphen_numbered_retrieved_article(written):
+    # laws.jsonl writes added articles as 「第131-1條」; the essay prompt asks for 「第131條之1」
+    law = {"law_name": "刑事訴訟法", "article_no": "第131-1條", "content": "受搜索人同意者，得不使用搜索票。"}
+    essay = {"title": "同意搜索", "note": "",
+             "sections": [{"id": "s1", "heading": "", "text": f"依刑事訴訟法{written}，得同意搜索。"}]}
+    answer._essay_notes(essay, [law], answer.build_context([], [law]))
+    assert essay["unverified_articles"] == []
+    assert answer._retrieved_articles([law])[0][0] == ("131", "1")
+
+
+@pytest.mark.parametrize("written", ["第131條之1", "第131-1條"])
+def test_essay_notes_still_flag_unretrieved_hyphen_article(written):
+    law = {"law_name": "刑事訴訟法", "article_no": "第131條", "content": "有急迫情形時，得逕行搜索。"}
+    essay = {"title": "同意搜索", "note": "",
+             "sections": [{"id": "s1", "heading": "", "text": f"依刑事訴訟法{written}，得同意搜索。"}]}
+    answer._essay_notes(essay, [law], answer.build_context([], [law]))
+    assert essay["unverified_articles"] == ["第 131 條之 1"]
