@@ -2730,6 +2730,50 @@ def test_generate_essay_reports_only_unretrieved_article_numbers(
     assert result["essay"]["unverified_articles"] == ["第 8 條之 1"]
 
 
+def test_essay_notes_reports_judgment_citations_missing_from_retrieved_titles(evidence):
+    essay = {"title": "摘要", "sections": [{"heading": "", "text": (
+        "釋字第 535 號；釋字第 999 號；111 年憲判字第 1 號；"
+        "112 年憲判字第 2 號；臺灣高等法院 110 年度上訴字第 123 號；"
+        "臺灣高等法院 110 年度上訴字第 456 號；依最高法院110年度台上字第1號判決。")}]}
+    judgments = [{"title": "釋字第 ５３５ 號"},
+                 {"title": "111 年憲判字第 １ 號"},
+                 {"title": "臺灣高等法院 110 年度上訴字第 １２３ 號"},
+                 {"title": "最高法院 110 年度台上字第 1 號刑事判決"}]
+
+    answer._essay_notes(essay, [], "", judgments=judgments)
+
+    # 「依最高法院…」 matches its retrieved 「最高法院…」: the words before the court are not part of the number
+    assert essay["unverified_judgments"] == [
+        "釋字第 999 號", "112 年憲判字第 2 號", "臺灣高等法院 110 年度上訴字第 456 號"]
+
+
+def test_generate_essay_includes_injected_judgments_and_keeps_empty_prompt_unchanged(
+        monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    judgment = {"title": "釋字第 535 號", "court": "司法院大法官", "date": "1993",
+                "excerpt": "警察臨檢須符合比例原則。", "url": "https://example.invalid/judgment"}
+
+    with_data = FakeClient(_essay_json())
+    result = answer.generate_essay(
+        "申論題", *evidence, client=with_data, post=lambda *args: (
+            "application/json", _mcp_body(_essay_state_response())),
+        judgment_search=lambda query: [judgment])
+    assert "[判1]" in with_data.calls[0][0][1]["content"]
+    assert "字號須照摘錄原文抄寫" in with_data.calls[0][0][0]["content"]
+    assert "可能是當事人主張或個案見解" in with_data.calls[0][0][0]["content"]
+    assert result["included"]["判"] == 1
+    assert result["judgments"] == [judgment]
+
+    empty_default = FakeClient(_essay_json())
+    answer.generate_essay("申論題", *evidence, client=empty_default,
+                          post=lambda *args: ("application/json", _mcp_body(_essay_state_response())),
+                          judgment_search=lambda query: [])
+    empty_injected = FakeClient(_essay_json())
+    answer.generate_essay("申論題", *evidence, client=empty_injected,
+                          post=lambda *args: ("application/json", _mcp_body(_essay_state_response())))
+    assert empty_default.calls[0][0] == empty_injected.calls[0][0]
+
+
 def _revision_snapshot(*, version=3):
     return {
         "answer": {
@@ -2875,6 +2919,24 @@ def test_revise_essay_merges_only_returned_sections_and_exports(monkeypatch, evi
     assert '"lines": 2' in request_prompt and '"lines": 10' in request_prompt
 
 
+def test_revise_essay_retrieves_judgments_against_original_question(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    judgment = {"title": "釋字第 535 號", "excerpt": "臨檢要件。"}
+    calls = []
+    searched = []
+    client = FakeClient('{"sections":[{"id":"s2","text":"依釋字第 535 號說明。"}]}')
+
+    result = answer.revise_essay(
+        "ans_essay-1", "補充裁判", "ignored", *evidence,
+        client=client, post=_revision_post(calls),
+        judgment_search=lambda query: searched.append(query) or [judgment])
+
+    assert searched == ["試述臨檢之要件"]
+    assert "[判1]" in client.calls[0][0][-1]["content"]
+    assert result["included"]["判"] == 1
+    assert result["essay"]["unverified_judgments"] == []
+
+
 def test_revise_essay_reports_sources_that_fit_the_context(monkeypatch, evidence):
     # Long retrieved questions crowd the laws out of build_context; the UI must not list them as sources.
     _enable_essay(monkeypatch)
@@ -2887,7 +2949,7 @@ def test_revise_essay_reports_sources_that_fit_the_context(monkeypatch, evidence
         search=lambda question: (long_results, evidence[1]))
 
     assert result["status"] == "ok"
-    assert result["included"] == {"題": 5, "條": 0}
+    assert result["included"] == {"題": 5, "條": 0, "判": 0}
 
 
 def test_revise_essay_compression_stays_with_requested_section(monkeypatch, evidence):
@@ -3102,6 +3164,26 @@ def test_essay_notes_still_flag_unretrieved_hyphen_article(written):
     assert essay["unverified_articles"] == ["第 131 條之 1"]
 
 
+def test_essay_notes_judgment_court_still_counts_and_bare_numbers_are_checked():
+    # a different court with the same year, type and number is another judgment; a citation without a court
+    # is still checked, and matches a retrieved judgment with that number
+    essay = {"title": "摘要", "note": "", "sections": [{"id": "s1", "heading": "", "text": (
+        "臺灣臺北地方法院110年度訴字第1號；依臺灣高雄地方法院110年度訴字第1號；"
+        "依110年度台上字第999號判決；參照110年度台上字第5號判決。")}]}
+    judgments = [{"title": "臺灣高雄地方法院 110 年度訴字第 1 號刑事判決"},
+                 {"title": "最高法院 110 年度台上字第 5 號刑事判決"}]
+    answer._essay_notes(essay, [], "", judgments=judgments)
+    assert essay["unverified_judgments"] == ["臺灣臺北地方法院 110 年度訴字第 1 號", "110 年度台上字第 999 號"]
+
+
+def test_essay_notes_judgment_court_ignores_different_introductory_words():
+    essay = {"title": "摘要", "note": "", "sections": [{"id": "s1", "heading": "", "text": (
+        "依最高法院110年度台上字第1號判決；此外依台灣高雄地方法院110年度訴字第2號。")}]}
+    judgments = [{"title": "判決", "excerpt": "參照最高法院110年度台上字第1號判決；另參臺灣高雄地方法院110年度訴字第2號"}]
+    answer._essay_notes(essay, [], "", judgments=judgments)
+    assert essay["unverified_judgments"] == []
+
+
 def test_generate_essay_draft_effort_leaves_a_lone_fallback_alone(monkeypatch, evidence):
     # Only the fallback configured: it is providers[0] but keeps its own effort (empty = field not sent).
     _enable_essay(monkeypatch)
@@ -3124,3 +3206,11 @@ def test_generate_essay_draft_effort_leaves_a_lone_fallback_alone(monkeypatch, e
     monkeypatch.setattr(answer, "_http_complete", fake_complete)
     answer.generate_essay("申論題", *evidence, post=post)
     assert efforts[0] == ""
+
+
+def test_essay_notes_judgment_court_keeps_branch_courts_apart():
+    essay = {"title": "摘要", "note": "", "sections": [{"id": "s1", "heading": "", "text": (
+        "依臺灣高等法院臺中分院110年度上訴字第1號；臺灣高等法院高雄分院110年度上訴字第1號。")}]}
+    judgments = [{"title": "臺灣高等法院臺中分院 110 年度上訴字第 1 號刑事判決"}]
+    answer._essay_notes(essay, [], "", judgments=judgments)
+    assert essay["unverified_judgments"] == ["臺灣高等法院高雄分院 110 年度上訴字第 1 號"]
