@@ -94,6 +94,7 @@ _GRADE_START = re.compile(
 # A bare 「答案：/作答：」 marks the answer only at a line start: the question itself can say
 # 「分項作答：一、…」. The explicit 「我的答案／我的作答」 forms still work inline.
 _GRADE_ANSWER = re.compile(r"(?m)(?:^\s*(?:答案|作答)|我的答案|我的作答)\s*[：:]\s*")
+_GRADE_ANSWER_LINE = re.compile(r"(?m)^\s*(?:我的)?(?:答案|作答)\s*[：:]\s*")
 _GRADE_FORMAT = "格式範例：批改：題目文字\n答案：你的作答"
 
 
@@ -105,7 +106,8 @@ def _parse_grade_request(message):
     if not start:
         return (None, None)
     body = message[start.end():]
-    answer_marker = _GRADE_ANSWER.search(body)
+    # a line-start 「答案：」 beats an inline 「我的答案：」 the question itself may quote
+    answer_marker = _GRADE_ANSWER_LINE.search(body) or _GRADE_ANSWER.search(body)
     if not answer_marker:
         return (None, None)
     question, answer = body[:answer_marker.start()].strip(), body[answer_marker.end():].strip()
