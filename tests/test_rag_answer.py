@@ -1527,6 +1527,62 @@ def test_generate_essay_creates_and_exports_and_filters_urls_and_secrets(
     assert "essay-secret" not in dumped and "llm-secret" not in dumped
 
 
+@pytest.mark.parametrize(("question", "expected"), [
+    ("題目 (20 分)", 20),
+    ("題目（25分）", 25),
+    ("題目（ 25 分 ）", 25),
+    ("(一)說明原因(10分) (二)提出作法（15 分）", 25),
+    ("沒有配分的題目", None),
+    ("題目 (60 分)", 60),
+    ("題目（1分）", 1),
+])
+def test_essay_question_points(question, expected):
+    assert answer._essay_question_points(question) == expected
+
+
+@pytest.mark.parametrize(("points", "expected"), [
+    (None, 44), (0, 8), (1, 8), (10, 9), (20, 18), (25, 22), (50, 44), (60, 44),
+])
+def test_essay_line_limit(points, expected):
+    assert answer._essay_line_limit(points) == expected
+
+
+def test_generate_essay_uses_point_based_capacity_for_prompt_and_overflow(
+        monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    client = SequenceClient(_essay_json(lines=(10, 12)), _essay_json(text="依要求縮短後的答案。"))
+    calls = []
+
+    def post(url, payload, headers, timeout):
+        request = json.loads(payload)
+        name, arguments = request["params"]["name"], request["params"]["arguments"]
+        calls.append((name, arguments))
+        written = any(called == "write_answer" for called, _ in calls)
+        if name == "create_answer":
+            structured = _essay_state_response(fits=True, total=30)
+        elif name == "check_layout":
+            structured = _essay_check_response(fits=written, overflow=0 if written else 8,
+                                               total=22 if written else 30,
+                                               version=2 if written else 1)
+        elif name == "write_answer":
+            structured = _essay_state_response(version=2, total=22)
+        elif name == "export_answer":
+            structured = {"files": []}
+        else:
+            raise AssertionError(name)
+        return "application/json", _mcp_body(structured)
+
+    result = answer.generate_essay("試述題目要點（25分）", *evidence, client=client, post=post)
+
+    system = client.calls[0][0][0]["content"]
+    trim_request = client.calls[1][0][-1]["content"]
+    assert "依本題配分，篇幅上限 22 行" in system and "兩頁" not in system and "各節合計等於 22" in system
+    assert "以 350 字為上限" in system
+    assert "答題紙容量 22 行，超出 8 行" in trim_request
+    assert [name for name, _ in calls].count("write_answer") == 1
+    assert result["essay"]["layout"]["overflowLines"] == 0
+
+
 def test_generate_essay_compresses_overflow_and_exports_with_new_version(
         monkeypatch, evidence):
     _enable_essay(monkeypatch)
@@ -2753,6 +2809,22 @@ def test_revise_essay_does_not_pad_a_40_line_revision(monkeypatch, evidence):
 
     assert result["status"] == "ok"
     assert len(client.calls) == 1
+
+
+def test_revise_essay_uses_persisted_question_points_for_capacity(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    snapshot = _revision_snapshot()
+    snapshot["answer"]["question"] = "試述臨檢之要件（20 分）"
+    client, calls = FakeClient('{"sections":[{"id":"s2","text":"更新後的內容。"}]}'), []
+
+    result = answer.revise_essay(
+        "ans_essay-1", "修改第二節", "ignored", *evidence,
+        client=client, post=_revision_post(calls, snapshot, template_lines=10))
+
+    assert result["status"] == "ok"
+    system = client.calls[0][0][0]["content"]
+    assert "依本題配分，篇幅上限 18 行" in system and "以 286 字為上限" in system
+    assert "答題紙容量 18 行" not in client.calls[0][0][-1]["content"]
 
 
 def test_revise_essay_ignores_diagnostics_outside_edited_sections(monkeypatch, evidence):
