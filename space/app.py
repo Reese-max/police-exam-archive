@@ -2,6 +2,7 @@
 
 import argparse
 import atexit
+import base64
 import hashlib
 import io
 import json
@@ -21,7 +22,8 @@ from threading import Lock
 import time
 import unicodedata
 from urllib.parse import quote
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request as URLRequest, urlopen
 import warnings
 import zipfile
 
@@ -45,7 +47,8 @@ from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_
                        add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
                        load_abbreviations, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
-                    essay_enabled, generate_chat_answer, generate_essay, grade_essay)
+                    essay_enabled, generate_chat_answer, generate_essay, grade_essay, _chat_providers,
+                    _complete_text)
 
 
 executor = ThreadPoolExecutor(max_workers=1)
@@ -59,6 +62,21 @@ ESSAY_LAW_K = 8
 law_min_score = None
 _answer_cache = {}
 _answer_requests = deque()
+_report_lock = Lock()
+_report_global_requests = deque()
+_report_client_requests = {}
+_report_rate_salt = secrets.token_bytes(16)
+_REPORT_ID = re.compile(r"[0-9a-f]{16}\Z")
+_REPORT_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+", re.IGNORECASE)
+_REPORT_MOBILE = re.compile(r"(?<!\d)(?:\+?886[- ]?9\d{2}|09\d{2})[- ]?\d{3}[- ]?\d{3}(?!\d)")
+_REPORT_LANDLINE = re.compile(r"(?<!\d)0[2-8](?:[- ]?\d){7,8}(?!\d)")
+_REPORT_NATIONAL_ID = re.compile(r"(?<![A-Z0-9])[A-Z][12]\d{8}(?!\d)", re.IGNORECASE)
+_OCR_DATA_URL = re.compile(r"^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$")
+_OCR_MAX_BYTES = 5 * 1024 * 1024
+_OCR_SYSTEM_PROMPT = (
+    "只逐字轉寫圖片中的考試題目文字（題幹、選項、題號），保留換行；不要作答、不要解釋；"
+    "看不到題目就回『無法辨識題目』"
+)
 # "[題1]" anywhere, or a bare "題 3" only at the start; "選擇題 5 題", "題 107 年…" and
 # "條 10 …" are new questions (a bare number stays one digit, so "題 12" needs brackets).
 _SOURCE_REFERENCE = re.compile(r"[\[［【](?:題|條)\s*\d+[\]］】]|^\s*(?:題|條)\s*\d(?!\s*[\d年])")
@@ -577,6 +595,86 @@ def _answer_limit():
         return 30
 
 
+def _decode_ocr_image(image_data_url):
+    match = _OCR_DATA_URL.fullmatch(image_data_url) if isinstance(image_data_url, str) else None
+    if not match:
+        raise ValueError("圖片格式不支援，請選擇 JPEG、PNG 或 WEBP 圖片")
+    encoded = match.group(2)
+    if len(encoded) > 4 * ((_OCR_MAX_BYTES + 2) // 3):
+        raise ValueError("圖片不得超過 5 MB")
+    try:
+        image = base64.b64decode(encoded, validate=True)
+    except (ValueError, base64.binascii.Error):
+        raise ValueError("圖片資料格式錯誤") from None
+    if len(image) > _OCR_MAX_BYTES:
+        raise ValueError("圖片不得超過 5 MB")
+    mime = match.group(1)
+    valid = (
+        image.startswith(b"\xff\xd8\xff") if mime == "jpeg" else
+        image.startswith(b"\x89PNG\r\n\x1a\n") if mime == "png" else
+        len(image) >= 12 and image.startswith(b"RIFF") and image[8:12] == b"WEBP"
+    )
+    if not valid:
+        raise ValueError("圖片內容與檔案格式不符或無法辨識")
+    return image
+
+
+def _recognize_image(image_data_url, *, client=None):
+    try:
+        _decode_ocr_image(image_data_url)
+    except ValueError as error:
+        return {"ok": False, "text": "", "message": str(error)}
+
+    providers = _chat_providers()
+    if not providers:
+        return {"ok": False, "text": "", "message": "AI 尚未設定，暫時無法辨識圖片"}
+    try:
+        timeout = float(os.environ.get("RAG_LLM_TIMEOUT", "180"))
+        if timeout <= 0:
+            raise ValueError
+    except ValueError:
+        return {"ok": False, "text": "", "message": "AI 逾時設定無效"}
+
+    ticket = (time.monotonic(), object())
+    limit = _answer_limit()
+    with _answer_lock:
+        cutoff = ticket[0] - _ANSWER_CACHE_SECONDS
+        while _answer_requests and _answer_requests[0][0] <= cutoff:
+            _answer_requests.popleft()
+        if limit is not None and len(_answer_requests) >= limit:
+            return {"ok": False, "text": "", "message": "辨識次數已達上限，請稍後再試"}
+        if limit is not None:
+            _answer_requests.append(ticket)
+
+    messages = [
+        {"role": "system", "content": _OCR_SYSTEM_PROMPT},
+        {"role": "user", "content": [
+            {"type": "text", "text": "請逐字辨識這張圖片中的考試題目。"},
+            {"type": "image_url", "image_url": {"url": image_data_url, "detail": "high"}},
+        ]},
+    ]
+    try:
+        text, reason = _complete_text(messages, providers, client, timeout)
+    except Exception as error:
+        print(f"image OCR failed: {type(error).__name__}", file=sys.stderr)
+        text, reason = "", "AI 辨識暫時失敗，請稍後再試"
+    if not text:
+        with _answer_lock:
+            try:
+                _answer_requests.remove(ticket)
+            except ValueError:
+                pass
+        return {"ok": False, "text": "", "message": reason or "AI 辨識暫時失敗，請稍後再試"}
+    text = text.strip()[:2000]
+    if text == "無法辨識題目":
+        return {"ok": False, "text": "", "message": text}
+    return {"ok": True, "text": text, "message": "辨識完成"}
+
+
+def ocr_image(image_data_url):
+    return _recognize_image(image_data_url)
+
+
 def index_path():
     local = os.environ.get("RAG_INDEX_PATH")
     if local:
@@ -629,7 +727,8 @@ def initialize(db):
     law_min_score = args.law_min_vector_score
 
 
-def _render_questions(results, *, include_notice=True, include_numbers=False, hide_answers=False):
+def _render_questions(results, *, include_notice=True, include_numbers=False, hide_answers=False,
+                      include_ids=False):
     lines = []
     if not results:
         return "查無符合題目。"
@@ -644,6 +743,9 @@ def _render_questions(results, *, include_notice=True, include_numbers=False, hi
                 kind = {"choice": "選擇題", "essay": "申論題"}.get(item.get("type"), "")
                 if include_numbers:
                     lines.extend([kind] if kind else [])
+                    question_id = item.get("question_id")
+                    if include_ids and isinstance(question_id, str) and _REPORT_ID.fullmatch(question_id):
+                        lines.append(f"題目 ID：{question_id}")
                 else:
                     lines.append(escape(f"{index}. {kind}".rstrip()))
                 continue
@@ -1134,7 +1236,7 @@ def _chat_sources(results, laws, web=(), judgments=(), hide_answers=False):
     title += "）"
     pieces = []
     questions = _render_questions(results, include_notice=False, include_numbers=True,
-                                  hide_answers=hide_answers)
+                                  hide_answers=hide_answers, include_ids=True)
     if results:
         pieces.append(("答案已隱藏，作答後再問我對答案。  \n" if hide_answers else "") + questions)
     statutes = render_laws(laws, include_numbers=True)
@@ -1661,6 +1763,108 @@ def chat(message, history, fresh=False):
     yield list(messages), ""
 
 
+def report_status():
+    return {"enabled": bool(os.environ.get("GITHUB_ISSUE_TOKEN", "").strip())}
+
+
+def _redact_report_text(value):
+    for pattern in (_REPORT_EMAIL, _REPORT_MOBILE, _REPORT_LANDLINE, _REPORT_NATIONAL_ID):
+        value = pattern.sub("[已遮蔽]", value)
+    # a public issue would notify any @user named in the text, and </details> would break the fold
+    return value.replace("@", "@" + chr(0x200B)).replace("</details", "&lt;/details")
+
+
+def _report_rate_limited(request, now=None):
+    now = time.time() if now is None else now
+    # Spaces sit behind a proxy, so client.host may be the same for everyone
+    forwarded = (getattr(request, "headers", None) or {}).get("x-forwarded-for", "")
+    client = (forwarded.split(",")[0].strip() if forwarded else None)         or getattr(getattr(request, "client", None), "host", None) or "unknown"
+    client_key = hashlib.sha256(_report_rate_salt + str(client).encode("utf-8")).hexdigest()
+    cutoff = now - 3600
+    with _report_lock:
+        while _report_global_requests and _report_global_requests[0] <= cutoff:
+            _report_global_requests.popleft()
+        client_requests = _report_client_requests.get(client_key, deque())
+        while client_requests and client_requests[0] <= cutoff:
+            client_requests.popleft()
+        if len(_report_global_requests) >= 30 or len(client_requests) >= 3:
+            if not client_requests:
+                _report_client_requests.pop(client_key, None)
+            return True
+        if client_key not in _report_client_requests:
+            _report_client_requests[client_key] = client_requests
+        _report_global_requests.append(now)
+        client_requests.append(now)
+    return False
+
+
+def _post_github_issue(repo, token, issue, *, with_label=True):
+    payload = dict(issue)
+    if with_label:
+        payload["labels"] = ["user-report"]
+    request = URLRequest(
+        f"https://api.github.com/repos/{repo}/issues",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+                 "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28"},
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        if with_label and exc.code == 422:
+            return _post_github_issue(repo, token, issue, with_label=False)
+        raise
+
+
+def report_error(question, answer, note, question_ids, request: object):
+    """Create a public GitHub issue from a user's report."""
+    token = os.environ.get("GITHUB_ISSUE_TOKEN", "").strip()
+    if not token:
+        return {"ok": False, "message": "回報功能目前未啟用", "url": None}
+    fields = ((question, 500), (answer, 3000), (note, 1000))
+    if any(not isinstance(value, str) for value, _ in fields):
+        return {"ok": False, "message": "回報內容格式不正確", "url": None}
+    if not isinstance(question_ids, list) or len(question_ids) > 20 or any(
+            not isinstance(identifier, str) or not _REPORT_ID.fullmatch(identifier)
+            for identifier in question_ids):
+        return {"ok": False, "message": "題目 ID 格式不正確", "url": None}
+    if _report_rate_limited(request):
+        return {"ok": False, "message": "回報太頻繁，請稍後再試", "url": None}
+
+    question, answer, note = (
+        _redact_report_text(value[:limit]) for value, limit in fields
+    )
+    repo = os.environ.get("GITHUB_ISSUE_REPO", "Reese-max/police-exam-archive").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        return {"ok": False, "message": "回報服務設定錯誤", "url": None}
+    title_question = question[:30].strip() or "未提供題目"
+    body = [
+        "此回報由使用者從 AI 助理送出，內容公開", "",
+        "### 題目 ID 清單",
+        "\n".join(f"- `{identifier}`" for identifier in question_ids) or "- 無", "",
+        "### 使用者問句", question, "", "### AI 回答", "<details>",
+        "<summary>展開查看回答</summary>", "", answer, "", "</details>", "",
+        "### 使用者補充", note,
+    ]
+    commit = next((os.environ.get(name, "").strip() for name in
+                   ("SPACE_COMMIT", "GIT_COMMIT", "GITHUB_SHA", "CI_COMMIT_SHA")
+                   if os.environ.get(name, "").strip()), "")
+    if commit:
+        body.extend(("", "### Space 版本", f"`{commit}`"))
+    issue = {"title": f"使用者回報：{title_question}", "body": "\n".join(body)}
+    try:
+        created = _post_github_issue(repo, token, issue)
+        url = created.get("html_url") if isinstance(created, dict) else None
+        if not isinstance(url, str) or not url.startswith(f"https://github.com/{repo}/issues/"):
+            return {"ok": False, "message": "建立回報失敗，請稍後再試", "url": None}
+        return {"ok": True, "message": "已送出，感謝回報", "url": url}
+    except Exception:
+        # Do not return or log urllib exceptions: their details may contain request metadata.
+        return {"ok": False, "message": "建立回報失敗，請稍後再試", "url": None}
+
+
 def search(query):
     # SQLite connections and the model stay on their single owning thread.
     return executor.submit(run_search, query).result()
@@ -1707,6 +1911,22 @@ def main():
         fresh = gr.Checkbox(value=False, visible=False)
         gr.on([question.submit, submit.click], chat, inputs=[question, chatbot, fresh],
               outputs=[chatbot, question], api_name="chat", concurrency_limit=30, concurrency_id="chat")
+        status_trigger = gr.Button(visible=False)
+        report_trigger = gr.Button(visible=False)
+        report_inputs = [gr.Textbox(visible=False) for _ in range(3)]
+        report_ids = gr.JSON(visible=False)
+        report_output = gr.JSON(visible=False)
+        gr.on([status_trigger.click], report_status, inputs=[], outputs=[gr.JSON(visible=False)],
+              api_name="report_status")
+
+        def _report_with_request(question, answer, note, question_ids, request: gr.Request):
+            return report_error(question, answer, note, question_ids, request)
+
+        gr.on([report_trigger.click], _report_with_request,
+              inputs=[*report_inputs, report_ids], outputs=[report_output], api_name="report_error")
+        ocr_input = gr.Textbox(visible=False)
+        ocr_output = gr.JSON(visible=False)
+        ocr_input.submit(ocr_image, inputs=ocr_input, outputs=ocr_output, api_name="ocr_image")
     host = os.environ.get("RAG_HOST", "0.0.0.0" if os.environ.get("SPACE_ID") else "127.0.0.1")
     demo.queue(default_concurrency_limit=1).launch(
         server_name=host, server_port=int(os.environ.get("RAG_PORT", "7860")), show_error=True)

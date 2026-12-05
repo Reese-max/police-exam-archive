@@ -23,6 +23,7 @@ from scripts.rag.fetch_moex_catalog import (
     PAGE,
     parse_catalog,
     parse_exam_list,
+    supplement_catalog_from_manifest,
     validate_page_url,
 )
 
@@ -157,6 +158,44 @@ def test_aliases_retain_original_keys_and_do_not_invent_answers(tmp_path):
         assert key in unresolved["answer_unresolved"]
     assert not unresolved["entries"]
     assert "scripts/add_pdf_links.py" in source_map["generated_from"]
+
+
+def test_other_import_manifest_adds_immigration_and_judicial_catalog_mappings(tmp_path):
+    keys = [
+        "國境警察學系移民組/115年/行政法",
+        "犯罪防治學系矯治組/115年/國文(作文與測驗)",
+    ]
+    for key in keys:
+        paper(tmp_path, key)
+    manifest = {
+        "year": 115,
+        "exams": {
+            "115060": {"exam_name": "115年警察與移民行政考試", "official_page": "https://example.com/115060"},
+            "115120": {"exam_name": "115年司法特考", "official_page": "https://example.com/115120"},
+        },
+        "files": [
+            {"exam_code": "115060", "category_code": "701", "category_folder": "國境警察學系移民組",
+             "official_category": "移民行政人員考試三等考試_移民行政類科一般組(選試英文)",
+             "subject": "行政法", "file_type": kind,
+             "url": url(kind, code="115060", category="701", subject="0404"), "urls": [
+                 url(kind, code="115060", category="701", subject="0404"),
+                 url(kind, code="115060", category="702", subject="0404"),
+             ]} for kind in ("Q", "S")
+        ] + [
+            {"exam_code": "115120", "category_code": "116", "category_folder": "犯罪防治學系矯治組",
+             "official_category": "司法三等三等考試_監獄官(男)類科", "subject": "國文(作文與測驗)",
+             "file_type": kind, "url": url(kind, code="115120", category="116", subject="0101")}
+            for kind in ("Q", "S")
+        ],
+    }
+    catalog = supplement_catalog_from_manifest({"schema_version": 1, "pages": [], "entries": []}, manifest)
+    write_json(tmp_path / "rag/moex_catalog.json", catalog)
+    write_json(tmp_path / "考古題庫/115_import_manifest_other.json", manifest)
+    source_map, _ = build_source_map(tmp_path)
+    assert source_map["entries"][keys[0]]["question_pdf_url"] == url("Q", code="115060", category="701", subject="0404")
+    assert source_map["entries"][keys[0]]["answer_pdf_url"] == url("S", code="115060", category="701", subject="0404")
+    assert source_map["entries"][keys[1]]["question_pdf_url"] == url("Q", code="115120", category="116", subject="0101")
+    assert source_map["entries"][keys[1]]["answer_pdf_url"] == url("S", code="115120", category="116", subject="0101")
 
 
 def test_manifest_pairs_answer_without_reusing_previous_year_codes(tmp_path):

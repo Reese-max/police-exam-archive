@@ -213,6 +213,17 @@ def load_catalog(root: Path, records: dict, aliases: dict, sources: set,
         for item in read_json(manifest)["files"]:
             if item.get("official_category"):
                 add_name("警察人員考試三等考試", item["official_category"], item["category_folder"])
+    other_manifest = root / "考古題庫/115_import_manifest_other.json"
+    preferred_codes = {}
+    if other_manifest.exists():
+        other_data = read_json(other_manifest)
+        for item in other_data["files"]:
+            if item.get("official_category"):
+                exam, separator, official = item["official_category"].partition("_")
+                if separator:
+                    add_name(exam, official, item["category_folder"])
+                    preferred_codes[(category_key(item["category_folder"]), int(other_data["year"]),
+                                     normalize_name(item["subject"]))] = str(item["category_code"])
     table_source = "scripts/download/download_all_categories.py"
     table = root / table_source
     if table.exists():
@@ -250,6 +261,9 @@ def load_catalog(root: Path, records: dict, aliases: dict, sources: set,
         # A literal category name is also valid evidence; no suffix stripping.
         targets = targets | {category_key(item["category_name"])}
         for category in sorted(targets):
+            preferred_code = preferred_codes.get((category, year, normalize_name(item["subject_name"])))
+            if preferred_code and item["category_code"] != preferred_code:
+                continue
             categories[(category, year)].add(normalize_name(item["subject_name"]))
             key = normalize_key(f"{category}/{year}年/{item['subject_name']}", aliases)
             for kind, field in (("Q", "question_pdf_url"), ("S", "answer_pdf_url")):

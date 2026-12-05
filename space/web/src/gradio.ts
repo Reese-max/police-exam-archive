@@ -15,6 +15,8 @@ export type GradioMessage = {
   metadata?: { title?: string }
 }
 
+export type OcrReply = { ok: boolean; text: string; message: string }
+
 type StreamEvent = { event: string; data: string }
 
 // No answer yet: nothing streamed, or only space/app.py's "已完成檢索（…），正在…" progress line.
@@ -79,6 +81,41 @@ const getApiRoot = () => {
   return location.href.split('/gradio_api/')[0]
 }
 
+async function callJsonApi<T>(name: string, data: unknown[]): Promise<T> {
+  const root = getApiRoot()
+  const response = await fetch(`${root}/gradio_api/call/${name}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data }),
+  })
+  if (!response.ok) throw new Error('無法連線至回報服務')
+  const { event_id: eventId } = (await response.json()) as { event_id?: string }
+  if (!eventId) throw new Error('回報服務沒有回傳事件編號')
+  const events = await fetch(
+    `${root}/gradio_api/call/${name}/${encodeURIComponent(eventId)}`,
+  )
+  if (!events.ok) throw new Error('無法取得回報結果')
+  for await (const event of responseEvents(events)) {
+    if (event.event === 'error') throw new Error('回報服務發生錯誤')
+    if (event.event === 'complete') {
+      const values = JSON.parse(event.data) as unknown[]
+      return values[0] as T
+    }
+  }
+  throw new Error('回報服務沒有完成此次請求')
+}
+
+let reportStatusRequest: Promise<{ enabled: boolean }> | undefined
+
+export const reportStatus = () =>
+  reportStatusRequest ??= callJsonApi<{ enabled: boolean }>('report_status', [])
+
+export const submitErrorReport = (payload: import('./lib/report-error.ts').ReportErrorPayload) =>
+  callJsonApi<{ ok: boolean; message: string; url: string | null }>(
+    'report_error',
+    [payload.question, payload.answer, payload.note, payload.question_ids],
+  )
+
 const errorMessage = (reason?: string) =>
   `伺服器暫時無法回應，請稍後再試。${reason ? `（原因：${reason}）` : ''}`
 
@@ -91,6 +128,40 @@ const readReason = (value: unknown): string | undefined => {
     return JSON.stringify(value)
   }
   return undefined
+}
+
+export async function recognizeImage(imageDataUrl: string): Promise<OcrReply> {
+  const root = getApiRoot()
+  const response = await fetch(`${root}/gradio_api/call/ocr_image`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: [imageDataUrl] }),
+  })
+  if (!response.ok) throw new Error(readReason(await response.text()) || '無法連線至辨識服務')
+  const { event_id: eventId } = (await response.json()) as { event_id?: string }
+  if (!eventId) throw new Error('辨識服務未回傳工作編號')
+
+  const result = await fetch(
+    `${root}/gradio_api/call/ocr_image/${encodeURIComponent(eventId)}`,
+  )
+  if (!result.ok) throw new Error(readReason(await result.text()) || '無法取得辨識結果')
+  const frames = (await result.text()).split(/\r?\n\r?\n/)
+  const complete = frames.findLast((frame) => /^event: complete/m.test(frame))
+  const error = frames.findLast((frame) => /^event: error/m.test(frame))
+  const frame = complete || error
+  if (!frame) throw new Error('辨識服務未回傳結果')
+  const data = frame
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5).replace(/^ /, ''))
+    .join('\n')
+  if (error) throw new Error(readReason(JSON.parse(data)) || data || '辨識失敗')
+  const payload: unknown = JSON.parse(data)
+  const value = (Array.isArray(payload) ? payload[0] : payload) as Partial<OcrReply> | null
+  if (!value || typeof value.ok !== 'boolean' || typeof value.text !== 'string' || typeof value.message !== 'string') {
+    throw new Error('辨識服務回傳格式錯誤')
+  }
+  return value as OcrReply
 }
 
 const parseEvent = (frame: string): StreamEvent => {
