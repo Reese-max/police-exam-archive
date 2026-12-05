@@ -66,7 +66,9 @@ mode = None
 ESSAY_LOCAL = None
 law_k = 3
 # an essay answers every sub-question from the articles: three hits miss whole sub-questions
-ESSAY_LAW_K = 8
+# measured on the eval set: at 8, all 6 missed must-cite articles were never retrieved (ranked 9-30);
+# 16 still fits the 12k-char context (at most ~6.4k used)
+ESSAY_LAW_K = 16
 law_min_score = None
 _answer_cache = {}
 _answer_requests = deque()

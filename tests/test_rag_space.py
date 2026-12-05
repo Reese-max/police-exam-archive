@@ -2731,7 +2731,7 @@ def test_source_followup_after_revision_replays_persisted_essay_question(app, mo
     assert app._essay_answer_id(history) == "ans_abc-1"
     _run_chat(app, "[條1] 為什麼適用？", history)
 
-    assert searched == [("警察得否查證身分？", 8)]
+    assert searched == [("警察得否查證身分？", app.ESSAY_LAW_K)]
 
 
 def test_essay_turn_and_its_source_followup_retrieve_more_law_articles(app, monkeypatch):
