@@ -1219,6 +1219,28 @@ def _essay_token(answer_id):
     return f"{answer_id}.{tag}"
 
 
+def _essay_exam_history(results):
+    appearances = {}
+    for result in results or []:
+        if not isinstance(result, dict) or result.get("low_confidence"):
+            continue
+        for citation in result.get("citations") or []:
+            if not isinstance(citation, dict) or citation.get("year") is None:
+                continue
+            year = " ".join(str(citation["year"]).split())
+            track = citation.get("category") or citation.get("subject")
+            track = " ".join(str(track).split()) if track else ""
+            appearances.setdefault((year, track), None)
+    if not appearances:
+        return ""
+    ordered = sorted(appearances, key=lambda item: (
+        (0, int(item[0])) if item[0].isdigit() else (1, item[0]), item[1]))
+    labels = [f"{_safe_model_text(year)} 年" +
+              (f"{_safe_model_text(track)}" if track else "") for year, track in ordered[:5]]
+    summary = "、".join(labels) + ("…" if len(ordered) > 5 else "")
+    return f"相近考題：{summary}，共 {len(ordered)} 次"
+
+
 def _essay_answer_id(conversation):
     """answerId from the last assistant message's 擬答編號 line, or None when missing or tampered."""
     for item in reversed(conversation):
@@ -1249,8 +1271,11 @@ def _essay_revision_id(message, conversation, quiz_answered):
     return _essay_answer_id(conversation)
 
 
-def _essay_reply(essay):
+def _essay_reply(essay, results=()):
     parts = []
+    exam_history = _essay_exam_history(results)
+    if exam_history:
+        parts.append(exam_history)
     changed = essay.get("changed") or []
     if changed:
         parts.append("已修改：" + "、".join(_safe_model_text(label) for label in changed))
@@ -1819,7 +1844,7 @@ def chat(message, history, fresh=False):
         answer_result = {"status": "error", "reason": "模型回應格式錯誤"}
     if answer_result.get("status") == "ok":
         if is_essay or revise_answer_id:
-            messages[-1] = {"role": "assistant", "content": _essay_reply(answer_result["essay"])}
+            messages[-1] = {"role": "assistant", "content": _essay_reply(answer_result["essay"], results)}
             low_confidence_without_laws = _low_confidence_without_laws(results, law_results)
             if not low_confidence_without_laws:
                 seen = answer_result.get("included") or {
