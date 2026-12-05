@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import pytest
 
@@ -2441,6 +2442,87 @@ def _space_essay_result(*, files=None, unverified=None):
     }
 
 
+def test_reexport_saved_essay_returns_fresh_links_without_model(app, monkeypatch):
+    calls = []
+    def essay_call(name, arguments):
+        calls.append((name, arguments))
+        if name == "create_answer":
+            return {"answer": {"id": "answer-1", "version": 1}}
+        if name == "check_layout":
+            return {"version": 1, "layout": {
+                "fits": True, "totalLines": 32, "remainingLines": 12,
+                "overflowLines": 0, "pagesUsed": 2}}
+        return {"files": [
+            {"format": "pdf", "downloadUrl": "https://files.example/new.pdf"},
+            {"format": "docx", "downloadUrl": "https://files.example/new.docx"},
+        ]}
+    monkeypatch.setattr(app, "_essay_call", essay_call, raising=False)
+    result = app.reexport_essay({
+        "question": "原題目", "title": "擬答題目",
+        "sections": [{"heading": "一、理由", "text": "具體說明。"}],
+    }, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
+    assert result["ok"] is True
+    assert result["files"] == [
+        {"format": "pdf", "url": "https://files.example/new.pdf"},
+        {"format": "docx", "url": "https://files.example/new.docx"},
+    ]
+    assert [name for name, _ in calls] == ["create_answer", "check_layout", "export_answer"]
+
+
+def test_reexport_saved_essay_serves_local_service_files_like_new_essays(app, monkeypatch):
+    # On the Space the layout service is local: its 127.0.0.1 links must be republished like _essay_reply does.
+    def essay_call(name, arguments):
+        if name == "create_answer":
+            return {"answer": {"id": "answer-1", "version": 1}}
+        if name == "check_layout":
+            return {"version": 1, "layout": {
+                "fits": True, "totalLines": 32, "remainingLines": 12, "overflowLines": 0, "pagesUsed": 2}}
+        return {"files": [{"format": "pdf", "downloadUrl": "http://127.0.0.1:8787/downloads/x/a.pdf"}]}
+    monkeypatch.setattr(app, "_essay_call", essay_call, raising=False)
+    monkeypatch.setattr(app, "_public_essay_url", lambda url, format_name:
+                        "https://space.example/gradio_api/file=/tmp/申論擬答.pdf" if url.startswith(
+                            "http://127.0.0.1:8787/") else "")
+    result = app.reexport_essay({
+        "question": "原題目", "title": "擬答題目",
+        "sections": [{"heading": "一、理由", "text": "具體說明。"}],
+    }, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
+    assert result["files"] == [{"format": "pdf", "url": "https://space.example/gradio_api/file=/tmp/"
+                                + quote("申論擬答.pdf")}]
+
+
+@pytest.mark.parametrize("payload", [
+    {"question": "q", "title": "t", "sections": [], "url": "https://bad.example"},
+    {"question": 3, "title": "t", "sections": [{"heading": "h", "text": "x"}]},
+    {"question": "q", "title": "t", "sections": [{"heading": "h", "text": "x", "id": "x"}]},
+    {"question": "q", "title": "t", "sections": [{"heading": "h", "text": "x"}] * 9},
+    {"question": "q", "title": "t", "sections": [{"heading": "h", "text": "x" * 3001}]},
+])
+def test_reexport_saved_essay_rejects_bad_input_before_service(app, monkeypatch, payload):
+    monkeypatch.setattr(app, "_essay_call",
+                        lambda *args, **kwargs: pytest.fail("essay service must not run"), raising=False)
+    result = app.reexport_essay(payload, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
+    assert result["ok"] is False
+
+
+def test_reexport_saved_essay_overflow_does_not_export(app, monkeypatch):
+    calls = []
+    def essay_call(name, arguments):
+        calls.append(name)
+        if name == "create_answer":
+            return {"answer": {"id": "answer-1", "version": 1}}
+        return {"version": 1, "layout": {
+            "fits": False, "totalLines": 50, "remainingLines": 0,
+            "overflowLines": 6, "pagesUsed": 2}}
+    monkeypatch.setattr(app, "_essay_call", essay_call, raising=False)
+    result = app.reexport_essay({
+        "question": "原題目", "title": "擬答題目",
+        "sections": [{"heading": "一、理由", "text": "具體說明。"}],
+    }, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
+    assert result["ok"] is False
+    assert "超出答題紙 6 行" in result["message"]
+    assert calls == ["create_answer", "check_layout"]
+
+
 def test_essay_prefix_accepts_how_people_ask(app):
     for text in ("申論：論比例原則", "申論題: 論比例原則", "請幫我寫一篇申論題：論比例原則",
                  "幫我寫申論：論比例原則", "麻煩擬一題申論擬答：論比例原則", "寫一篇申論：論比例原則",
@@ -2485,7 +2567,7 @@ def test_enabled_essay_path_uses_question_and_renders_sources_and_warning(app, m
     monkeypatch.setattr(app, "generate_essay", generate)
     updates, messages = _run_chat(app, "  申論題：  警察得否查證身分？  ")
 
-    answer_text = messages[-2]["content"]
+    answer_text = messages[-3]["content"]
     assert [query for query, _ in searched] == ["警察得否查證身分？"]
     assert generated[0][0] == "警察得否查證身分？"
     assert "正在撰寫申論擬答並排版，通常需要 1–2 分鐘" in updates[0][0][-1]["content"]
@@ -2496,6 +2578,18 @@ def test_enabled_essay_path_uses_question_and_renders_sources_and_warning(app, m
     assert "⚠️ 擬答由 AI 撰寫" in answer_text
     assert "第 8 條" in answer_text and messages[-1]["metadata"]["title"] == \
         "檢索到的考題與條文（1 題、1 條）"
+
+
+    saved = json.loads(next(item["content"] for item in messages
+                            if item.get("metadata", {}).get("title") == "__essay_payload__"))
+    expected = _space_essay_result()["essay"]
+    assert set(saved) == {"question", "title", "sections"}
+    assert saved["question"] == searched[0][0]
+    assert saved["title"] == expected["title"]
+    assert saved["sections"] == [
+        {"heading": section["heading"], "text": section["text"]}
+        for section in expected["sections"]
+    ]
 
 
 def test_frequency_detection_requires_law_and_frequency_language(app, monkeypatch):
@@ -2655,7 +2749,7 @@ def test_essay_download_urls_are_encoded_and_model_text_is_safe(app, monkeypatch
     monkeypatch.setattr(app, "generate_essay", lambda *args, **kwargs: result)
 
     _, messages = _run_chat(app, "申論題：題目")
-    rendered = messages[-2]["content"]
+    rendered = messages[-3]["content"]
 
     assert "[下載 PDF](https://files.example/answer%20%28final%29/%E7%AD%94%E6%A1%88.pdf)" in rendered
     assert rendered.index("[下載 PDF]") < rendered.index("[下載 Word]")
@@ -2681,7 +2775,7 @@ def test_essay_path_shares_hourly_limit_and_refunds_failed_generation(app, monke
 
     _, first = _run_chat(app, "申論題：第一題")
     _, limited = _run_chat(app, "申論題：第二題")
-    assert "申論擬答" in first[-2]["content"]
+    assert "申論擬答" in first[-3]["content"]
     assert "AI 回答已達本小時上限，以下是檢索結果：" in limited[-1]["content"]
     assert len(calls) == 1
 

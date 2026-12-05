@@ -1,4 +1,5 @@
 import { parseWrongAnswerData, type WrongAnswer } from './lib/wrong-answers.ts'
+import { parseSavedEssay, type EssayExport, type SavedEssay } from './lib/essay.ts'
 
 export type ReplySources = { title: string; content: string } | null
 
@@ -7,6 +8,7 @@ export type GradioReply = {
   sources: ReplySources
   wrongAnswers: WrongAnswer[] | null
   retryQuestionIds: string[] | null
+  essay?: SavedEssay | null
 }
 
 export type GradioMessage = {
@@ -41,8 +43,12 @@ export function splitReply(messages: GradioMessage[]): GradioReply {
   const retryQuestionMessage = replies.findLast(
     (message) => message.metadata?.title === '再考題目',
   )
+  const essayMessage = replies.findLast(
+    (message) => message.metadata?.title === '__essay_payload__',
+  )
   const sources = replies.findLast(
     (message) =>
+      message !== essayMessage &&
       message.metadata?.title &&
       message.metadata.title !== '錯題資料' &&
       message.metadata.title !== '再考題目',
@@ -71,6 +77,10 @@ export function splitReply(messages: GradioMessage[]): GradioReply {
           }
         })()
       : null,
+    ...(essayMessage ? { essay: (() => {
+      try { return parseSavedEssay(JSON.parse(essayMessage.content)) }
+      catch { return null }
+    })() } : {}),
   }
 }
 
@@ -115,6 +125,9 @@ export const submitErrorReport = (payload: import('./lib/report-error.ts').Repor
     'report_error',
     [payload.question, payload.answer, payload.note, payload.question_ids],
   )
+
+export const reexportEssay = (essay: SavedEssay) =>
+  callJsonApi<EssayExport>('reexport_essay', [essay])
 
 const errorMessage = (reason?: string) =>
   `伺服器暫時無法回應，請稍後再試。${reason ? `（原因：${reason}）` : ''}`
