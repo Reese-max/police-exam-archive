@@ -21,12 +21,12 @@ import re
 import sys
 
 if __package__:
-    from .answer import (ARTICLE_PATTERN, ESSAY_SYSTEM_PROMPT, TO_ASCII_DIGITS,
-                         _chat_providers, essay_enabled, generate_essay)
+    from .answer import (ARTICLE_PATTERN, ESSAY_SYSTEM_PROMPT,
+                         _article_text, _chat_providers, essay_enabled, generate_essay)
     from .retrieval import last_named_law, law_aliases
 else:
-    from answer import (ARTICLE_PATTERN, ESSAY_SYSTEM_PROMPT, TO_ASCII_DIGITS,
-                        _chat_providers, essay_enabled, generate_essay)
+    from answer import (ARTICLE_PATTERN, ESSAY_SYSTEM_PROMPT,
+                        _article_text, _chat_providers, essay_enabled, generate_essay)
     from retrieval import last_named_law, law_aliases
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,15 +56,8 @@ _EVENT = re.compile(
 )
 
 
-def _scan_text(text):
-    """Normalize text for citation scanning: full-width digits, and the laws.jsonl
-    「第131-1條」 numbering into the 之 form ARTICLE_PATTERN recognizes."""
-    text = str(text).translate(TO_ASCII_DIGITS)
-    return re.sub(r"第\s*(\d+)\s*[-—–－‐]\s*(\d+)\s*條", r"第\1條之\2", text)
-
-
 def _article_key(text):
-    match = ARTICLE_PATTERN.search(_scan_text(text))
+    match = ARTICLE_PATTERN.search(_article_text(text))
     if not match:
         return None
     return (int(match.group(1)), int(match.group(2)) if match.group(2) else None)
@@ -91,7 +84,7 @@ def _must_cite(text, entries):
             targets.append((str(entry.get("law") or ""), key))
     hits = set()
     current = None  # name of the law the latest citation refers to
-    for found in _EVENT.finditer(_scan_text(text)):
+    for found in _EVENT.finditer(_article_text(text)):
         if found.group("law") is not None:
             raw = found.group("law")
             current = (next((law for law, _ in targets if law and law in raw), None)
