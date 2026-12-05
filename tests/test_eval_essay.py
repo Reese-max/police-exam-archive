@@ -315,3 +315,40 @@ def test_eval_set_questions_match_source_verbatim():
         stems = [q["stem"] for q in data.get("questions", [])
                  if str(q.get("number")) == marker and q.get("type") == "essay"]
         assert stems == [item["question"]], item["id"]
+
+
+def test_generate_keeps_space_retriever_on_its_executor_thread(tmp_path, monkeypatch):
+    # Space opens SQLite on `executor`; a connection opened on another thread cannot be used there.
+    import threading
+    import types
+    from concurrent.futures import ThreadPoolExecutor
+
+    owner = {}
+    fake = types.ModuleType("app")
+    fake.executor = ThreadPoolExecutor(max_workers=1)
+    fake.ESSAY_LAW_K = 8
+
+    class Retriever:
+        def close(self):
+            assert threading.get_ident() == owner["thread"], "retriever closed off its thread"
+
+    def initialize(db):
+        owner["thread"] = threading.get_ident()
+        fake.retriever = Retriever()
+
+    def search_turn(question, laws=None):
+        def search():
+            assert threading.get_ident() == owner["thread"], "retriever used off its thread"
+            return [], []
+        found = fake.executor.submit(search).result()
+        return (*found, 0, "")
+
+    fake.retriever = None
+    fake.initialize = initialize
+    fake._search_turn = search_turn
+    monkeypatch.setitem(sys.modules, "app", fake)
+    monkeypatch.setattr(eval_essay, "generate_essay",
+                        lambda q, r, l: {"status": "ok", "essay": {"title": "t", "sections": []}})
+    args = types.SimpleNamespace(db=tmp_path / "index.sqlite")
+    essays, errors = eval_essay._generate([_item(id="e01", question="題目")], args, tmp_path / "out")
+    assert list(essays) == ["e01"] and errors == {}
