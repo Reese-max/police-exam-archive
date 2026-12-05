@@ -53,6 +53,11 @@ def _essay_sheet():
 THINK_PATTERN = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 BLOCK_PATTERN = re.compile(r"(?m)^\[(題|條|網|判)(\d+)\]$")
 ARTICLE_PATTERN = re.compile(r"第\s*(\d+)\s*條(?:\s*之\s*(\d+))?")
+JUDGMENT_CITATION_PATTERN = re.compile(
+    r"釋字\s*第\s*[0-9０-９]+\s*號"
+    r"|[0-9０-９]+\s*年\s*憲判字\s*第\s*[0-9０-９]+\s*號"
+    r"|[\u4e00-\u9fff]{2,}(?:法院|法庭)\s*[0-9０-９]+\s*年度"
+    r"\s*[\u4e00-\u9fffA-Za-z]+字\s*第\s*[0-9０-９]+\s*號")
 # Anywhere in the text: the model sometimes writes the marker and the text on one line.
 # "[補充]" anywhere (also "**[補充]**", "### [補充]", "[補充：]"); longer forms such as "[補充說明]"
 # only at the start of a line, so "…未發布[補充規定]…" inside a sentence stays intact.
@@ -1637,7 +1642,21 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         mark(f"export: {len(essay['files'])} files")
 
 
-def _essay_notes(essay, laws, context):
+def _normalized_judgment_citations(text):
+    digits = str.maketrans("０１２３４５６７８９", "0123456789")
+    citations = set()
+    for match in JUDGMENT_CITATION_PATTERN.findall(str(text).translate(digits)):
+        compact = re.sub(r"\s+", "", match)
+        compact = re.sub(r"釋字第(\d+)號", r"釋字第 \1 號", compact)
+        compact = re.sub(r"(\d+)年憲判字第(\d+)號", r"\1 年憲判字第 \2 號", compact)
+        # the regex also takes the words before the court (「依最高法院…」): compare year, case type and number only
+        compact = re.sub(r"^.*(?:法院|法庭)(\d+)年度", r"\1 年度", compact)
+        compact = re.sub(r"字第(\d+)號", r"字第 \1 號", compact)
+        citations.add(compact)
+    return citations
+
+
+def _essay_notes(essay, laws, context, *, judgments=()):
     """Attach article-wording warnings and the unverified-article list to the final text."""
     for order, _, cited, label in _misplaced_articles(essay["sections"], laws):
         # no model text here: the note is shown as is
@@ -1669,9 +1688,24 @@ def _essay_notes(essay, laws, context):
             if len(unverified) >= 10:
                 break
     essay["unverified_articles"] = unverified
+    verified_judgments = set().union(*(
+        _normalized_judgment_citations(" ".join(
+            str(item.get(key) or "") for key in ("title", "court", "date", "excerpt")))
+        for item in judgments if isinstance(item, dict))) if judgments else set()
+    unverified = []
+    for citation in JUDGMENT_CITATION_PATTERN.findall(full_text):
+        normalized = _normalized_judgment_citations(citation)
+        if not normalized.issubset(verified_judgments):
+            formatted = next(iter(normalized))
+            if formatted not in unverified:
+                unverified.append(formatted)
+            if len(unverified) >= 10:
+                break
+    essay["unverified_judgments"] = unverified
 
 
-def generate_essay(query, results, laws, history=(), *, client=None, post=None):
+def generate_essay(query, results, laws, history=(), *, client=None, post=None,
+                   judgment_search=None):
     """Generate an evidence-based essay and optionally create/export its answer sheet."""
     del history  # Kept to match generate_chat_answer's public signature.
     providers = _chat_providers()
@@ -1687,9 +1721,20 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None):
         return _chat_result("error", reason="逾時設定無效")
 
     context = build_context(results, laws)
+    judgment_search = judgment_search or search_judgments
+    judgments = judgment_search(query) or []
+    judgment_keys = [provider["api_key"] for provider in providers] + [
+        (os.environ.get("RAG_ESSAY_MCP_TOKEN") or "").strip()]
+    safe_judgments = [{key: _chat_redact(item.get(key) or "", judgment_keys)
+                       for key in ("title", "court", "date", "excerpt", "url")}
+                      for item in judgments if isinstance(item, dict)]
+    judgment_context = "\n\n".join(
+        _judgment_block(index, item) for index, item in enumerate(safe_judgments, 1))
+    context = "\n\n".join(part for part in (context, judgment_context) if part)
     included = {"題": 0, "條": 0}
     for kind, number in BLOCK_PATTERN.findall(context):
         included[kind] = max(included.get(kind, 0), int(number))
+    included["判"] = len(safe_judgments)
     keys = [provider["api_key"] for provider in providers]
     token = (os.environ.get("RAG_ESSAY_MCP_TOKEN") or "").strip()
     keys.append(token)
@@ -1704,10 +1749,14 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None):
 
     guide, compress_rule = _essay_guide(template_id, post)
     mark("guide")
+    system_prompt = ESSAY_SYSTEM_PROMPT.replace("{budget}", budget) \
+        .replace("{per_line}", str(per_line)).replace("{guide}", guide)
+    if safe_judgments:
+        system_prompt += ("\n<data> 中的 [判n] 裁判摘錄可引用其字號，字號須照摘錄原文抄寫；"
+                          "不得引用 <data> 未出現的裁判字號。摘錄可能是當事人主張或個案見解，"
+                          "不代表通案見解；法律適用以條文為準。")
     messages = [
-        {"role": "system", "content": ESSAY_SYSTEM_PROMPT.replace("{budget}", budget)
-                                                         .replace("{per_line}", str(per_line))
-                                                         .replace("{guide}", guide)},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": (f"<question>\n{safe_query}\n</question>\n\n"
                                      f"<data>\n{safe_context}\n</data>")},
     ]
@@ -1732,6 +1781,7 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None):
         "files": [],
         "note": "",
         "unverified_articles": [],
+        "unverified_judgments": [],
     }
 
     create_arguments = {
@@ -1763,10 +1813,12 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None):
                       providers=providers, client=client, post=post, keys=keys,
                       laws=laws, per_line=per_line, compress_rule=compress_rule,
                       started=started, mark=mark, timeout=timeout)
-    _essay_notes(essay, laws, context)
+    _essay_notes(essay, laws, context, judgments=safe_judgments)
     result = _chat_result("ok")
     result["essay"] = essay
     result["included"] = included
+    if safe_judgments:
+        result["judgments"] = safe_judgments
     return result
 
 
@@ -1806,7 +1858,8 @@ def _parse_essay_revision(text, section_ids):
     return changed
 
 
-def revise_essay(answer_id, request, question, results, laws, *, client=None, post=None, search=None):
+def revise_essay(answer_id, request, question, results, laws, *, client=None, post=None,
+                 search=None, judgment_search=None):
     """Apply a follow-up edit request to an existing answer sheet, then re-run the shared polish."""
     providers = _chat_providers()
     if not providers:
@@ -1851,10 +1904,19 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
         return _chat_result("error", reason="排版服務暫時無法使用，請稍後再試。")
 
     context = build_context(results, laws)
+    judgments = (judgment_search or search_judgments)(question) or []
+    judgment_keys = _essay_keys()
+    safe_judgments = [{key: _chat_redact(item.get(key) or "", judgment_keys)
+                       for key in ("title", "court", "date", "excerpt", "url")}
+                      for item in judgments if isinstance(item, dict)]
+    judgment_context = "\n\n".join(
+        _judgment_block(index, item) for index, item in enumerate(safe_judgments, 1))
+    context = "\n\n".join(part for part in (context, judgment_context) if part)
     included = {"題": 0, "條": 0}
     for kind, number in BLOCK_PATTERN.findall(context):
         included[kind] = max(included.get(kind, 0), int(number))
-    keys = _essay_keys()
+    included["判"] = len(safe_judgments)
+    keys = judgment_keys
     safe_request = _chat_user_text(request, keys)
     safe_question = _chat_user_text(question, keys)
     safe_context = _chat_redact(context, keys)
@@ -1878,10 +1940,14 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
 
     guide, compress_rule = _essay_guide(template_id, post)
     mark("guide")
+    system_prompt = ESSAY_REVISION_SYSTEM_PROMPT.replace("{budget}", budget) \
+        .replace("{per_line}", str(per_line)).replace("{guide}", guide)
+    if safe_judgments:
+        system_prompt += ("\n<data> 中的 [判n] 裁判摘錄可引用其字號，字號須照摘錄原文抄寫；"
+                          "不得引用 <data> 未出現的裁判字號。摘錄可能是當事人主張或個案見解，"
+                          "不代表通案見解；法律適用以條文為準。")
     messages = [
-        {"role": "system", "content": ESSAY_REVISION_SYSTEM_PROMPT.replace("{budget}", budget)
-                                                                 .replace("{per_line}", str(per_line))
-                                                                 .replace("{guide}", guide)},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": (f"<question>\n{safe_question}\n</question>\n\n"
                                      f"<answer>\n{safe_answer}\n</answer>\n\n"
                                      f"<request>\n{safe_request}\n</request>\n\n"
@@ -1936,6 +2002,7 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
         "files": [],
         "note": "",
         "unverified_articles": [],
+        "unverified_judgments": [],
         "changed": changed_labels,
         "answer_id": answer_id,
     }
@@ -1950,10 +2017,12 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
                   "排版服務暫時無法使用，請稍後再試。" if polish_status == "service_error" else
                   "擬答可能已部分更新，請重新產生或再試一次。")
         return _chat_result(polish_status, reason=reason)
-    _essay_notes(essay, laws, context)
+    _essay_notes(essay, laws, context, judgments=safe_judgments)
     result = _chat_result("ok")
     result["essay"] = essay
     result["included"] = included
+    if safe_judgments:
+        result["judgments"] = safe_judgments
     return result
 
 
