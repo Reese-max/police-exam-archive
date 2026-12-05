@@ -31,6 +31,123 @@ class FakeClient:
         }}]}
 
 
+def _grade_json(*, law_explanation="依第99條規定。", citations=("[條1]", "[題1]"),
+                scores=(20, 21, 22, 23), suggestions=("補上法條要件與涵攝。",)):
+    names = ("issue_coverage", "law_accuracy", "structure", "conclusion")
+    criteria = [{"item": name, "score": score, "explanation": law_explanation,
+                 "citations": list(citations) if index == 0 else []}
+                for index, (name, score) in enumerate(zip(names, scores))]
+    return json.dumps({"criteria": criteria, "suggestions": list(suggestions)}, ensure_ascii=False)
+
+
+def test_grade_essay_formats_validated_json_and_marks_unretrieved_article(monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient(_grade_json())
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": "第6條", "content": "內容"}], client=client)
+    assert result["status"] == "ok"
+    assert "## 批改總分：86 / 100" in result["grounded"]
+    assert result["grounded"].count("| 爭點是否完整 |") == 1
+    assert "| 結論 | 23 / 25 |" in result["grounded"]
+    assert "### 改寫建議\n- 補上法條要件與涵攝。" in result["grounded"]
+    assert "第99條（此條號未在檢索資料中，請自行查證）" in result["grounded"]
+
+
+def test_grade_essay_retries_invalid_json_once(monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient("not json", _grade_json(law_explanation="依第6條。"))
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": "第6條", "content": "內容"}], client=client)
+    assert result["status"] == "ok" and len(client.calls) == 2
+
+
+def test_grade_essay_accepts_fenced_json(monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient("```json" + chr(10) + _grade_json(law_explanation="依第6條。") + chr(10) + "```")
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": "第6條", "content": "內容"}], client=client)
+    assert result["status"] == "ok" and len(client.calls) == 1
+    assert "請自行查證" not in result["grounded"]
+
+
+@pytest.mark.parametrize("bad_json", [
+    lambda: _grade_json(citations=("[條9]",)),
+    lambda: _grade_json(scores=(26, 21, 22, 23)),
+])
+def test_grade_essay_rejects_out_of_range_scores_and_unknown_citations(monkeypatch, bad_json):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient(bad_json(), bad_json())
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": "第6條", "content": "內容"}], client=client)
+    assert result["status"] == "error"
+    assert result["reason"] == "批改暫時無法完成" and len(client.calls) == 2
+
+
+@pytest.mark.parametrize("bad_json", [
+    lambda: _grade_json(law_explanation="依[條9]規定。"),
+    lambda: _grade_json(suggestions=("可參考[題99]的寫法。",)),
+])
+def test_grade_essay_rejects_unknown_inline_citations_in_text(monkeypatch, bad_json):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient(bad_json(), bad_json())
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": "第6條", "content": "內容"}], client=client)
+    assert result["status"] == "error"
+    assert result["reason"] == "批改暫時無法完成" and len(client.calls) == 2
+
+
+def test_grade_essay_accepts_inline_citations_present_in_data(monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient(_grade_json(
+        law_explanation="依[條1]規定。", suggestions=("對照[題1]補上要件。",)))
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": "第6條", "content": "內容"}], client=client)
+    assert result["status"] == "ok" and len(client.calls) == 1
+    assert "依[條1]規定" in result["grounded"] and "對照[題1]補上要件" in result["grounded"]
+
+
+def test_grade_essay_bounds_citations_to_sent_context(monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    questions, laws = [{"stem": "考題"}], [{"article_no": "第6條", "content": "內容"}]
+    # only the question block fits in the context actually sent; the law never reaches the model
+    monkeypatch.setattr(
+        answer, "MAX_CONTEXT_CHARS", len(answer._question_block(1, questions[0])))
+    rejected = answer.grade_essay("題目", "作答", questions, laws,
+                                  client=SequenceClient(_grade_json(), _grade_json()))
+    assert rejected["status"] == "error" and rejected["reason"] == "批改暫時無法完成"
+    accepted = answer.grade_essay("題目", "作答", questions, laws,
+                                  client=SequenceClient(_grade_json(citations=("[題1]",))))
+    assert accepted["status"] == "ok"
+
+
+@pytest.mark.parametrize(("retrieved", "cited", "flagged"), [
+    ("第6條", "第6條之99", True),
+    ("第6條之1", "第6條", True),
+    ("第6條之1", "第6條之1", False),
+    ("第6條", "第6條", False),
+    # laws.jsonl numbers added articles as 「第131-1條」; both spellings name the same article
+    ("第131-1條", "第131條之1", False),
+    ("第131-1條", "第131-1條", False),
+    ("第131條", "第131-1條", True),
+])
+def test_grade_essay_marks_unretrieved_full_article_numbers(
+        monkeypatch, retrieved, cited, flagged):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "fake-key")
+    client = SequenceClient(_grade_json(law_explanation=f"依{cited}規定。"))
+    result = answer.grade_essay("題目", "作答", [{"stem": "考題"}],
+                                [{"article_no": retrieved, "content": "內容"}], client=client)
+    assert result["status"] == "ok"
+    assert ("請自行查證" in result["grounded"]) == flagged
+    if flagged:
+        assert f"{cited}（此條號未在檢索資料中，請自行查證）" in result["grounded"]
+
+
+def test_grade_essay_reports_disabled_without_provider(monkeypatch):
+    monkeypatch.delenv("RAG_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("RAG_LLM_FALLBACK_API_KEY", raising=False)
+    assert answer.grade_essay("題目", "作答", [], []) ["status"] == "disabled"
+
+
 @pytest.fixture
 def evidence():
     results = [

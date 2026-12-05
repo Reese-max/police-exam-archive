@@ -48,7 +48,7 @@ from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_
                        add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
                        load_abbreviations, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
-                    essay_enabled, generate_chat_answer, generate_essay, revise_essay,
+                    essay_enabled, generate_chat_answer, generate_essay, grade_essay, revise_essay,
                     _chat_providers, _complete_text)
 
 
@@ -86,6 +86,35 @@ _SOURCE_REFERENCE = re.compile(r"[\[［【](?:題|條)\s*\d+[\]］】]|^\s*(?:�
 _ESSAY_PREFIX = re.compile(
     r"^\s*(?:(?:可以|能不能|能否)?(?:請|麻煩)?(?:幫我|替我|你)?(?:寫|擬|作答|回答)?(?:一篇|一題|一份|這題)?)?"
     r"\s*申論(?:題)?(?:的?擬答)?\s*[：:]\s*(.+)", re.DOTALL)
+_GRADE_INTENT = re.compile(
+    r"^\s*(?:(?:請)?(?:批改|批閱)\s*[：:]|(?:請)?幫我"
+    r"(?:批改(?:一下)?|批閱(?:一下)?|改(?:一下)?(?:這題|這道)?申論(?:題)?))")
+_GRADE_START = re.compile(
+    r"^\s*(?:請)?(?:幫我)?(?:批改(?:一下)?|批閱(?:一下)?|改(?:一下)?(?:這題|這道)?申論(?:題)?)\s*[：:]\s*",
+    re.DOTALL)
+# A bare 「答案：/作答：」 marks the answer only at a line start: the question itself can say
+# 「分項作答：一、…」. The explicit 「我的答案／我的作答」 forms still work inline.
+_GRADE_ANSWER = re.compile(r"(?m)(?:^\s*(?:答案|作答)|我的答案|我的作答)\s*[：:]\s*")
+_GRADE_ANSWER_LINE = re.compile(r"(?m)^\s*(?:我的)?(?:答案|作答)\s*[：:]\s*")
+_GRADE_FORMAT = "格式範例：批改：題目文字\n答案：你的作答"
+
+
+def _parse_grade_request(message):
+    """Parse only explicit essay-grading requests; return (question, answer) or format error."""
+    if not _GRADE_INTENT.search(message):
+        return None
+    start = _GRADE_START.match(message)
+    if not start:
+        return (None, None)
+    body = message[start.end():]
+    # a line-start 「答案：」 beats an inline 「我的答案：」 the question itself may quote
+    answer_marker = _GRADE_ANSWER_LINE.search(body) or _GRADE_ANSWER.search(body)
+    if not answer_marker:
+        return (None, None)
+    question, answer = body[:answer_marker.start()].strip(), body[answer_marker.end():].strip()
+    return (question, answer) if question and answer else (None, None)
+
+
 # Guard common compounds so only connector uses of these single characters split subjects.
 _ESSAY_PAIR_CONNECTOR = re.compile(
     r"\s*(?:(?<!涉)(?<!以)及(?![時於以])|(?<!參)(?<!給)與(?!其)|和(?!解)|暨|、)\s*"
@@ -1562,9 +1591,11 @@ def chat(message, history, fresh=False):
                          {"role": "assistant", "content": "請輸入問題。"}])
         yield messages, ""
         return
-    if len(message) > 2000:
+    grade_request = _parse_grade_request(message)
+    if len(message) > (4000 if grade_request is not None else 2000):
         messages.extend([{"role": "user", "content": message},
-                         {"role": "assistant", "content": "問題請勿超過 2,000 字。"}])
+                         {"role": "assistant", "content": "批改訊息請勿超過 4,000 字。" if grade_request is not None
+                          else "問題請勿超過 2,000 字。"}])
         yield messages, ""
         return
 
@@ -1575,6 +1606,36 @@ def chat(message, history, fresh=False):
                  if item["role"] == "user" and item["content"].strip()
                  # shortcut: source-reference turns break quiz/answer pairing; upgrade: track quiz state per turn.
                  and not _SOURCE_REFERENCE.search(item["content"])]
+    if grade_request is not None:
+        question, essay_answer = grade_request
+        if not question or not essay_answer:
+            messages.append({"role": "assistant", "content": _GRADE_FORMAT})
+            yield list(messages), ""
+            return
+        if len(question) > 2000 or len(essay_answer) > 2000:
+            messages.append({"role": "assistant", "content": "題目與作答各自請勿超過 2,000 字。"})
+            yield list(messages), ""
+            return
+        results, law_results, elapsed_ms, warning = _search_turn(question, laws=ESSAY_LAW_K)
+        result = _cached_chat_answer(
+            question, results, law_results, use_cache=False,
+            generate=lambda q, found, found_laws, history=(): grade_essay(
+                q, essay_answer, found, found_laws))
+        if result.get("status") == "ok":
+            # model prose is sanitized like other replies; the table's own | # - chars survive
+            reply = _safe_model_text(result.get("grounded")) or "批改暫時無法完成"
+        elif result.get("status") == "disabled":
+            reply = "尚未設定 AI 服務，無法批改。"
+        elif result.get("status") == "limited":
+            reply = "AI 回答已達目前小時上限，請稍後再試。"
+        else:
+            reply = "批改暫時無法完成。"
+        messages.append({"role": "assistant", "content": reply})
+        source_message = _chat_sources(results, law_results)
+        if source_message:
+            messages.append(source_message)
+        yield list(messages), ""
+        return
     answers = _parse_quiz_answers(message)
     previous_quiz = questions[-1] if questions and _QUIZ.search(questions[-1]) else None
     previous_retry = _parse_retry_ids(questions[-1]) if questions else None
@@ -1686,10 +1747,15 @@ def chat(message, history, fresh=False):
         # numbers match. shortcut: history beyond the recent window is not replayed; upgrade: keep
         # each turn's results per session.
         asked = _ESSAY_PREFIX.match(questions[-1]) if essay_enabled() else None
+        graded = _parse_grade_request(questions[-1])
         if asked and asked.group(1).strip():
             # An essay turn searched its question alone, without the prefix.
             results, law_results, elapsed_ms, warning = _search_turn(
                 asked.group(1).strip(), laws=ESSAY_LAW_K)
+        elif graded and graded[0]:
+            # A grading turn searched its parsed question alone, with the essay law count.
+            results, law_results, elapsed_ms, warning = _search_turn(
+                graded[0], laws=ESSAY_LAW_K)
         else:
             # replay with the context that turn had, so a carried law (那第7條呢) resolves the same way
             results, law_results, elapsed_ms, warning = _search_turn(

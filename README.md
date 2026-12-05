@@ -210,6 +210,29 @@ top-5 ≥0.98、ambiguous relevant@1 ≥0.95；結果寫入 `rag/eval_report.jso
 現存 `eval_report.json` 是先前 schema v1 的 500 題實測紀錄，**不是本輪多向量驗收**。
 `bench_report.json` 記錄的是先前語料的評估結果；題庫更新後須重新評估檢索品質與延遲。
 
+### 申論擬答品質固定測試
+
+`rag/essay_eval_set.jsonl` 收錄 10 題申論（解釋／比較／案例／對策各至少 2 題、6 個科目），
+每題記錄小問數、必引條文與必答關鍵詞；`scripts/rag/eval_essay.py` 對 `generate_essay` 的
+擬答評分：小問涵蓋（requirements 與節對應）、必引條文命中（容忍「第 6 條」空白與「同法」
+寫法）、關鍵詞命中、未經查證條號數、是否超出行數與簡體字數。對已存好的擬答目錄
+（每題一個 `<id>.json`）評分不呼叫模型：
+
+```bash
+python scripts/rag/eval_essay.py --essays <擬答目錄> --report rag/essay_eval_report.json
+```
+
+或經 Space 的擬答檢索路徑（`space/app.py` 的 `_search_turn`）加上 `generate_essay` 重新
+產生擬答再評分；需要 `RAG_LLM_API_KEY`（或 `RAG_LLM_FALLBACK_API_KEY`）與 `RAG_ESSAY_MCP_URL`／`RAG_ESSAY_MCP_TOKEN`，
+缺少任一項直接報錯結束：
+
+```bash
+python scripts/rag/eval_essay.py --generate --out <擬答目錄> --db rag/index-bge-m3.sqlite
+```
+
+報告記錄產生時間、各 provider 的模型名稱與 `ESSAY_SYSTEM_PROMPT` 的 SHA-256；
+**改擬答 prompt 或模型的 PR 要附新舊報告比較。**
+
 ## 每年增量更新索引
 
 啟用後，考古題匯入並合併至 `master` 時，`.github/workflows/rag-index.yml` 會下載上一版 Dataset
