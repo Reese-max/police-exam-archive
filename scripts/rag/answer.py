@@ -59,10 +59,10 @@ def _essay_question_points(question):
 
 
 def _essay_line_limit(points):
-    """Scale the 44-line sheet by points, keeping unknown scores at full capacity."""
+    """Scale the 44-line sheet by points (a 25-point police exam question fills it), unknown scores at full capacity."""
     if points is None:
         return 44
-    return min(44, max(8, (int(points) * 44 + 25) // 50))
+    return min(44, max(8, (int(points) * 44 + 12) // 25))
 
 
 def _essay_sheet_phrase(line_limit):
@@ -1554,8 +1554,12 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
                 revision_providers, client, revision_timeout,
             )
             if revised_text and revision_ids is not None:
+                # live: asked to compress one section, the model returns the whole essay; keep only the
+                # sections this request may change, and discard a reply that changes none of them
                 changes = _parse_essay_revision(
-                    _chat_redact(revised_text, keys), revision_ids)
+                    _chat_redact(revised_text, keys), {section["id"] for section in essay["sections"]})
+                changes = {section_id: change for section_id, change in (changes or {}).items()
+                           if section_id in revision_ids} or None
                 if changes is None:
                     revised = None
                 else:
