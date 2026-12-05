@@ -125,6 +125,10 @@ def test_grade_essay_bounds_citations_to_sent_context(monkeypatch):
     ("第6條之1", "第6條", True),
     ("第6條之1", "第6條之1", False),
     ("第6條", "第6條", False),
+    # laws.jsonl numbers added articles as 「第131-1條」; both spellings name the same article
+    ("第131-1條", "第131條之1", False),
+    ("第131-1條", "第131-1條", False),
+    ("第131條", "第131-1條", True),
 ])
 def test_grade_essay_marks_unretrieved_full_article_numbers(
         monkeypatch, retrieved, cited, flagged):

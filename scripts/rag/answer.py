@@ -793,6 +793,15 @@ _GRADE_ITEMS = (("爭點是否完整", "issue_coverage"), ("法條引用是否�
                 ("論述結構", "structure"), ("結論", "conclusion"))
 
 
+# 「第131條之1」 and laws.jsonl's 「第131-1條」 name the same article
+GRADE_ARTICLE_PATTERN = re.compile(r"第\s*(\d+)\s*(?:條(?:\s*之\s*(\d+))?|[-－‐–—]\s*(\d+)\s*條)")
+
+
+def _grade_article_key(match):
+    sub = match.group(2) or match.group(3)
+    return int(match.group(1)), int(sub) if sub else None
+
+
 def _validated_essay_grade(payload, included):
     if (not isinstance(payload, dict) or not isinstance(payload.get("criteria"), list)
             or len(payload["criteria"]) != 4 or not isinstance(payload.get("suggestions"), list)
@@ -870,17 +879,12 @@ def grade_essay(question, answer, results, laws, *, client=None):
         return _chat_result("error", reason="批改暫時無法完成")
     criteria, suggestions = validated
     law_text = " ".join(str(law.get("article_no") or law.get("content") or "") for law in laws or [])
-    retrieved_articles = {
-        (int(article), int(subarticle) if subarticle else None)
-        for article, subarticle in ARTICLE_PATTERN.findall(law_text)
-    }
+    retrieved_articles = {_grade_article_key(match) for match in GRADE_ARTICLE_PATTERN.finditer(law_text)}
     lines = [f"## 批改總分：{sum(row[1] for row in criteria)} / 100", "",
              "| 項目 | 得分 | 說明 |", "|---|---:|---|"]
     for label, score, explanation, citations in criteria:
-        explanation = ARTICLE_PATTERN.sub(
-            lambda match: match.group(0)
-            if (int(match.group(1)), int(match.group(2)) if match.group(2) else None)
-               in retrieved_articles
+        explanation = GRADE_ARTICLE_PATTERN.sub(
+            lambda match: match.group(0) if _grade_article_key(match) in retrieved_articles
             else match.group(0) + "（此條號未在檢索資料中，請自行查證）", explanation)
         detail = (explanation + (" " + " ".join(citations) if citations else "")).replace("|", "\\|")
         lines.append(f"| {label} | {score} / 25 | {detail.replace(chr(10), ' ')} |")
