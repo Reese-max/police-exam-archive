@@ -1722,8 +1722,10 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None, 
     # set moved within run-to-run noise (cited articles 11→10, key points 48→48). All-"low" left 3 essays
     # overflowing the sheet, so trimming keeps its own effort and only the primary provider's draft uses this
     draft_effort = os.environ.get("RAG_ESSAY_DRAFT_REASONING_EFFORT", "low")
-    draft_providers = [{**provider, "reasoning_effort": draft_effort} if order == 0 else provider
-                       for order, provider in enumerate(providers)]
+    # _chat_providers drops an unset primary, so providers[0] is the primary only when its key is set
+    has_primary = bool((os.environ.get("RAG_LLM_API_KEY") or "").strip())
+    draft_providers = [{**provider, "reasoning_effort": draft_effort} if order == 0 and has_primary
+                       else provider for order, provider in enumerate(providers)]
     text, reason = _complete_text(messages, draft_providers, client, timeout)
     if not text and reason == "模型服務連線逾時或失敗" and len(providers) == 1:
         # a draft now and then stalls past the timeout; a fresh request usually returns within a minute.

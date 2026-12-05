@@ -3028,3 +3028,27 @@ def test_essay_notes_still_flag_unretrieved_hyphen_article(written):
              "sections": [{"id": "s1", "heading": "", "text": f"依刑事訴訟法{written}，得同意搜索。"}]}
     answer._essay_notes(essay, [law], answer.build_context([], [law]))
     assert essay["unverified_articles"] == ["第 131 條之 1"]
+
+
+def test_generate_essay_draft_effort_leaves_a_lone_fallback_alone(monkeypatch, evidence):
+    # Only the fallback configured: it is providers[0] but keeps its own effort (empty = field not sent).
+    _enable_essay(monkeypatch)
+    monkeypatch.delenv("RAG_LLM_API_KEY", raising=False)
+    monkeypatch.setenv("RAG_LLM_FALLBACK_API_KEY", "backup-secret")
+    monkeypatch.setenv("RAG_LLM_FALLBACK_REASONING_EFFORT", "")
+    efforts = []
+
+    def fake_complete(messages, *, reasoning_effort=None, **kwargs):
+        efforts.append(reasoning_effort)
+        return {"choices": [{"message": {"content": _essay_json()}}]}
+
+    def post(url, payload, headers, timeout):
+        name = json.loads(payload)["params"]["name"]
+        structured = ({"files": []} if name == "export_answer" else
+                      _essay_check_response(total=43) if name == "check_layout" else
+                      _essay_state_response(fits=True, total=43))
+        return "application/json", _mcp_body(structured)
+
+    monkeypatch.setattr(answer, "_http_complete", fake_complete)
+    answer.generate_essay("申論題", *evidence, post=post)
+    assert efforts[0] == ""
