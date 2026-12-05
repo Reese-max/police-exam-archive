@@ -1685,6 +1685,16 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         mark(f"export: {len(essay['files'])} files")
 
 
+_COURT_START = re.compile(r"最高|臺灣|福建|智慧財產|懲戒|憲法|司法院")
+
+
+def _court_name(court):
+    """The court without the prose the regex took before it (「此外依最高法院」 -> 「最高法院」)."""
+    court = court.replace("台", "臺")
+    start = _COURT_START.search(court)
+    return court[start.start():] if start else re.sub(r"^(?:依據|依|參照|參|見|按|如|據)+", "", court)
+
+
 def _judgment_citations(text):
     """(court, number) for each judgment citation; court is "" for 釋字／憲判字 or an abbreviated citation.
 
@@ -1698,6 +1708,7 @@ def _judgment_citations(text):
         split = re.match(r"(.*(?:法院|法庭))(\d+年度.*)", compact)
         if split:
             court, number = split.groups()
+            court = _court_name(court)
         number = re.sub(r"釋字第(\d+)號", r"釋字第 \1 號", number)
         number = re.sub(r"(\d+)年憲判字第(\d+)號", r"\1 年憲判字第 \2 號", number)
         number = re.sub(r"^(\d+)年度", r"\1 年度", number)
@@ -1749,8 +1760,7 @@ def _essay_notes(essay, laws, context, *, judgments=()):
     unverified = []
     for cited in _judgment_citations(full_text):
         if not any(_same_judgment(cited, known) for known in retrieved):
-            court = re.sub(r"^(?:依據|依|參照|參|見|按|如|據)+", "", cited[0])
-            formatted = f"{court} {cited[1]}" if court else cited[1]
+            formatted = f"{cited[0]} {cited[1]}" if cited[0] else cited[1]
             if formatted not in unverified:
                 unverified.append(formatted)
             if len(unverified) >= 10:

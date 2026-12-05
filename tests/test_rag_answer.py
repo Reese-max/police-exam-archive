@@ -3143,3 +3143,11 @@ def test_essay_notes_judgment_court_still_counts_and_bare_numbers_are_checked():
                  {"title": "最高法院 110 年度台上字第 5 號刑事判決"}]
     answer._essay_notes(essay, [], "", judgments=judgments)
     assert essay["unverified_judgments"] == ["臺灣臺北地方法院 110 年度訴字第 1 號", "110 年度台上字第 999 號"]
+
+
+def test_essay_notes_judgment_court_ignores_different_introductory_words():
+    essay = {"title": "摘要", "note": "", "sections": [{"id": "s1", "heading": "", "text": (
+        "依最高法院110年度台上字第1號判決；此外依台灣高雄地方法院110年度訴字第2號。")}]}
+    judgments = [{"title": "判決", "excerpt": "參照最高法院110年度台上字第1號判決；另參臺灣高雄地方法院110年度訴字第2號"}]
+    answer._essay_notes(essay, [], "", judgments=judgments)
+    assert essay["unverified_judgments"] == []
