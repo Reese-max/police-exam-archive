@@ -2805,7 +2805,7 @@ def test_chat_essay_reply_shows_deduped_exam_history(app, monkeypatch):
     _, messages = _run_chat(app, "申論題：測試題目")
     rendered = messages[1]["content"]  # the essay reply; a payload message follows it
 
-    assert rendered.startswith("相近考題：106 年行政警察、107 年&amp;lt;script&amp;gt;、109 年警察法規、110 年、111 年行政警察…，共 6 次")
+    assert rendered.startswith("相近考題：106 年（行政警察）、107 年（&amp;lt;script&amp;gt;）、109 年（警察法規）、110 年、111 年（行政警察）…，共 6 個年度")
     assert "115 年外事警察" not in rendered
     assert "&amp;lt;script&amp;gt;" in rendered
 
@@ -3220,7 +3220,7 @@ def test_chat_revision_calls_revise_essay_and_lists_changed(app, monkeypatch):
     assert searched[0][0] == "試述臨檢之要件"  # re-retrieved with the original question
     assert "正在修改擬答並重新排版…" in updates[0][0][-1]["content"]
     answer_text = messages[-2]["content"]
-    assert answer_text.startswith("相近考題：115 年行政警察，共 1 次\n\n已修改：二、結論")
+    assert answer_text.startswith("相近考題：115 年（行政警察），共 1 個年度\n\n已修改：二、結論")
     assert "擬答編號：ans_abc-1." in answer_text
     assert messages[-1]["metadata"]["title"] == "檢索到的考題與條文（1 題、1 條）"
 
@@ -3285,4 +3285,12 @@ def test_essay_exam_history_counts_old_and_new_track_names_once(app):
     results = [{"low_confidence": False, "citations": [
         {"year": 106, "category": "行政警察"}, {"year": 106, "category": "行政警察學系"},
         {"year": 108, "category": "公共安全學系社安組"}, {"year": 108, "category": "社安組"}]}]
-    assert app._essay_exam_history(results) == "相近考題：106 年行政警察、108 年公共安全，共 2 次"
+    assert app._essay_exam_history(results) == "相近考題：106 年（行政警察）、108 年（公共安全），共 2 個年度"
+
+
+def test_essay_exam_history_counts_a_year_once_across_its_tracks(app):
+    # live: one 情境實務 paper shared by many tracks read as 「共 27 次」
+    results = [{"low_confidence": False, "citations": [
+        {"year": 109, "category": "交通學系交通組"}, {"year": 109, "category": "交通學系電訊組"},
+        {"year": 109, "category": "公共安全"}, {"year": 111, "category": "刑事警察學系"}]}]
+    assert app._essay_exam_history(results) == "相近考題：109 年（交通學系交通組等 3 類科）、111 年（刑事警察），共 2 個年度"
