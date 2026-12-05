@@ -2344,8 +2344,8 @@ def test_generate_essay_revises_with_medium_reasoning_at_most(monkeypatch, evide
 
     result = answer.generate_essay("申論題", *evidence, post=post)
 
-    # the draft keeps the configured effort; the compression revision asks for less
-    assert efforts == [configured, revision] and result["essay"]["layout"]["fits"] is True
+    # the draft uses RAG_ESSAY_DRAFT_REASONING_EFFORT (default low, #194); the compression revision is unchanged
+    assert efforts == ["low", revision] and result["essay"]["layout"]["fits"] is True
 
 
 def test_generate_essay_trims_again_at_the_configured_effort_after_a_medium_trim_falls_short(
@@ -2378,7 +2378,7 @@ def test_generate_essay_trims_again_at_the_configured_effort_after_a_medium_trim
 
     result = answer.generate_essay("申論題", *evidence, post=post)
 
-    assert efforts == ["high", "medium", "high"] and result["essay"]["layout"]["fits"] is True
+    assert efforts == ["low", "medium", "high"] and result["essay"]["layout"]["fits"] is True
 
 
 @pytest.mark.parametrize(("outcomes", "fallback", "calls", "status"), [
@@ -3113,6 +3113,37 @@ def test_revise_essay_reports_expired_answer(monkeypatch, evidence):
     assert not client.calls
 
 
+@pytest.mark.parametrize(("configured", "expected"), [(None, "low"), ("high", "high"), ("", "")])
+def test_generate_essay_draft_effort_is_configurable_and_reports_the_draft(
+        monkeypatch, evidence, configured, expected):
+    _enable_essay(monkeypatch)
+    monkeypatch.setenv("RAG_LLM_REASONING_EFFORT", "high")
+    if configured is None:
+        monkeypatch.delenv("RAG_ESSAY_DRAFT_REASONING_EFFORT", raising=False)
+    else:
+        monkeypatch.setenv("RAG_ESSAY_DRAFT_REASONING_EFFORT", configured)
+    efforts, previews = [], []
+
+    def fake_complete(messages, *, reasoning_effort=None, **kwargs):
+        efforts.append(reasoning_effort)
+        return {"choices": [{"message": {"content": _essay_json()}}]}
+
+    def post(url, payload, headers, timeout):
+        name = json.loads(payload)["params"]["name"]
+        structured = ({"files": []} if name == "export_answer" else
+                      _essay_check_response(total=43) if name == "check_layout" else
+                      _essay_state_response(fits=True, total=43))
+        return "application/json", _mcp_body(structured)
+
+    monkeypatch.setattr(answer, "_http_complete", fake_complete)
+    result = answer.generate_essay("申論題", *evidence, post=post,
+                                   progress=lambda draft: previews.append(draft) or 1 / 0)
+
+    # a failing preview callback never fails the essay
+    assert efforts[0] == expected and result["status"] == "ok"
+    assert len(previews) == 1 and previews[0]["sections"] == result["essay"]["sections"]
+
+
 @pytest.mark.parametrize("written", ["第131條之1", "第131-1條", "第１３１－１條"])
 def test_essay_notes_accept_hyphen_numbered_retrieved_article(written):
     # laws.jsonl writes added articles as 「第131-1條」; the essay prompt asks for 「第131條之1」
@@ -3151,3 +3182,27 @@ def test_essay_notes_judgment_court_ignores_different_introductory_words():
     judgments = [{"title": "判決", "excerpt": "參照最高法院110年度台上字第1號判決；另參臺灣高雄地方法院110年度訴字第2號"}]
     answer._essay_notes(essay, [], "", judgments=judgments)
     assert essay["unverified_judgments"] == []
+
+
+def test_generate_essay_draft_effort_leaves_a_lone_fallback_alone(monkeypatch, evidence):
+    # Only the fallback configured: it is providers[0] but keeps its own effort (empty = field not sent).
+    _enable_essay(monkeypatch)
+    monkeypatch.delenv("RAG_LLM_API_KEY", raising=False)
+    monkeypatch.setenv("RAG_LLM_FALLBACK_API_KEY", "backup-secret")
+    monkeypatch.setenv("RAG_LLM_FALLBACK_REASONING_EFFORT", "")
+    efforts = []
+
+    def fake_complete(messages, *, reasoning_effort=None, **kwargs):
+        efforts.append(reasoning_effort)
+        return {"choices": [{"message": {"content": _essay_json()}}]}
+
+    def post(url, payload, headers, timeout):
+        name = json.loads(payload)["params"]["name"]
+        structured = ({"files": []} if name == "export_answer" else
+                      _essay_check_response(total=43) if name == "check_layout" else
+                      _essay_state_response(fits=True, total=43))
+        return "application/json", _mcp_body(structured)
+
+    monkeypatch.setattr(answer, "_http_complete", fake_complete)
+    answer.generate_essay("申論題", *evidence, post=post)
+    assert efforts[0] == ""

@@ -1768,9 +1768,12 @@ def _essay_notes(essay, laws, context, *, judgments=()):
     essay["unverified_judgments"] = unverified
 
 
-def generate_essay(query, results, laws, history=(), *, client=None, post=None,
+def generate_essay(query, results, laws, history=(), *, client=None, post=None, progress=None,
                    judgment_search=None):
-    """Generate an evidence-based essay and optionally create/export its answer sheet."""
+    """Generate an evidence-based essay and optionally create/export its answer sheet.
+
+    progress, when given, receives the parsed first draft ({"title", "sections"}) before layout polishing.
+    """
     del history  # Kept to match generate_chat_answer's public signature.
     providers = _chat_providers()
     if not providers:
@@ -1827,12 +1830,20 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None,
         {"role": "user", "content": (f"<question>\n{safe_query}\n</question>\n\n"
                                      f"<data>\n{safe_context}\n</data>")},
     ]
-    text, reason = _complete_text(messages, providers, client, timeout)
+    # measured on the eval set (#194): at "high" the draft reasons ~33 s of ~35 s, at "low" ~5 s; the 10-question
+    # set moved within run-to-run noise (cited articles 11→10, key points 48→48). All-"low" left 3 essays
+    # overflowing the sheet, so trimming keeps its own effort and only the primary provider's draft uses this
+    draft_effort = os.environ.get("RAG_ESSAY_DRAFT_REASONING_EFFORT", "low")
+    # _chat_providers drops an unset primary, so providers[0] is the primary only when its key is set
+    has_primary = bool((os.environ.get("RAG_LLM_API_KEY") or "").strip())
+    draft_providers = [{**provider, "reasoning_effort": draft_effort} if order == 0 and has_primary
+                       else provider for order, provider in enumerate(providers)]
+    text, reason = _complete_text(messages, draft_providers, client, timeout)
     if not text and reason == "模型服務連線逾時或失敗" and len(providers) == 1:
         # a draft now and then stalls past the timeout; a fresh request usually returns within a minute.
         # With a fallback configured, the fallback already was that second request.
         mark("draft timed out, retrying")
-        text, reason = _complete_text(messages, providers, client, timeout)
+        text, reason = _complete_text(messages, draft_providers, client, timeout)
     mark("draft" if text else "draft failed")
     if not text:
         return _chat_result("error", reason=reason)
@@ -1840,6 +1851,11 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None,
     parsed = _parse_essay(draft)
     if parsed is None:
         return _chat_result("error", reason="模型回應格式錯誤")
+    if progress is not None:
+        try:
+            progress({"title": parsed["title"], "sections": [dict(section) for section in parsed["sections"]]})
+        except Exception:  # a preview must never fail the essay itself
+            pass
 
     essay = {
         "title": parsed["title"],
