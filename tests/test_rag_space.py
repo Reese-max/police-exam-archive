@@ -2773,3 +2773,142 @@ def test_report_rate_limit_uses_the_forwarded_client_behind_the_proxy(app, monke
     assert app._report_rate_limited(SimpleNamespace(client=proxy, headers={"x-forwarded-for": "198.51.100.1, 10.0.0.1"}))
     # another visitor behind the same proxy is not blocked
     assert not app._report_rate_limited(SimpleNamespace(client=proxy, headers={"x-forwarded-for": "198.51.100.2"}))
+
+
+def _essay_follow_up_history(app, answer_id="ans_abc-1", tag=None):
+    token = f"{answer_id}.{tag}" if tag is not None else app._essay_token(answer_id)
+    return [{"role": "user", "content": "申論：試述臨檢之要件"},
+            {"role": "assistant", "content": "📝 **申論擬答：臨檢要件**\n\n擬答編號：" + token}]
+
+
+@pytest.mark.parametrize("message", [
+    "第二節寫短一點",
+    "開頭再精簡一點",
+    "結語幫我補充警力配置的說明",
+    "把一、改成條列式",
+    "刪掉第三點",
+    "請擴充臨檢程序那一段",
+    "幫我把整篇改寫得更口語",
+])
+def test_essay_revision_intent_accepts_edit_requests(app, message):
+    assert app._essay_revision_id(message, _essay_follow_up_history(app), False) == "ans_abc-1"
+
+
+@pytest.mark.parametrize("message", [
+    "申論：試述行政罰之種類",
+    "[條2] 為什麼這樣規定",
+    "警察職權行使法第 6 條是什麼",
+    "那臨檢的程序呢？",
+    "批改第二節並給分",
+    "把剛剛的內容整理成筆記",
+])
+def test_essay_revision_intent_rejects_new_questions(app, message):
+    assert app._essay_revision_id(message, _essay_follow_up_history(app), False) is None
+
+
+def test_essay_revision_intent_rejects_quiz_answers(app):
+    history = _essay_follow_up_history(app)
+    assert app._essay_revision_id("1.A 寫短一點", history, True) is None
+
+
+def test_essay_revision_rejects_tampered_or_missing_token(app):
+    # a well-formed tag that is not the HMAC of this answerId
+    assert app._essay_revision_id(
+        "第二節寫短一點", _essay_follow_up_history(app, tag="0" * 16), False) is None
+    # a different answerId signed with the real token's tag
+    swapped = _essay_follow_up_history(app)
+    swapped[-1]["content"] = swapped[-1]["content"].replace("ans_abc-1", "ans_evil-9")
+    assert app._essay_revision_id("第二節寫短一點", swapped, False) is None
+    # an id the layout service would never produce is not signed
+    forged = _essay_follow_up_history(app)
+    forged[-1]["content"] = "擬答編號：../etc/passwd." + "0" * 16
+    assert app._essay_revision_id("第二節寫短一點", forged, False) is None
+    # no 擬答編號 line at all
+    unsigned = [{"role": "user", "content": "申論：試述臨檢之要件"},
+                {"role": "assistant", "content": "📝 **申論擬答：臨檢要件**"}]
+    assert app._essay_revision_id("第二節寫短一點", unsigned, False) is None
+    # a newer turn after the essay ends revision mode: the last assistant text has no token
+    continued = _essay_follow_up_history(app) + [
+        {"role": "user", "content": "警察職權行使法第 6 條是什麼"},
+        {"role": "assistant", "content": "依第 6 條之規定…"}]
+    assert app._essay_revision_id("第二節寫短一點", continued, False) is None
+
+
+def test_essay_reply_appends_signed_answer_id(app):
+    reply = app._essay_reply({
+        "title": "標題", "sections": [{"heading": "一、說明", "text": "內容。"}],
+        "answer_id": "ans_abc-1", "layout": None, "files": [], "note": "",
+        "unverified_articles": []})
+    token = app._ESSAY_TOKEN.search(reply).group(1)
+    assert token.startswith("ans_abc-1.")
+    assert app._essay_answer_id([{"role": "assistant", "content": reply}]) == "ans_abc-1"
+    # answers without an id (service down) carry no token
+    bare = app._essay_reply({"title": "標題", "sections": [], "layout": None,
+                             "files": [], "note": "", "unverified_articles": []})
+    assert "擬答編號" not in bare
+
+
+def test_chat_revision_calls_revise_essay_and_lists_changed(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    searched = _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "generate_essay",
+                        lambda *args, **kwargs: pytest.fail("new essay must not run"))
+    monkeypatch.setattr(app, "generate_chat_answer",
+                        lambda *args, **kwargs: pytest.fail("normal chat must not run"))
+    revised = []
+
+    def revise(answer_id, request, question, results, laws):
+        revised.append((answer_id, request, question, results, laws))
+        result = _space_essay_result()
+        result["essay"]["answer_id"] = answer_id
+        result["essay"]["changed"] = ["二、結論"]
+        return result
+
+    monkeypatch.setattr(app, "revise_essay", revise)
+    history = [{"role": "user", "content": "申論：試述臨檢之要件"},
+               {"role": "assistant", "content":
+                "📝 **申論擬答**\n\n擬答編號：" + app._essay_token("ans_abc-1")}]
+    updates, messages = _run_chat(app, "第二節寫短一點", history)
+
+    assert revised[0][:3] == ("ans_abc-1", "第二節寫短一點", "試述臨檢之要件")
+    assert searched[0][0] == "試述臨檢之要件"  # re-retrieved with the original question
+    assert "正在修改擬答並重新排版…" in updates[0][0][-1]["content"]
+    answer_text = messages[-2]["content"]
+    assert answer_text.startswith("已修改：二、結論")
+    assert "擬答編號：ans_abc-1." in answer_text
+    assert messages[-1]["metadata"]["title"] == "檢索到的考題與條文（1 題、1 條）"
+
+
+def test_chat_revision_reports_expired_answer(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "revise_essay",
+                        lambda *args: {"status": "expired",
+                                       "reason": "原擬答已過期，請重新產生擬答。"})
+    history = [{"role": "user", "content": "申論：試述臨檢之要件"},
+               {"role": "assistant", "content":
+                "📝 **申論擬答**\n\n擬答編號：" + app._essay_token("ans_abc-1")}]
+
+    _, messages = _run_chat(app, "第二節寫短一點", history)
+
+    assert messages[-1]["content"] == "原擬答已過期，請重新產生擬答。"
+
+
+def test_chat_follow_up_without_valid_token_stays_normal_chat(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "revise_essay",
+                        lambda *args: pytest.fail("tampered token must not reach revise_essay"))
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "一般回答。[題1]", "supplement": "",
+        "citations": ["[題1]"], "invalid_citations": []})
+    history = [{"role": "user", "content": "申論：試述臨檢之要件"},
+               {"role": "assistant", "content":
+                "📝 **申論擬答**\n\n擬答編號：ans_abc-1." + "0" * 16}]
+
+    _, messages = _run_chat(app, "第二節寫短一點", history)
+
+    assert "一般回答" in messages[-2]["content"]

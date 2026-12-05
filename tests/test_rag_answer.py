@@ -2555,3 +2555,108 @@ def test_generate_essay_reports_only_unretrieved_article_numbers(
         "題目", questions, laws, client=FakeClient(essay_text), post=post)
 
     assert result["essay"]["unverified_articles"] == ["第 8 條之 1"]
+
+
+def _revision_snapshot(*, version=3):
+    return {
+        "answer": {
+            "id": "ans_essay-1", "version": version, "title": "原擬答標題",
+            "sections": [
+                {"id": "s1", "heading": "", "text": "開頭段逐字保留。"},
+                {"id": "s2", "heading": "一、核心說明", "text": "第一節原文逐字保留。"},
+                {"id": "s3", "heading": "二、結論", "text": "第二節原文。"},
+            ],
+        },
+        "layout": {
+            "fits": True, "totalLines": 40, "remainingLines": 4,
+            "overflowLines": 0, "pagesUsed": 2,
+        },
+    }
+
+
+def _revision_post(calls, snapshot=None):
+    def post(url, payload, headers, timeout):
+        request = json.loads(payload)
+        name, arguments = request["params"]["name"], request["params"]["arguments"]
+        calls.append((name, arguments))
+        if name == "read_answer":
+            structured = snapshot or _revision_snapshot()
+        elif name == "write_answer":
+            structured = {**_essay_state_response(version=4, total=42),
+                          "answer": {"id": arguments["answerId"], "version": 4}}
+        elif name == "check_layout":
+            structured = _essay_check_response(version=4, total=42)
+        elif name == "export_answer":
+            structured = {"files": [
+                {"format": "pdf", "downloadUrl": "https://files.example/rev.pdf"}]}
+        else:
+            structured = {"writingGuide": {}}
+        return "application/json", _mcp_body(structured)
+    return post
+
+
+def test_revise_essay_merges_only_returned_sections_and_exports(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    client = FakeClient(json.dumps({"sections": [
+        {"id": "s1", "text": "更短的開頭。"},
+        {"id": "s2", "heading": "一、核心說明（改）", "text": "縮短後的第一節。"},
+    ]}, ensure_ascii=False))
+    calls = []
+
+    result = answer.revise_essay(
+        "ans_essay-1", "把第一節寫短一點", "試述臨檢之要件", *evidence,
+        client=client, post=_revision_post(calls))
+
+    assert [name for name, _ in calls] == [
+        "read_answer", "load_exam_paper", "write_answer", "check_layout", "export_answer"]
+    written = calls[2][1]
+    assert written["answerId"] == "ans_essay-1" and written["expectedVersion"] == 3
+    # a section the model did not return keeps heading and text verbatim; s1 keeps its empty heading
+    assert written["sections"][0] == {"id": "s1", "heading": "", "text": "更短的開頭。"}
+    assert written["sections"][1] == {"id": "s2", "heading": "一、核心說明（改）",
+                                     "text": "縮短後的第一節。"}
+    assert written["sections"][2] == {"id": "s3", "heading": "二、結論", "text": "第二節原文。"}
+    assert result["status"] == "ok"
+    assert result["essay"]["changed"] == ["開頭", "一、核心說明（改）"]
+    assert result["essay"]["answer_id"] == "ans_essay-1"
+    assert result["essay"]["files"] == [{"format": "pdf", "url": "https://files.example/rev.pdf"}]
+    request_prompt = client.calls[0][0][-1]["content"]
+    assert "把第一節寫短一點" in request_prompt and "試述臨檢之要件" in request_prompt
+    assert "開頭段逐字保留。" in request_prompt  # the model sees the current sections
+
+
+@pytest.mark.parametrize("bad", [
+    "模型直接寫散文，沒有 JSON。",
+    '{"sections": [{"id": "s9", "heading": "三、多", "text": "不存在。"}]}',
+    '{"sections": [{"id": "s1", "text": " "}]}',
+    '{"sections": []}',
+    '{"title": "整份重寫", "sections": [{"heading": "一、", "text": "沒有 id。"}]}',
+])
+def test_revise_essay_bad_response_does_not_write(monkeypatch, evidence, bad):
+    _enable_essay(monkeypatch)
+    calls = []
+
+    result = answer.revise_essay(
+        "ans_essay-1", "把第一節寫短一點", "試述臨檢之要件", *evidence,
+        client=FakeClient(bad), post=_revision_post(calls))
+
+    assert result["status"] == "error" and result["reason"] == "模型回應格式錯誤"
+    assert "write_answer" not in [name for name, _ in calls]
+
+
+def test_revise_essay_reports_expired_answer(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+
+    def post(url, payload, headers, timeout):
+        request = json.loads(payload)
+        assert request["params"]["name"] == "read_answer"
+        raise answer.EssayServiceError("ANSWER_NOT_FOUND")
+
+    client = FakeClient('{"sections": []}')
+    result = answer.revise_essay(
+        "ans_gone-1", "把第一節寫短一點", "試述臨檢之要件", *evidence,
+        client=client, post=post)
+
+    assert result["status"] == "expired"
+    assert result["reason"] == "原擬答已過期，請重新產生擬答。"
+    assert not client.calls
