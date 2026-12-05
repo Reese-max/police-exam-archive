@@ -48,7 +48,8 @@ from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_
                        add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
                        load_abbreviations, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
-                    essay_enabled, generate_chat_answer, generate_essay, grade_essay, revise_essay,
+                    essay_enabled, essay_question as read_essay_question, generate_chat_answer,
+                    generate_essay, grade_essay, revise_essay,
                     _chat_providers, _complete_text)
 
 
@@ -1748,6 +1749,9 @@ def chat(message, history, fresh=False):
         # each turn's results per session.
         asked = _ESSAY_PREFIX.match(questions[-1]) if essay_enabled() else None
         graded = _parse_grade_request(questions[-1])
+        previous_user = next((item["content"] for item in reversed(conversation)
+                              if item["role"] == "user"), "")
+        answer_id = _essay_answer_id(conversation)
         if asked and asked.group(1).strip():
             # An essay turn searched its question alone, without the prefix.
             results, law_results, elapsed_ms, warning = _search_turn(
@@ -1756,6 +1760,17 @@ def chat(message, history, fresh=False):
             # A grading turn searched its parsed question alone, with the essay law count.
             results, law_results, elapsed_ms, warning = _search_turn(
                 graded[0], laws=ESSAY_LAW_K)
+        elif (answer_id and not (_ESSAY_PREFIX.match(previous_user)
+                                 or _parse_grade_request(previous_user))):
+            original_question = read_essay_question(answer_id)
+            if original_question:
+                results, law_results, elapsed_ms, warning = _search_turn(
+                    original_question, laws=ESSAY_LAW_K)
+            else:
+                # Preserve the existing replay behavior when the answer sheet is unavailable.
+                results, law_results, elapsed_ms, warning = _search_turn(
+                    questions[-1], executor.submit(_topic, questions[:-1]).result(),
+                    context="\n".join(questions[-4:-1]))
         else:
             # replay with the context that turn had, so a carried law (那第7條呢) resolves the same way
             results, law_results, elapsed_ms, warning = _search_turn(

@@ -1372,6 +1372,12 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         misplaced = _misplaced_articles(essay["sections"], laws)
         unlabeled = _unlabeled_articles(essay["sections"], laws)
         dropped = _dropped_qualifiers(essay["sections"], laws)
+        if revision_ids is not None:
+            editable_orders = {index + 1 for index, section in enumerate(essay["sections"])
+                               if section.get("id") in revision_ids}
+            misplaced = [item for item in misplaced if item[0] in editable_orders]
+            unlabeled = [item for item in unlabeled if item[0] in editable_orders]
+            dropped = [item for item in dropped if item[0] in editable_orders]
         mark(f"check: {layout['totalLines']} lines, {len(reminders)} structure reminders, "
              f"{len(misplaced)} misplaced articles, {len(unlabeled)} unlabeled articles, "
              f"{len(dropped)} dropped qualifiers")
@@ -1383,7 +1389,7 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
             best_overflow_layout = dict(layout)
             best_overflow_sections = [dict(section) for section in essay["sections"]]
         spare = layout["remainingLines"] if layout["fits"] else 0
-        short = spare > 2  # the site owner wants at most two unused lines
+        short = spare > 2 and revision_ids is None  # only new drafts are expanded to fill the sheet
         # a visitor is waiting: polish structure for 90 s at most; wrong length or content gets 240 s;
         # an overflowing answer gets no file at all, so it keeps trimming for up to 420 s
         budget_s = (90 if layout["fits"] and not misplaced_any and not short
@@ -1945,3 +1951,14 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
     result = _chat_result("ok")
     result["essay"] = essay
     return result
+
+
+def essay_question(answer_id, *, post=None):
+    """Return an answer sheet's persisted question, or None when it cannot be read."""
+    try:
+        snapshot = _essay_call("read_answer", {"answerId": answer_id}, post=post)
+        answer = snapshot.get("answer")
+        question = answer.get("question") if isinstance(answer, dict) else None
+        return question.strip() if isinstance(question, str) and question.strip() else None
+    except Exception:
+        return None

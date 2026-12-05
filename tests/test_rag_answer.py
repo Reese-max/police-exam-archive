@@ -2694,14 +2694,14 @@ def _revision_snapshot(*, version=3):
     }
 
 
-def _revision_post(calls, snapshot=None, *, drift=False, bad_write_receipt=False):
+def _revision_post(calls, snapshot=None, *, drift=False, bad_write_receipt=False, template_lines=39):
     import copy
 
     saved = copy.deepcopy(snapshot or _revision_snapshot())
 
     def layout():
-        # The 39 printed template lines plus content wrapping reproduce the sheet's 44-line budget.
-        total = 39 + sum(max(1, (len(section.get("heading", "") + section.get("text", "")) + 20) // 21)
+        # Printed template lines plus content wrapping reproduce the sheet's 44-line budget.
+        total = template_lines + sum(max(1, (len(section.get("heading", "") + section.get("text", "")) + 20) // 21)
                          for section in saved["answer"]["sections"])
         return {"fits": total <= 44, "totalLines": total,
                 "remainingLines": max(0, 44 - total), "overflowLines": max(0, total - 44),
@@ -2742,6 +2742,30 @@ def _revision_post(calls, snapshot=None, *, drift=False, bad_write_receipt=False
             structured = {"writingGuide": {}}
         return "application/json", _mcp_body(structured)
     return post
+
+
+def test_revise_essay_does_not_pad_a_40_line_revision(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    client, calls = FakeClient('{"sections":[{"id":"s2","text":"縮短後的內容。"}]}'), []
+    result = answer.revise_essay(
+        "ans_essay-1", "第二節縮短", "ignored", *evidence,
+        client=client, post=_revision_post(calls, template_lines=37))
+
+    assert result["status"] == "ok"
+    assert len(client.calls) == 1
+
+
+def test_revise_essay_ignores_diagnostics_outside_edited_sections(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    snapshot = _revision_snapshot()
+    snapshot["answer"]["sections"][0]["text"] = f"{SEARCH_ITEM}\n{STOP_ITEM}"
+    client, calls = FakeClient('{"sections":[{"id":"s2","text":"第二節已修改。"}]}'), []
+    result = answer.revise_essay(
+        "ans_essay-1", "修改第二節", "ignored", evidence[0], [ARTICLE_7, ARTICLE_8],
+        client=client, post=_revision_post(calls, snapshot))
+
+    assert result["status"] == "ok"
+    assert len(client.calls) == 1
 
 
 def test_revise_essay_merges_only_returned_sections_and_exports(monkeypatch, evidence):
@@ -2866,6 +2890,17 @@ def test_revise_essay_requires_persisted_question(monkeypatch, evidence):
     assert result["status"] == "error"
     assert searched == []
     assert [name for name, _ in calls] == ["read_answer"]
+
+
+def test_essay_question_reads_persisted_question_and_returns_none_on_failure(monkeypatch):
+    _enable_essay(monkeypatch)
+    calls = []
+    post = _revision_post(calls)
+
+    assert answer.essay_question("ans_essay-1", post=post) == _revision_snapshot()["answer"]["question"]
+    assert [name for name, _ in calls] == ["read_answer"]
+    assert answer.essay_question("ans_missing-1", post=lambda *args: (_ for _ in ()).throw(
+        answer.EssayServiceError("ANSWER_NOT_FOUND"))) is None
 
 
 def test_revise_essay_maps_non_missing_read_error_to_temporary_service_failure(monkeypatch, evidence):

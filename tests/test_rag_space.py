@@ -2583,6 +2583,38 @@ def test_source_followup_after_grading_replays_question_search(app, monkeypatch)
     assert searched == [("警察得否查證身分？", app.ESSAY_LAW_K)]
 
 
+def test_source_followup_after_revision_replays_persisted_essay_question(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    searched = []
+    results, laws = _chat_evidence()
+
+    def search(query, law_count=None):
+        searched.append((query, law_count))
+        return results, laws, 1.0, ""
+
+    monkeypatch.setattr(app, "_search_data", search)
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "read_essay_question", lambda answer_id: "警察得否查證身分？")
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "適用理由。[條1]", "supplement": "",
+        "citations": ["[條1]"], "invalid_citations": []})
+    app._answer_cache.clear()
+    app._answer_requests.clear()
+    essay_reply = app._essay_reply({
+        "title": "題目", "sections": [], "answer_id": "ans_abc-1", "layout": None,
+        "files": [], "note": "", "unverified_articles": []})
+    history = [
+        {"role": "user", "content": "擬答題目：警察得否查證身分？"},
+        {"role": "assistant", "content": essay_reply},
+        {"role": "user", "content": "第二節縮短"},
+        {"role": "assistant", "content": "已修改第二節\n" + app._ESSAY_TOKEN.search(essay_reply).group(0)},
+    ]
+    assert app._essay_answer_id(history) == "ans_abc-1"
+    _run_chat(app, "[條1] 為什麼適用？", history)
+
+    assert searched == [("警察得否查證身分？", 8)]
+
+
 def test_essay_turn_and_its_source_followup_retrieve_more_law_articles(app, monkeypatch):
     monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
     results, laws = _chat_evidence()
