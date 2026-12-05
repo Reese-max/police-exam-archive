@@ -1230,6 +1230,10 @@ def _essay_exam_history(results):
             year = " ".join(str(citation["year"]).split())
             track = citation.get("category") or citation.get("subject")
             track = " ".join(str(track).split()) if track else ""
+            # one exam catalogued under an old and a new track name counts once (shortest name shown)
+            aliases = _CATEGORY_ALIASES.get(track, ())
+            if len(aliases) == 2:
+                track = min(aliases, key=len)
             appearances.setdefault((year, track), None)
     if not appearances:
         return ""

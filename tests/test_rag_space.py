@@ -3142,3 +3142,11 @@ def test_chat_follow_up_without_valid_token_stays_normal_chat(app, monkeypatch):
     _, messages = _run_chat(app, "第二節寫短一點", history)
 
     assert "一般回答" in messages[-2]["content"]
+
+
+def test_essay_exam_history_counts_old_and_new_track_names_once(app):
+    # rag/source_map.json catalogues 106 行政警察 and 行政警察學系 as the same exam PDF
+    results = [{"low_confidence": False, "citations": [
+        {"year": 106, "category": "行政警察"}, {"year": 106, "category": "行政警察學系"},
+        {"year": 108, "category": "公共安全學系社安組"}, {"year": 108, "category": "社安組"}]}]
+    assert app._essay_exam_history(results) == "相近考題：106 年行政警察、108 年公共安全，共 2 次"
