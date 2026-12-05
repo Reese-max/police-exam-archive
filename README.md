@@ -222,15 +222,16 @@ top-5 ≥0.98、ambiguous relevant@1 ≥0.95；結果寫入 `rag/eval_report.jso
 python scripts/rag/eval_essay.py --essays <擬答目錄> --report rag/essay_eval_report.json
 ```
 
-或由既有檢索路徑加上 `generate_essay` 重新產生擬答再評分；需要 `RAG_LLM_API_KEY` 與
-`RAG_ESSAY_MCP_URL`／`RAG_ESSAY_MCP_TOKEN`，缺少任一項直接報錯結束：
+或經 Space 的擬答檢索路徑（`space/app.py` 的 `_search_turn`）加上 `generate_essay` 重新
+產生擬答再評分；需要 `RAG_LLM_API_KEY` 與 `RAG_ESSAY_MCP_URL`／`RAG_ESSAY_MCP_TOKEN`，
+缺少任一項直接報錯結束：
 
 ```bash
-python scripts/rag/eval_essay.py --generate --out <擬答目錄> --db rag/index-bge-m3.sqlite --device cpu
+python scripts/rag/eval_essay.py --generate --out <擬答目錄> --db rag/index-bge-m3.sqlite
 ```
 
-報告記錄產生時間、模型名稱與 `ESSAY_SYSTEM_PROMPT` 的 SHA-256；**改擬答 prompt 或模型的
-PR 要附新舊報告比較。**
+報告記錄產生時間、各 provider 的模型名稱與 `ESSAY_SYSTEM_PROMPT` 的 SHA-256；
+**改擬答 prompt 或模型的 PR 要附新舊報告比較。**
 
 ## 每年增量更新索引
 

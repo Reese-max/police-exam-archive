@@ -1,6 +1,8 @@
+import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -80,6 +82,41 @@ def test_must_cite_bare_article_without_any_law_counts_leniently():
     assert result["must_cite_hit"] == 2
 
 
+def test_must_cite_law_aliases_count():
+    # 簡稱以 scripts/rag/retrieval.py 的 law_aliases() 為準：刑訴→刑事訴訟法、警職法→警察職權行使法
+    item = _item(must_cite=[{"law": "刑事訴訟法", "article": "第131-1條"}])
+    assert score("依刑訴法第 131-1 條規定同意搜索。", item)["must_cite_hit"] == 1
+    assert score("依刑事訴訟法第 131-1 條規定同意搜索。", item)["must_cite_hit"] == 1
+    item = _item(must_cite=[{"law": "警察職權行使法", "article": "第6條"}])
+    assert score("依警職法第6條查證身分。", item)["must_cite_hit"] == 1
+
+
+def test_must_cite_alias_mention_redirects_same_law():
+    # 只提到簡稱未帶條號，後面的「同法」也應指向該簡稱的全名
+    item = _item(must_cite=[{"law": "警察職權行使法", "article": "第6條"},
+                            {"law": "刑事訴訟法", "article": "第131-1條"}])
+    result = score("依警察職權行使法第6條查證身分；刑訴法另有規範，同法第 131-1 條同意搜索。", item)
+    assert result["must_cite_hit"] == 2
+
+
+def test_must_cite_same_law_reference_carries_across_sections():
+    essay = _essay(None, sections=[
+        {"id": "s1", "heading": "一、要件", "text": "依警察職權行使法第6條查證身分。"},
+        {"id": "s2", "heading": "二、措施", "text": "其措施，同法第 7 條定有明文。"}])
+    assert score(essay)["must_cite_hit"] == 2
+
+
+def test_must_cite_same_law_refers_to_law_named_in_previous_section():
+    item = _item(must_cite=[{"law": "警察職權行使法", "article": "第7條"},
+                            {"law": "行政執行法", "article": "第7條"}])
+    essay = _essay(None, sections=[
+        {"id": "s1", "heading": "一", "text": "依行政執行法第3條實施即時強制。"},
+        {"id": "s2", "heading": "二", "text": "其程序，同法第 7 條另有規定。"}])
+    result = score(essay, item)
+    assert result["must_cite_hit"] == 1
+    assert result["must_cite_missed"] == ["警察職權行使法第7條"]
+
+
 def test_must_cite_dash_style_article_matches_zhi_form():
     item = _item(must_cite=[{"law": "刑事訴訟法", "article": "第131-1條"}])
     assert score("刑事訴訟法第131條之1規定，經自願性同意之搜索得不使用搜索票。", item)["must_cite_hit"] == 1
@@ -154,6 +191,88 @@ def test_simplified_chars_counted():
 
 def _eval_set():
     return [json.loads(line) for line in SET_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+_LLM_ENV = ("RAG_LLM_API_KEY", "RAG_LLM_BASE_URL", "RAG_LLM_MODEL", "RAG_LLM_REASONING_EFFORT",
+            "RAG_LLM_FALLBACK_API_KEY", "RAG_LLM_FALLBACK_BASE_URL", "RAG_LLM_FALLBACK_MODEL",
+            "RAG_LLM_FALLBACK_REASONING_EFFORT")
+_ESSAY_ENV = ("RAG_ESSAY_MCP_URL", "RAG_ESSAY_MCP_TOKEN")
+
+
+def _write_set(tmp_path, items):
+    path = tmp_path / "set.jsonl"
+    path.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n" for item in items),
+                    encoding="utf-8")
+    return path
+
+
+def _write_essays(tmp_path, essays):
+    directory = tmp_path / "essays"
+    directory.mkdir()
+    for item_id, essay in essays.items():
+        (directory / f"{item_id}.json").write_text(
+            json.dumps(essay, ensure_ascii=False), encoding="utf-8")
+    return directory
+
+
+def test_essays_mode_writes_report_without_app(tmp_path, monkeypatch):
+    for key in (*_LLM_ENV, *_ESSAY_ENV):
+        monkeypatch.delenv(key, raising=False)
+    sys.modules.pop("app", None)
+    set_path = _write_set(tmp_path, [_item()])
+    essays = _write_essays(tmp_path, {
+        "t01": _essay("依警察職權行使法第6條查證身分，其要件與措施見同法第 7 條。")})
+    report_path = tmp_path / "report.json"
+    assert eval_essay.main(
+        ["--essays", str(essays), "--set", str(set_path), "--report", str(report_path)]) == 0
+    assert report_path.is_file()
+    assert "app" not in sys.modules
+
+
+def test_report_fields(tmp_path, monkeypatch):
+    for key in (*_LLM_ENV, *_ESSAY_ENV):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("RAG_LLM_API_KEY", "k1")
+    monkeypatch.setenv("RAG_LLM_MODEL", "m-one")
+    monkeypatch.setenv("RAG_LLM_FALLBACK_API_KEY", "k2")
+    monkeypatch.setenv("RAG_LLM_FALLBACK_MODEL", "m-two")
+    set_path = _write_set(tmp_path, [_item()])
+    essays = _write_essays(tmp_path, {
+        "t01": _essay("依警察職權行使法第6條查證身分，其要件與措施見同法第 7 條。")})
+    report_path = tmp_path / "report.json"
+    assert eval_essay.main(
+        ["--essays", str(essays), "--set", str(set_path), "--report", str(report_path)]) == 0
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["generated_at"]
+    assert report["models"] == ["m-one", "m-two"]
+    assert report["prompt_sha256"] == hashlib.sha256(
+        eval_essay.ESSAY_SYSTEM_PROMPT.encode("utf-8")).hexdigest()
+    assert report["mode"] == "score"
+    [entry] = report["items"]
+    assert entry["id"] == "t01"
+    assert entry["score"]["must_cite_hit"] == 2
+    assert entry["score"]["key_points_hit"] == 3
+    assert report["totals"]["questions"] == 1 and report["totals"]["scored"] == 1
+    assert report["totals"]["must_cite_hit"] == 2 and report["totals"]["must_cite_total"] == 2
+    assert report["totals"]["key_points_hit"] == 3 and report["totals"]["key_points_total"] == 3
+
+
+def test_generate_requires_essay_config_before_any_setup(tmp_path, monkeypatch, capsys):
+    for key in (*_LLM_ENV, *_ESSAY_ENV):
+        monkeypatch.delenv(key, raising=False)
+    sys.modules.pop("app", None)
+    called = []
+    monkeypatch.setattr(eval_essay, "_generate", lambda *a, **k: called.append((a, k)))
+    set_path = _write_set(tmp_path, [_item()])
+    with pytest.raises(SystemExit) as excinfo:
+        eval_essay.main(["--generate", "--set", str(set_path),
+                         "--out", str(tmp_path / "out"), "--db", str(tmp_path / "none.sqlite")])
+    assert excinfo.value.code == 2
+    err = capsys.readouterr().err
+    assert "RAG_LLM_API_KEY" in err
+    assert "RAG_ESSAY_MCP_URL" in err and "RAG_ESSAY_MCP_TOKEN" in err
+    assert not called
+    assert "app" not in sys.modules
 
 
 def test_eval_set_shape():

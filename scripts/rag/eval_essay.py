@@ -2,10 +2,13 @@
 """Score generate_essay output against the fixed essay set rag/essay_eval_set.jsonl.
 
 --essays DIR   read saved essays (<id>.json) and only score them; no model or network.
---generate     retrieve each question, call generate_essay, save essays to --out DIR, then score.
+--generate     retrieve each question through the Space essay path (space/app.py's
+               _search_turn with ESSAY_LAW_K), call generate_essay, save essays to
+               --out DIR, then score.
 
 Both modes write a JSON report (--report, default rag/essay_eval_report.json) with the
-run time, configured model name, ESSAY_SYSTEM_PROMPT sha256 and per-question + totalled scores.
+run time, configured provider model names, ESSAY_SYSTEM_PROMPT sha256 and per-question
++ totalled scores.
 """
 
 import argparse
@@ -19,17 +22,14 @@ import sys
 
 if __package__:
     from .answer import (ARTICLE_PATTERN, ESSAY_SYSTEM_PROMPT, TO_ASCII_DIGITS,
-                         essay_enabled, generate_essay)
-    from .retrieval import (Retriever, add_search_arguments, load_reranker,
-                            parse_search_args, search_arguments)
+                         _chat_providers, essay_enabled, generate_essay)
+    from .retrieval import last_named_law, law_aliases
 else:
     from answer import (ARTICLE_PATTERN, ESSAY_SYSTEM_PROMPT, TO_ASCII_DIGITS,
-                        essay_enabled, generate_essay)
-    from retrieval import (Retriever, add_search_arguments, load_reranker,
-                           parse_search_args, search_arguments)
+                        _chat_providers, essay_enabled, generate_essay)
+    from retrieval import last_named_law, law_aliases
 
 ROOT = Path(__file__).resolve().parents[2]
-ESSAY_LAW_K = 8  # 與 space/app.py 的 ESSAY_LAW_K 一致
 
 
 def _load_json(path):
@@ -38,11 +38,15 @@ def _load_json(path):
 
 LAW_NAMES = sorted(_load_json(ROOT / "rag" / "law_list.json"), key=len, reverse=True)
 SIMPLIFIED_CHARS = {key for key in _load_json(ROOT / "rag" / "simplified_chars.json") if len(key) == 1}
+LAW_ALIASES = law_aliases()
+_LAW_RESOLVE_NAMES = frozenset((*LAW_NAMES, *LAW_ALIASES.values()))
 
 _ARTICLE_SRC = r"第\s*\d+\s*條(?:\s*之\s*\d+)?"
 _LAW_SUFFIX = r"(?:法|條例|通則|規則|規程|辦法|細則|標準|準則|綱要|要點|條文)"
 _LAW_NAME_SRC = r"[^\s　，。；：、？！「」（）()《》〈〉【】]{2,30}?" + _LAW_SUFFIX
-_MENTION_SRC = "|".join(re.escape(name) for name in LAW_NAMES)
+_MENTION_SRC = "|".join(
+    re.escape(name)
+    for name in (*LAW_NAMES, *sorted(LAW_ALIASES, key=lambda alias: (-len(alias), alias))))
 # 「同法」「本法」也結尾於「法」：具名法規分支會把它們吃掉，故以 lookbehind 排除。
 _EVENT = re.compile(
     rf"(?P<same>同法|本法)\s*(?P<art2>{_ARTICLE_SRC})"
@@ -90,13 +94,16 @@ def _must_cite(text, entries):
     for found in _EVENT.finditer(_scan_text(text)):
         if found.group("law") is not None:
             raw = found.group("law")
-            current = next((law for law, _ in targets if law and law in raw), re.sub(r"\s", "", raw))
+            current = (next((law for law, _ in targets if law and law in raw), None)
+                       or last_named_law(raw, _LAW_RESOLVE_NAMES, LAW_ALIASES)
+                       or re.sub(r"\s", "", raw))
             law, article = current, found.group("art1")
         elif found.group("same") is not None or found.group("bare") is not None:
             law = current
             article = found.group("art2") or found.group("bare")
-        else:  # a corpus law name mentioned without an article updates the current law
-            current = found.group("mention")
+        else:  # a law named without an article (full name or 簡稱) updates the current law
+            mention = found.group("mention")
+            current = LAW_ALIASES.get(mention, mention)
             continue
         key = _article_key(article)
         for index, (target_law, target_key) in enumerate(targets):
@@ -194,19 +201,15 @@ def _score_dir(items, directory):
 
 def _generate(items, args, out_dir):
     out_dir.mkdir(parents=True, exist_ok=True)
+    # 與 Space 同一條擬答檢索路徑；space/app.py 依賴 torch/gradio，只在 --generate 才延遲匯入
+    sys.path.insert(0, str(ROOT / "space"))
+    import app
+    app.initialize(args.db)
     essays, errors = {}, {}
-    retriever = Retriever(args.db, device=args.device)
     try:
-        options = search_arguments(args)
-        if getattr(args, "use_reranker", False):
-            options["reranker"] = load_reranker(args.device)
-        law_options = {key: options[key] for key in (
-            "keyword_weight", "vector_weight", "rrf_k", "candidates", "expand_abbreviations")}
-        law_options["min_vector_score"] = args.law_min_vector_score
         for item in items:
-            results = retriever.search(item["question"], k=args.k, mode=args.mode, **options)
-            laws = retriever.search_laws(item["question"], k=args.law_k, **law_options) if args.law_k else []
-            result = generate_essay(item["question"], results, laws)
+            results, law_results, _, _ = app._search_turn(item["question"], laws=app.ESSAY_LAW_K)
+            result = generate_essay(item["question"], results, law_results)
             essay = result.get("essay") if isinstance(result, dict) else None
             if result.get("status") != "ok" or not isinstance(essay, dict):
                 errors[item["id"]] = result.get("reason") or result.get("status") or "unknown"
@@ -218,7 +221,9 @@ def _generate(items, args, out_dir):
             (out_dir / f"{item['id']}.json").write_text(
                 json.dumps(essay, ensure_ascii=False, indent=2), encoding="utf-8")
     finally:
-        retriever.close()
+        if app.retriever is not None:
+            app.retriever.close()
+        app.executor.shutdown(wait=True)
     return essays, errors
 
 
@@ -247,7 +252,8 @@ def _report(items, scores, errors, args):
         entries.append(entry)
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "model": os.environ.get("RAG_LLM_MODEL") or None,
+        # generate_essay 的回傳不含實際命中的 provider；這裡只記 _chat_providers 的嘗試順序
+        "models": [provider["model"] for provider in _chat_providers()],
         "prompt_sha256": hashlib.sha256(ESSAY_SYSTEM_PROMPT.encode("utf-8")).hexdigest(),
         "mode": "generate" if args.generate else "score",
         "set": str(args.set),
@@ -263,18 +269,15 @@ def main(argv=None):
                         help="固定測試集（jsonl）")
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--essays", type=Path, help="已存擬答目錄（<id>.json），只評分")
-    modes.add_argument("--generate", action="store_true", help="檢索並呼叫 generate_essay 產生擬答")
+    modes.add_argument("--generate", action="store_true",
+                       help="經 space/app.py 的擬答檢索路徑呼叫 generate_essay 產生擬答")
     parser.add_argument("--out", type=Path, help="--generate 的擬答輸出目錄")
     parser.add_argument("--report", type=Path, default=Path("rag/essay_eval_report.json"))
     parser.add_argument("--max-lines", type=int, default=44, help="答題紙行數上限")
-    parser.add_argument("--db", type=Path, default=Path("rag/index.sqlite"))
-    parser.add_argument("--mode", choices=("hybrid", "keyword", "vector"), default="hybrid")
-    parser.add_argument("-k", type=int, default=5)
-    parser.add_argument("--law-k", type=int, default=ESSAY_LAW_K, help="申論檢索的條文數（同 space/app.py ESSAY_LAW_K）")
-    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    add_search_arguments(parser)
+    parser.add_argument("--db", type=Path, default=Path("rag/index-bge-m3.sqlite"),
+                        help="--generate 交給 space/app.py initialize 的索引")
     try:
-        args = parse_search_args(parser, argv)
+        args = parser.parse_args(argv)
         items = _load_set(args.set)
         errors = {}
         if args.generate:
