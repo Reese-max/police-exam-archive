@@ -2688,7 +2688,7 @@ def test_essay_notes_reports_judgment_citations_missing_from_retrieved_titles(ev
 
     # 「依最高法院…」 matches its retrieved 「最高法院…」: the words before the court are not part of the number
     assert essay["unverified_judgments"] == [
-        "釋字第 999 號", "112 年憲判字第 2 號", "110 年度上訴字第 456 號"]
+        "釋字第 999 號", "112 年憲判字第 2 號", "臺灣高等法院 110 年度上訴字第 456 號"]
 
 
 def test_generate_essay_includes_injected_judgments_and_keeps_empty_prompt_unchanged(
@@ -3059,3 +3059,15 @@ def test_essay_notes_still_flag_unretrieved_hyphen_article(written):
              "sections": [{"id": "s1", "heading": "", "text": f"依刑事訴訟法{written}，得同意搜索。"}]}
     answer._essay_notes(essay, [law], answer.build_context([], [law]))
     assert essay["unverified_articles"] == ["第 131 條之 1"]
+
+
+def test_essay_notes_judgment_court_still_counts_and_bare_numbers_are_checked():
+    # a different court with the same year, type and number is another judgment; a citation without a court
+    # is still checked, and matches a retrieved judgment with that number
+    essay = {"title": "摘要", "note": "", "sections": [{"id": "s1", "heading": "", "text": (
+        "臺灣臺北地方法院110年度訴字第1號；依臺灣高雄地方法院110年度訴字第1號；"
+        "依110年度台上字第999號判決；參照110年度台上字第5號判決。")}]}
+    judgments = [{"title": "臺灣高雄地方法院 110 年度訴字第 1 號刑事判決"},
+                 {"title": "最高法院 110 年度台上字第 5 號刑事判決"}]
+    answer._essay_notes(essay, [], "", judgments=judgments)
+    assert essay["unverified_judgments"] == ["臺灣臺北地方法院 110 年度訴字第 1 號", "110 年度台上字第 999 號"]

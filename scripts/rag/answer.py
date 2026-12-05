@@ -56,7 +56,7 @@ ARTICLE_PATTERN = re.compile(r"第\s*(\d+)\s*條(?:\s*之\s*(\d+))?")
 JUDGMENT_CITATION_PATTERN = re.compile(
     r"釋字\s*第\s*[0-9０-９]+\s*號"
     r"|[0-9０-９]+\s*年\s*憲判字\s*第\s*[0-9０-９]+\s*號"
-    r"|[\u4e00-\u9fff]{2,}(?:法院|法庭)\s*[0-9０-９]+\s*年度"
+    r"|(?:[\u4e00-\u9fff]{2,}(?:法院|法庭)\s*)?[0-9０-９]+\s*年度"
     r"\s*[\u4e00-\u9fffA-Za-z]+字\s*第\s*[0-9０-９]+\s*號")
 # Anywhere in the text: the model sometimes writes the marker and the text on one line.
 # "[補充]" anywhere (also "**[補充]**", "### [補充]", "[補充：]"); longer forms such as "[補充說明]"
@@ -1647,18 +1647,31 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         mark(f"export: {len(essay['files'])} files")
 
 
-def _normalized_judgment_citations(text):
+def _judgment_citations(text):
+    """(court, number) for each judgment citation; court is "" for 釋字／憲判字 or an abbreviated citation.
+
+    The court part may carry the words before it (「依最高法院…」), so courts are compared by suffix.
+    """
     digits = str.maketrans("０１２３４５６７８９", "0123456789")
-    citations = set()
+    found = []
     for match in JUDGMENT_CITATION_PATTERN.findall(str(text).translate(digits)):
         compact = re.sub(r"\s+", "", match)
-        compact = re.sub(r"釋字第(\d+)號", r"釋字第 \1 號", compact)
-        compact = re.sub(r"(\d+)年憲判字第(\d+)號", r"\1 年憲判字第 \2 號", compact)
-        # the regex also takes the words before the court (「依最高法院…」): compare year, case type and number only
-        compact = re.sub(r"^.*(?:法院|法庭)(\d+)年度", r"\1 年度", compact)
-        compact = re.sub(r"字第(\d+)號", r"字第 \1 號", compact)
-        citations.add(compact)
-    return citations
+        court, number = "", compact
+        split = re.match(r"(.*(?:法院|法庭))(\d+年度.*)", compact)
+        if split:
+            court, number = split.groups()
+        number = re.sub(r"釋字第(\d+)號", r"釋字第 \1 號", number)
+        number = re.sub(r"(\d+)年憲判字第(\d+)號", r"\1 年憲判字第 \2 號", number)
+        number = re.sub(r"^(\d+)年度", r"\1 年度", number)
+        number = re.sub(r"字第(\d+)號", r"字第 \1 號", number)
+        found.append((court, number))
+    return found
+
+
+def _same_judgment(cited, retrieved):
+    (court, number), (known_court, known_number) = cited, retrieved
+    return number == known_number and (not court or not known_court
+                                       or court.endswith(known_court) or known_court.endswith(court))
 
 
 def _essay_notes(essay, laws, context, *, judgments=()):
@@ -1692,15 +1705,14 @@ def _essay_notes(essay, laws, context, *, judgments=()):
             if len(unverified) >= 10:
                 break
     essay["unverified_articles"] = unverified
-    verified_judgments = set().union(*(
-        _normalized_judgment_citations(" ".join(
-            str(item.get(key) or "") for key in ("title", "court", "date", "excerpt")))
-        for item in judgments if isinstance(item, dict))) if judgments else set()
+    retrieved = [citation for item in judgments if isinstance(item, dict)
+                 for citation in _judgment_citations(" ".join(
+                     str(item.get(key) or "") for key in ("title", "court", "date", "excerpt")))]
     unverified = []
-    for citation in JUDGMENT_CITATION_PATTERN.findall(full_text):
-        normalized = _normalized_judgment_citations(citation)
-        if not normalized.issubset(verified_judgments):
-            formatted = next(iter(normalized))
+    for cited in _judgment_citations(full_text):
+        if not any(_same_judgment(cited, known) for known in retrieved):
+            court = re.sub(r"^(?:依據|依|參照|參|見|按|如|據)+", "", cited[0])
+            formatted = f"{court} {cited[1]}" if court else cited[1]
             if formatted not in unverified:
                 unverified.append(formatted)
             if len(unverified) >= 10:
