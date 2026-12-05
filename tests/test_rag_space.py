@@ -2560,8 +2560,9 @@ def test_enabled_essay_path_uses_question_and_renders_sources_and_warning(app, m
     monkeypatch.setattr(app, "essay_enabled", lambda: True)
     generated = []
 
-    def generate(query, results, laws, *, history=()):
+    def generate(query, results, laws, *, history=(), progress=None):
         generated.append((query, results, laws, history))
+        progress({"title": "初稿標題", "sections": [{"id": "s1", "heading": "", "text": "初稿內容。"}]})
         return _space_essay_result(unverified=["第 8 條"])
 
     monkeypatch.setattr(app, "generate_essay", generate)
@@ -2571,6 +2572,10 @@ def test_enabled_essay_path_uses_question_and_renders_sources_and_warning(app, m
     assert [query for query, _ in searched] == ["警察得否查證身分？"]
     assert generated[0][0] == "警察得否查證身分？"
     assert "正在撰寫申論擬答並排版，通常需要 1–2 分鐘" in updates[0][0][-1]["content"]
+    # #194: the first draft shows before layout polishing finishes, then the final answer replaces it
+    preview = [update[0][-1]["content"] for update in updates if "初稿完成" in update[0][-1]["content"]]
+    assert len(preview) == 1 and "初稿標題" in preview[0] and "初稿內容。" in preview[0]
+    assert "初稿完成" not in answer_text
     assert "申論擬答" in answer_text
     assert "**一、核心說明**" in answer_text and "依檢索資料回答。" in answer_text
     assert "共 32 行、2 頁，尚餘 12 行" in answer_text
@@ -2755,6 +2760,60 @@ def test_essay_download_urls_are_encoded_and_model_text_is_safe(app, monkeypatch
     assert rendered.index("[下載 PDF]") < rendered.index("[下載 Word]")
     assert "http://evil.example" not in rendered and "](http://evil.example)" not in rendered
     assert "x" in rendered and "&lt;script&gt;" in rendered and "<script>" not in rendered
+
+
+def test_chat_essay_reply_shows_deduped_exam_history(app, monkeypatch):
+    results, _ = _chat_evidence()
+    results = [
+        {"low_confidence": False, "citations": [
+            {"year": 112, "category": "刑事警察"},
+            {"year": 106, "category": "行政警察"},
+            {"year": 112, "category": "刑事警察"},
+            {"year": 109, "subject": "警察法規"},
+            {"year": 110},
+        ]},
+        {"low_confidence": True, "citations": [{"year": 115, "category": "外事警察"}]},
+        {"low_confidence": False, "citations": [
+            {"year": 107, "category": "&lt;script&gt;"},
+            {"year": 111, "category": "行政警察"},
+        ]},
+    ]
+    _set_chat_search(app, monkeypatch, results, [])
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "generate_essay", lambda *args, **kwargs: _space_essay_result())
+
+    _, messages = _run_chat(app, "申論題：測試題目")
+    rendered = messages[1]["content"]  # the essay reply; a payload message follows it
+
+    assert rendered.startswith("相近考題：106 年行政警察、107 年&amp;lt;script&amp;gt;、109 年警察法規、110 年、111 年行政警察…，共 6 次")
+    assert "115 年外事警察" not in rendered
+    assert "&amp;lt;script&amp;gt;" in rendered
+
+
+@pytest.mark.parametrize("results", [
+    [],
+    [{"low_confidence": True, "citations": [{"year": 112, "category": "刑事警察"}]}],
+])
+def test_chat_essay_reply_hides_exam_history_without_confident_matches(app, monkeypatch, results):
+    _set_chat_search(app, monkeypatch, results, [])
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "generate_essay", lambda *args, **kwargs: _space_essay_result())
+
+    _, messages = _run_chat(app, "申論題：測試題目")
+
+    assert not messages[1]["content"].startswith("相近考題：")
+
+
+def test_chat_general_answer_does_not_show_exam_history(app, monkeypatch):
+    results, laws = _chat_evidence()
+    _set_chat_search(app, monkeypatch, results, laws)
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *args, **kwargs: {
+        "status": "ok", "grounded": "一般回答", "supplement": "",
+        "citations": [], "invalid_citations": []})
+
+    _, messages = _run_chat(app, "一般問題")
+
+    assert "相近考題：" not in messages[-2]["content"]
 
 
 def test_essay_reply_keeps_one_numbered_item_per_line(app):
@@ -3124,7 +3183,7 @@ def test_chat_revision_calls_revise_essay_and_lists_changed(app, monkeypatch):
     assert searched[0][0] == "試述臨檢之要件"  # re-retrieved with the original question
     assert "正在修改擬答並重新排版…" in updates[0][0][-1]["content"]
     answer_text = messages[-2]["content"]
-    assert answer_text.startswith("已修改：二、結論")
+    assert answer_text.startswith("相近考題：115 年行政警察，共 1 次\n\n已修改：二、結論")
     assert "擬答編號：ans_abc-1." in answer_text
     assert messages[-1]["metadata"]["title"] == "檢索到的考題與條文（1 題、1 條）"
 
@@ -3182,3 +3241,11 @@ def test_chat_follow_up_without_valid_token_stays_normal_chat(app, monkeypatch):
     _, messages = _run_chat(app, "第二節寫短一點", history)
 
     assert "一般回答" in messages[-2]["content"]
+
+
+def test_essay_exam_history_counts_old_and_new_track_names_once(app):
+    # rag/source_map.json catalogues 106 行政警察 and 行政警察學系 as the same exam PDF
+    results = [{"low_confidence": False, "citations": [
+        {"year": 106, "category": "行政警察"}, {"year": 106, "category": "行政警察學系"},
+        {"year": 108, "category": "公共安全學系社安組"}, {"year": 108, "category": "社安組"}]}]
+    assert app._essay_exam_history(results) == "相近考題：106 年行政警察、108 年公共安全，共 2 次"
