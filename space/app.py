@@ -1875,7 +1875,7 @@ def chat(message, history, fresh=False):
                     break
                 continue
             messages[-1] = {"role": "assistant", "content":
-                            "✍️ 初稿完成，正在排版與檢查（約再 1 分鐘），內容可能再調整：\n\n" + _essay_reply(draft)}
+                            "✍️ 初稿完成，正在排版與檢查（通常再 1–3 分鐘），內容可能再調整：\n\n" + _essay_reply(draft)}
             yield list(messages), ""
         answer_result = pending.result()
     else:

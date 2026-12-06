@@ -1529,6 +1529,7 @@ def test_generate_essay_creates_and_exports_and_filters_urls_and_secrets(
     assert "lineTargets" not in calls[1][1]
     assert "以 700 字為上限" in result_prompt and "每行約 21 個全形字" in result_prompt
     assert "各自成段" in result_prompt and "{guide}" not in result_prompt
+    assert "lines × 14 字" in result_prompt and "{cap}" not in result_prompt
     assert calls[3][1]["expectedVersion"] == 1
     assert result["essay"]["files"] == [
         {"format": "pdf", "url": "https://files.example/answer.pdf"},
@@ -1638,6 +1639,7 @@ def test_generate_essay_compresses_overflow_and_exports_with_new_version(
         "load_exam_paper", "create_answer", "check_layout", "write_answer", "check_layout", "export_answer"]
     system = client.calls[0][0][0]["content"]
     assert "初稿控制在 650–700 字" in system and "每行約 16 個全形字" in system
+    assert "lines × 10 字" in system
     assert "全程使用繁體中文" in system  # the sheet font has no simplified glyphs
     # live drafts ran 44–62 lines on a 44-line sheet before the revisions even added wording
     assert "各節合計等於 44；" in system
