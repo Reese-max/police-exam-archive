@@ -1375,6 +1375,43 @@ def test_single_essay_subquery_preserves_original_search(app):
     assert calls[0][1]["min_vector_score"] == 0.47
 
 
+def test_essay_laws_follow_articles_a_hit_applies(app, monkeypatch):
+    hit = {"law_name": "刑事訴訟法", "article_no": "第43-1條",
+           "content": "第四十一條、第四十二條之規定，於司法警察行搜索時，準用之。"}
+    pointed = {"刑事訴訟法第41條": {"law_name": "刑事訴訟法", "article_no": "第41條", "content": "訊問…筆錄"},
+               "刑事訴訟法第42條": {"law_name": "刑事訴訟法", "article_no": "第42條", "content": "搜索…筆錄"}}
+    app.retriever = type("Retriever", (), {
+        "search_laws": lambda self, text, **kwargs: [pointed[text]] if text in pointed else [hit],
+    })()
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("刑事訴訟法",))
+
+    actual = app._search_essay_laws("搜索紀錄方式", 8, {})
+
+    assert [law["article_no"] for law in actual] == ["第43-1條", "第41條", "第42條"]
+    assert [law["rank"] for law in actual[1:]] == [2, 3]
+
+
+@pytest.mark.parametrize(("content", "expected"), [
+    # 民事訴訟法 is not indexed: its articles are skipped, never fetched from the source law
+    ("民事訴訟法第四十八條、第四十九條之規定，於本節準用之。", ["第36條"]),
+    ("本法第四十八條之規定，於本節準用之。", ["第36條", "第48條"]),
+    ("依中華民國刑法規定處罰者，第四十八條之規定不適用之。", ["第36條"]),
+    # 刑事訴訟法第243條: paragraph 1 names 刑法, paragraph 2 applies the source law's own articles
+    ("刑法第一百十六條請求乃論之罪，得令知該管檢察官。\n第四十八條及第四十九條之規定，於外國政府之請求準用之。",
+     ["第36條", "第48條", "第49條"]),
+])
+def test_essay_laws_never_give_another_laws_articles_to_the_source_law(app, monkeypatch, content, expected):
+    hit = {"law_name": "行政訴訟法", "article_no": "第36條", "content": content}
+    pointed = {f"行政訴訟法第{n}條": {"law_name": "行政訴訟法", "article_no": f"第{n}條", "content": "…"}
+               for n in (48, 49)}
+    app.retriever = type("Retriever", (), {
+        "search_laws": lambda self, text, **kwargs: [pointed[text]] if text in pointed else [hit],
+    })()
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("行政訴訟法", "中華民國刑法"))
+
+    assert [law["article_no"] for law in app._search_essay_laws("準用", 8, {})] == expected
+
+
 def test_general_search_keeps_single_law_query(app):
     query = "試比較行政罰與刑罰之異同"
     law_calls = []

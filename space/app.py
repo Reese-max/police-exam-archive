@@ -1021,7 +1021,34 @@ def _search_essay_laws(query, k, law_options):
     target_laws.discard(None)
     rankings = [retriever.search_laws(
         item, k=k, min_vector_score=law_min_score, **law_options) for item in queries]
-    return rankings[0] if len(rankings) == 1 else _merge_essay_laws(rankings, k, target_laws)
+    found = rankings[0] if len(rankings) == 1 else _merge_essay_laws(rankings, k, target_laws)
+    extra = _essay_law_references(found, law_options)
+    return found + extra if extra else found
+
+
+def _essay_law_references(found, law_options, limit=4):
+    """Articles a top hit applies (「第四十一條、第四十二條之規定…準用之」): the essay may only cite what <data> holds."""
+    names, aliases = _essay_law_names(), _essay_law_aliases()
+    have = {(law.get("law_name"), law.get("article_no")) for law in found}
+    extra = []
+    for law in found[:3]:
+        source = law.get("law_name") or ""
+        content = re.sub(r"本法|同法", "", law.get("content") or "")  # in a paragraph naming no other law: the source
+        # a bare 「第41條」 in a paragraph (項) belongs to the source law. shortcut: a paragraph that names any
+        # law (民事訴訟法第48條, 刑法第116條) is skipped whole, since cited_articles would carry that law over
+        # to the bare numbers after it; resolve per-reference law scope if external articles are ever needed
+        others = [name for name in (*names, *aliases) if name != source and name not in source]
+        keys = [key for paragraph in content.split("\n")
+                if not _NAMED_LAW.search(paragraph) and not any(name in paragraph for name in others)
+                for key in cited_articles(f"{source}{paragraph}", names, aliases)]
+        for key in keys:
+            if key in have or len(extra) >= limit:
+                continue
+            hit = retriever.search_laws(f"{key[0]}{key[1]}", k=1, **law_options)
+            if hit and (hit[0].get("law_name"), hit[0].get("article_no")) == key:
+                extra.append({**hit[0], "rank": len(found) + len(extra) + 1})
+                have.add(key)
+    return extra
 
 
 def _names_law(query):
