@@ -547,9 +547,16 @@ class EssayServiceError(ValueError):
     CODES = ("ESSAY_VERSION_CONFLICT", "VERSION_CONFLICT", "INVALID_INPUT", "LAYOUT_INVALID", "LAYOUT_OVERFLOW",
              "EXPORT_FAILED", "ANSWER_NOT_FOUND", "TEMPLATE_NOT_FOUND", "IDEMPOTENCY_KEY_REUSED")
 
+    # the layout engine's fixed refusals (police-essay-mcp-widget src/layout.ts, src/font-subset.ts): only
+    # numbers and template wording, never answer text, so they may be logged to tell why a sheet was refused
+    LAYOUT_HINTS = (r"段落包含寬度 \d+ 欄的字元，但目前可用寬度只有 \d+ 欄", r"段落縮排總寬度必須小於模板欄寬",
+                    r"字型子集記憶體配置失敗")
+
     def __init__(self, detail):
         super().__init__("essay service error")
         self.code = next((code for code in self.CODES if re.search(rf"\b{code}\b", detail or "")), "unknown")
+        self.hint = next((match.group() for pattern in self.LAYOUT_HINTS
+                          if (match := re.search(pattern, detail or ""))), "")
 
 
 def _essay_call(name, arguments, *, post=None):
@@ -1922,13 +1929,13 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None, 
         except EssayServiceError as error:
             # a refusal stores nothing, so one retry cannot leave a duplicate; the line targets are only planning
             # hints and may be what was refused. A dropped connection is not retried: the answer may exist already.
-            mark(f"create failed: {error.code}")
+            mark(f"create failed: {error.code} {error.hint}".rstrip())
             create_arguments.pop("lineTargets", None)
             created = _essay_call("create_answer", create_arguments, post=post)
         answer_id, version, layout = _essay_state(created)
         essay["layout"] = _essay_limit_layout(layout, line_limit)
     except Exception as error:
-        mark(f"create failed: {getattr(error, 'code', 'unknown')}")
+        mark(f"create failed: {getattr(error, 'code', 'unknown')} {getattr(error, 'hint', '')}".rstrip())
         essay["note"] = "排版服務暫時無法使用，以下只有文字。"
     else:
         _essay_polish(essay, answer_id, version, messages=messages, draft=draft,
