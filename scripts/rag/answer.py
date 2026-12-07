@@ -550,7 +550,7 @@ class EssayServiceError(ValueError):
     # the layout engine's fixed refusals (police-essay-mcp-widget src/layout.ts, src/font-subset.ts): only
     # numbers and template wording, never answer text, so they may be logged to tell why a sheet was refused
     LAYOUT_HINTS = (r"段落包含寬度 \d+ 欄的字元，但目前可用寬度只有 \d+ 欄", r"段落縮排總寬度必須小於模板欄寬",
-                    r"字型子集記憶體配置失敗")
+                    r"字型子集記憶體配置失敗", r"稿紙字型缺字：\S")  # one character, from src/original-paper.ts
 
     def __init__(self, detail):
         super().__init__("essay service error")
@@ -983,8 +983,22 @@ def _essay_clean(value):
     return _chat_redact(value, _essay_keys())
 
 
+# the 165 sheet font (教育部標準楷書 5.1) has no superscript or subscript digits, ↔, ⇒ or ⊂, and the sheet
+# service refuses a missing glyph, so a calculation answer (log₂, 10⁶) went out without a sheet
+_SHEET_SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+_SHEET_SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+_SHEET_SYMBOLS = str.maketrans({"↔": "←→", "⇒": "→", "⊂": "屬於"})
+
+
+def _sheet_text(text):
+    text = re.sub(f"[{_SHEET_SUPERSCRIPTS}]+",
+                  lambda match: "^" + match.group().translate(str.maketrans(_SHEET_SUPERSCRIPTS, "0123456789")), text)
+    return text.translate(_SHEET_SUBSCRIPTS).translate(_SHEET_SYMBOLS)
+
+
 def _essay_sheet_sections(sections):
-    return [{"id": item["id"], "heading": item["heading"], "text": item["text"]} for item in sections]
+    return [{"id": item["id"], "heading": _sheet_text(item["heading"]), "text": _sheet_text(item["text"])}
+            for item in sections]
 
 
 def _parse_essay(text):
