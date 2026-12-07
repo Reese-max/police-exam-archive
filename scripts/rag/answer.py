@@ -521,6 +521,8 @@ def _chat_providers():
          "model": env.get("RAG_LLM_FALLBACK_MODEL", "gpt-6-luna"),
          "reasoning_effort": env.get("RAG_LLM_FALLBACK_REASONING_EFFORT", "low")},
     ]
+    if env.get("RAG_LLM_FALLBACK_FIRST") == "1":  # swap the order without moving keys between secrets
+        providers.reverse()
     return [provider for provider in providers if provider["api_key"]]
 
 

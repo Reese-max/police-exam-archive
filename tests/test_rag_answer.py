@@ -612,6 +612,18 @@ def test_chat_falls_back_to_second_provider_when_primary_fails(evidence, monkeyp
     assert "backup-key" not in json.dumps(client.calls[1][0], ensure_ascii=False)
 
 
+def test_fallback_first_swaps_provider_order(evidence, monkeypatch):
+    _fallback_env(monkeypatch)
+    monkeypatch.setenv("RAG_LLM_FALLBACK_FIRST", "1")
+    client = SequenceClient(_rate_limited(), "依考題可知。[題1]")
+
+    result = answer.generate_chat_answer("查詢", *evidence, client=client)
+
+    assert result["status"] == "ok"
+    assert [call[1]["api_key"] for call in client.calls] == ["backup-key", "primary-key"]
+    assert client.calls[0][1]["model"] == "backup-model"
+
+
 def test_fallback_use_is_logged_without_keys_or_user_text(evidence, monkeypatch, capsys):
     _fallback_env(monkeypatch)
 
