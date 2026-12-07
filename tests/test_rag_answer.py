@@ -612,6 +612,18 @@ def test_chat_falls_back_to_second_provider_when_primary_fails(evidence, monkeyp
     assert "backup-key" not in json.dumps(client.calls[1][0], ensure_ascii=False)
 
 
+def test_fallback_first_swaps_provider_order(evidence, monkeypatch):
+    _fallback_env(monkeypatch)
+    monkeypatch.setenv("RAG_LLM_FALLBACK_FIRST", "1")
+    client = SequenceClient(_rate_limited(), "依考題可知。[題1]")
+
+    result = answer.generate_chat_answer("查詢", *evidence, client=client)
+
+    assert result["status"] == "ok"
+    assert [call[1]["api_key"] for call in client.calls] == ["backup-key", "primary-key"]
+    assert client.calls[0][1]["model"] == "backup-model"
+
+
 def test_fallback_use_is_logged_without_keys_or_user_text(evidence, monkeypatch, capsys):
     _fallback_env(monkeypatch)
 
@@ -3196,6 +3208,32 @@ def test_generate_essay_draft_effort_is_configurable_and_reports_the_draft(
     # a failing preview callback never fails the essay
     assert efforts[0] == expected and result["status"] == "ok"
     assert len(previews) == 1 and previews[0]["sections"] == result["essay"]["sections"]
+
+
+@pytest.mark.parametrize(("fallback_effort", "expected"), [("high", "medium"), ("", "")])
+def test_fallback_first_draft_effort_goes_to_the_fallback_and_keeps_an_empty_one(
+        monkeypatch, evidence, fallback_effort, expected):
+    _enable_essay(monkeypatch)
+    monkeypatch.setenv("RAG_LLM_FALLBACK_API_KEY", "backup-key")
+    monkeypatch.setenv("RAG_LLM_FALLBACK_FIRST", "1")
+    monkeypatch.setenv("RAG_LLM_FALLBACK_REASONING_EFFORT", fallback_effort)
+    monkeypatch.delenv("RAG_ESSAY_DRAFT_REASONING_EFFORT", raising=False)
+    calls = []
+
+    def fake_complete(messages, *, reasoning_effort=None, api_key=None, **kwargs):
+        calls.append((api_key, reasoning_effort))
+        return {"choices": [{"message": {"content": _essay_json()}}]}
+
+    def post(url, payload, headers, timeout):
+        name = json.loads(payload)["params"]["name"]
+        structured = ({"files": []} if name == "export_answer" else
+                      _essay_check_response(total=43) if name == "check_layout" else
+                      _essay_state_response(fits=True, total=43))
+        return "application/json", _mcp_body(structured)
+
+    monkeypatch.setattr(answer, "_http_complete", fake_complete)
+    assert answer.generate_essay("申論題", *evidence, post=post)["status"] == "ok"
+    assert calls[0] == ("backup-key", expected)
 
 
 @pytest.mark.parametrize("written", ["第131條之1", "第131-1條", "第１３１－１條"])
