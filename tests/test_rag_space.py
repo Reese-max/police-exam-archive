@@ -1395,6 +1395,10 @@ def test_essay_laws_follow_articles_a_hit_applies(app, monkeypatch):
     # 民事訴訟法 is not indexed: its articles are skipped, never fetched from the source law
     ("民事訴訟法第四十八條、第四十九條之規定，於本節準用之。", ["第36條"]),
     ("本法第四十八條之規定，於本節準用之。", ["第36條", "第48條"]),
+    ("依中華民國刑法規定處罰者，第四十八條之規定不適用之。", ["第36條"]),
+    # 刑事訴訟法第243條: paragraph 1 names 刑法, paragraph 2 applies the source law's own articles
+    ("刑法第一百十六條請求乃論之罪，得令知該管檢察官。\n第四十八條及第四十九條之規定，於外國政府之請求準用之。",
+     ["第36條", "第48條", "第49條"]),
 ])
 def test_essay_laws_never_give_another_laws_articles_to_the_source_law(app, monkeypatch, content, expected):
     hit = {"law_name": "行政訴訟法", "article_no": "第36條", "content": content}
@@ -1403,7 +1407,7 @@ def test_essay_laws_never_give_another_laws_articles_to_the_source_law(app, monk
     app.retriever = type("Retriever", (), {
         "search_laws": lambda self, text, **kwargs: [pointed[text]] if text in pointed else [hit],
     })()
-    monkeypatch.setattr(app, "_essay_law_names", lambda: ("行政訴訟法",))
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("行政訴訟法", "中華民國刑法"))
 
     assert [law["article_no"] for law in app._search_essay_laws("準用", 8, {})] == expected
 
