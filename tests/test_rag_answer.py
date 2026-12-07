@@ -3201,6 +3201,32 @@ def test_generate_essay_draft_effort_is_configurable_and_reports_the_draft(
     assert len(previews) == 1 and previews[0]["sections"] == result["essay"]["sections"]
 
 
+@pytest.mark.parametrize(("fallback_effort", "expected"), [("high", "medium"), ("", "")])
+def test_fallback_first_draft_effort_goes_to_the_fallback_and_keeps_an_empty_one(
+        monkeypatch, evidence, fallback_effort, expected):
+    _enable_essay(monkeypatch)
+    monkeypatch.setenv("RAG_LLM_FALLBACK_API_KEY", "backup-key")
+    monkeypatch.setenv("RAG_LLM_FALLBACK_FIRST", "1")
+    monkeypatch.setenv("RAG_LLM_FALLBACK_REASONING_EFFORT", fallback_effort)
+    monkeypatch.delenv("RAG_ESSAY_DRAFT_REASONING_EFFORT", raising=False)
+    calls = []
+
+    def fake_complete(messages, *, reasoning_effort=None, api_key=None, **kwargs):
+        calls.append((api_key, reasoning_effort))
+        return {"choices": [{"message": {"content": _essay_json()}}]}
+
+    def post(url, payload, headers, timeout):
+        name = json.loads(payload)["params"]["name"]
+        structured = ({"files": []} if name == "export_answer" else
+                      _essay_check_response(total=43) if name == "check_layout" else
+                      _essay_state_response(fits=True, total=43))
+        return "application/json", _mcp_body(structured)
+
+    monkeypatch.setattr(answer, "_http_complete", fake_complete)
+    assert answer.generate_essay("申論題", *evidence, post=post)["status"] == "ok"
+    assert calls[0] == ("backup-key", expected)
+
+
 @pytest.mark.parametrize("written", ["第131條之1", "第131-1條", "第１３１－１條"])
 def test_essay_notes_accept_hyphen_numbered_retrieved_article(written):
     # laws.jsonl writes added articles as 「第131-1條」; the essay prompt asks for 「第131條之1」
