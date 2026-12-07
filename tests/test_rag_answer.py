@@ -2017,7 +2017,9 @@ def test_generate_essay_keeps_fit_content_fix_through_overflow_until_loop_end(mo
             else:
                 structured = _essay_check_response(fits=current["total"] <= 44,
                                                    overflow=max(current["total"] - 44, 0),
-                                                   total=current["total"], version=current["version"])
+                                                   total=current["total"], version=current["version"],
+                                                   notes=["結構提醒：第一節缺少中標。"]
+                                                   if current["text"] in (trimmed_text, fit_text) else ())
         return "application/json", _mcp_body(structured)
 
     result = answer.generate_essay("申論題", *evidence, client=client, post=post)
@@ -2448,33 +2450,23 @@ def test_generate_essay_asks_the_model_to_fix_content_written_under_the_wrong_ar
         assert result["essay"]["note"] == "第 1 節有段落寫在第 7 條之下，用語卻較接近警察職權行使法第8條，請對照原文。"
 
 
-def test_generate_essay_asks_a_short_answer_to_use_the_sheet(monkeypatch, evidence):
+def test_generate_essay_does_not_expand_a_short_answer_that_fits(monkeypatch, evidence):
+    # essay MCP rule 12: no expanding to fill the sheet; a fitting draft with spare lines goes out as is
     _enable_essay(monkeypatch)
-    ticks = iter([0.0])  # 100 s in: past the 90 s polish budget, a short answer still gets its revision
-    monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: next(ticks, 100.0)))
-    client = SequenceClient(_essay_json(), _essay_json(text="依檢索資料說明核心理由，並補上要件與涵攝。"))
+    client = SequenceClient(_essay_json())
     names = []
 
     def post(url, payload, headers, timeout):
         name = json.loads(payload)["params"]["name"]
         names.append(name)
-        written = "write_answer" in names
-        structured = {"export_answer": {"files": []}, "create_answer": _essay_state_response(total=39),
-                      "write_answer": _essay_state_response(version=2, total=43)}.get(
-            name, _essay_check_response(version=2, total=43) if written else _essay_check_response(
-                total=39, notes=["還可再寫 5 行；若要寫滿兩頁，可擴充論述最核心的區塊。"]))
+        structured = {"export_answer": {"files": []}, "create_answer": _essay_state_response(total=30)}.get(
+            name, _essay_check_response(total=30, notes=["還可再寫 14 行；若要寫滿兩頁，可擴充論述最核心的區塊。"]))
         return "application/json", _mcp_body(structured)
 
     result = answer.generate_essay("申論題", *evidence, client=client, post=post)
 
-    request = client.calls[1][0][-1]["content"]
-    assert "共 39 行，答題紙容量 44 行，尚餘 5 行。" in request and "請壓縮" not in request
-    assert "還可再寫 5 行；若要寫滿兩頁，可擴充論述最核心的區塊。站主要求尚餘不超過 2 行：請補寫 3–5 行（約 76 字）" in request
-    assert "以新增簡短的重點項補足" in request and "不把既有重點項寫長" in request
-    assert names == ["load_exam_paper", "create_answer", "check_layout", "write_answer", "check_layout",
-                     "export_answer"]
-    assert result["essay"]["layout"]["remainingLines"] == 1
-    assert "補上要件與涵攝" in result["essay"]["sections"][0]["text"]
+    assert len(client.calls) == 1 and "write_answer" not in names
+    assert result["status"] == "ok" and result["essay"]["layout"]["fits"] is True
 
 
 def test_generate_essay_exports_a_fitting_answer_without_revision_when_already_slow(
@@ -2527,38 +2519,6 @@ def test_generate_essay_keeps_trimming_an_overflow_until_420_seconds(
     assert ("write_answer" in names) is revised
     assert result["essay"]["layout"]["fits"] is revised
     assert ("export_answer" in names) is revised
-
-
-def test_generate_essay_gets_a_fourth_revision_after_trimming_and_filling_overshoot(monkeypatch, evidence):
-    _enable_essay(monkeypatch)
-    # A fitting version is retained for end-of-loop recovery, not forced back during revisions.
-    totals = {"第 0 版。": 50, "第 1 版。": 40, "第 2 版。": 49, "第 3 版。": 46, "第 4 版。": 43}
-    client = SequenceClient(*[_essay_json(text=f"第 {n} 版。") for n in range(5)])
-    writes = []
-    current = {"total": 50, "version": 1}
-
-    def post(url, payload, headers, timeout):
-        request = json.loads(payload)["params"]
-        name, arguments = request["name"], request["arguments"]
-        if name == "export_answer":
-            return "application/json", _mcp_body({"files": []})
-        if name == "write_answer":
-            text = arguments["sections"][0]["text"]
-            writes.append(text)
-            current["total"] = totals[text]
-            current["version"] += 1
-        total = current["total"]
-        maker = _essay_check_response if name == "check_layout" else _essay_state_response
-        return "application/json", _mcp_body(maker(fits=total <= 44, overflow=max(total - 44, 0), total=total,
-                                                   version=current["version"]))
-
-    result = answer.generate_essay("申論題", *evidence, client=client, post=post)
-
-    assert writes == ["第 1 版。", "第 2 版。", "第 3 版。", "第 4 版。"]
-    assert "第 3 版。" in client.calls[4][0][-2]["content"]
-    assert "第 1 版。" not in client.calls[4][0][-2]["content"]
-    assert result["essay"]["layout"]["remainingLines"] == 1
-    assert result["essay"]["sections"][0]["text"] == "第 4 版。"
 
 
 def test_generate_essay_recovers_when_the_sheet_service_refuses_a_revision(monkeypatch, evidence, capsys):
@@ -2743,7 +2703,7 @@ def test_generate_essay_drafts_from_the_mcp_draft_prompt_verbatim(monkeypatch, e
     assert answer.generate_essay("申論題", *evidence, post=post)["status"] == "ok"
     assert "站內拼接規則" not in systems[0]
     assert "主 MCP" in systems[0] and "【申論寫作規則】規則甲\n先審題擬綱：起草乙" in systems[0]
-    assert "請回答申論題" not in systems[0]
+    assert "請回答申論題" not in systems[0] and "分層與去重" in systems[0]
 
 
 def test_generate_essay_retries_one_malformed_draft(monkeypatch, evidence):
