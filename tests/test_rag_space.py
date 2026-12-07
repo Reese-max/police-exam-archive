@@ -1391,6 +1391,23 @@ def test_essay_laws_follow_articles_a_hit_applies(app, monkeypatch):
     assert [law["rank"] for law in actual[1:]] == [2, 3]
 
 
+@pytest.mark.parametrize(("content", "expected"), [
+    # 民事訴訟法 is not indexed: its articles are skipped, never fetched from the source law
+    ("民事訴訟法第四十八條、第四十九條之規定，於本節準用之。", ["第36條"]),
+    ("本法第四十八條之規定，於本節準用之。", ["第36條", "第48條"]),
+])
+def test_essay_laws_never_give_another_laws_articles_to_the_source_law(app, monkeypatch, content, expected):
+    hit = {"law_name": "行政訴訟法", "article_no": "第36條", "content": content}
+    pointed = {f"行政訴訟法第{n}條": {"law_name": "行政訴訟法", "article_no": f"第{n}條", "content": "…"}
+               for n in (48, 49)}
+    app.retriever = type("Retriever", (), {
+        "search_laws": lambda self, text, **kwargs: [pointed[text]] if text in pointed else [hit],
+    })()
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("行政訴訟法",))
+
+    assert [law["article_no"] for law in app._search_essay_laws("準用", 8, {})] == expected
+
+
 def test_general_search_keeps_single_law_query(app):
     query = "試比較行政罰與刑罰之異同"
     law_calls = []

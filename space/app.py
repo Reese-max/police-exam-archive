@@ -1032,7 +1032,12 @@ def _essay_law_references(found, law_options, limit=4):
     have = {(law.get("law_name"), law.get("article_no")) for law in found}
     extra = []
     for law in found[:3]:
-        for key in cited_articles(f"{law.get('law_name') or ''}{law.get('content') or ''}", names, aliases):
+        source = law.get("law_name") or ""
+        content = re.sub(r"本法|同法", source, law.get("content") or "")
+        # a bare 「第41條」 belongs to the source law; one after another law's name (民事訴訟法第48條) must not
+        # inherit it, and cited_articles only resolves indexed laws, so an unindexed one is skipped
+        text = content if _NAMED_LAW.search(content) else f"{source}{content}"
+        for key in cited_articles(text, names, aliases):
             if key in have or len(extra) >= limit:
                 continue
             hit = retriever.search_laws(f"{key[0]}{key[1]}", k=1, **law_options)
