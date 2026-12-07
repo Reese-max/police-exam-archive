@@ -987,7 +987,7 @@ def _essay_clean(value):
 # service refuses a missing glyph, so a calculation answer (log₂, 10⁶) went out without a sheet
 _SHEET_SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 _SHEET_SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
-_SHEET_SYMBOLS = str.maketrans({"↔": "←→", "⇒": "→", "⊂": "屬於"})
+_SHEET_SYMBOLS = str.maketrans({"↔": "←→", "⇒": "→", "⊂": "包含於"})
 
 
 def _sheet_text(text):

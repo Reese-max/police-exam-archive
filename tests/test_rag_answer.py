@@ -2586,7 +2586,7 @@ def test_essay_service_error_keeps_only_the_layout_engines_fixed_refusals(detail
 def test_sheet_sections_use_only_characters_the_165_font_has():
     sections = [{"id": "s1", "heading": "二、Shannon公式⇒容量：", "text": "C＝10⁶log₂(1＋S/N)，S/N＝10²，A⊂B、A↔B。", "lines": 3}]
     assert answer._essay_sheet_sections(sections) == [
-        {"id": "s1", "heading": "二、Shannon公式→容量：", "text": "C＝10^6log2(1＋S/N)，S/N＝10^2，A屬於B、A←→B。"}]
+        {"id": "s1", "heading": "二、Shannon公式→容量：", "text": "C＝10^6log2(1＋S/N)，S/N＝10^2，A包含於B、A←→B。"}]
 
 
 @pytest.mark.parametrize(("elapsed", "expected"), [(100.0, 180.0), (400.0, 30.0)])
