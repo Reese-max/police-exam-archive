@@ -1636,7 +1636,7 @@ def test_generate_essay_compresses_overflow_and_exports_with_new_version(
     result = answer.generate_essay("申論題", *evidence, client=client, post=post)
 
     assert [name for name, _ in calls] == [
-        "load_exam_paper", "create_answer", "check_layout", "write_answer", "check_layout", "export_answer"]
+        "load_exam_paper", "draft_answer", "create_answer", "check_layout", "write_answer", "check_layout", "export_answer"]
     system = client.calls[0][0][0]["content"]
     assert "初稿控制在 650–700 字" in system and "每行約 16 個全形字" in system
     assert "lines × 10 字" in system
@@ -1650,8 +1650,8 @@ def test_generate_essay_compresses_overflow_and_exports_with_new_version(
     assert "【申論寫作規則】大標寫一、，其下 (一)→1.→⑴\n【起草】" in system  # writingRules first, label not doubled
     assert "開頭寫 2–3 句（約 3–5 行）：第一句用「」框出本題核心概念" in system and "每個重點項只寫一到兩行" in system
     assert "【題型示例（自製教學示例）】〔比較〕題目：比較甲乙　寫法：依共同維度對照\n" in system
-    assert calls[1][1]["templateId"] == "police_information_essay_165"
-    assert calls[1][1]["lineTargets"] == [{"sectionId": "s1", "lines": 20}, {"sectionId": "s2", "lines": 10}]
+    assert calls[2][1]["templateId"] == "police_information_essay_165"
+    assert calls[2][1]["lineTargets"] == [{"sectionId": "s1", "lines": 20}, {"sectionId": "s2", "lines": 10}]
     revision = client.calls[1][0][-1]["content"]
     assert "超出 4 行" in revision and "s1 42 行（目標 20）、s2 6 行" in revision
     assert "先刪套話再縮句" in revision and "每行約 16 個全形字" in revision
@@ -1662,9 +1662,9 @@ def test_generate_essay_compresses_overflow_and_exports_with_new_version(
     assert "條列各項仍以句號結尾" in revision
     assert "可省一行：「（一）滯留於有事實足認有」這段的最後一行只剩 2 字，把這段精簡 2 字以上就少一行。" in revision
     assert "{" not in revision
-    assert calls[3][1]["expectedVersion"] == 1
-    assert [section["id"] for section in calls[3][1]["sections"]] == ["s1", "s2"]
-    assert calls[5][1]["expectedVersion"] == 2
+    assert calls[4][1]["expectedVersion"] == 1
+    assert [section["id"] for section in calls[4][1]["sections"]] == ["s1", "s2"]
+    assert calls[6][1]["expectedVersion"] == 2
     assert result["essay"]["sections"][0]["text"] == "縮短後的答案。"
     assert result["essay"]["layout"]["fits"] is True
     assert len(client.calls) == 2
@@ -1710,13 +1710,13 @@ def test_generate_essay_locally_trims_short_tails_and_exports(monkeypatch, evide
     result = answer.generate_essay("申論題", evidence[0], [], client=client, post=post)
 
     assert [name for name, _ in calls] == [
-        "load_exam_paper", "create_answer", "check_layout", "write_answer", "check_layout", "export_answer"]
+        "load_exam_paper", "draft_answer", "create_answer", "check_layout", "write_answer", "check_layout", "export_answer"]
     request = client.calls[1][0][-1]["content"]
     assert first in request and second in request and last in request
     assert other not in request and before_last not in request and "一、核心說明" not in request
     assert '"paragraphIndex": 1' in request and '"paragraphIndex": 2' in request
     assert len(client.calls) == 2
-    assert [section["text"] for section in calls[3][1]["sections"]] == [
+    assert [section["text"] for section in calls[4][1]["sections"]] == [
         "\n".join((edited_first, edited_second, other)), "\n".join((before_last, edited_last))]
     assert result["essay"]["sections"][0]["text"].split("\n") == [edited_first, edited_second, other]
     assert result["essay"]["sections"][1]["text"].split("\n") == [before_last, edited_last]
@@ -1761,7 +1761,7 @@ def test_generate_essay_keeps_valid_edits_and_originals_for_invalid_segments(mon
     result = answer.generate_essay("申論題", evidence[0], [], client=client, post=post)
 
     assert len(client.calls) == 2
-    assert [section["text"] for section in calls[3][1]["sections"]] == [
+    assert [section["text"] for section in calls[4][1]["sections"]] == [
         "\n".join((edited_first, second, other)), "\n".join((before_last, edited_last))]
     assert result["essay"]["sections"][0]["text"].split("\n") == [edited_first, second, other]
     assert result["essay"]["sections"][1]["text"].split("\n") == [before_last, edited_last]
@@ -1822,7 +1822,7 @@ def test_generate_essay_falls_back_to_full_revision_when_local_edits_are_all_inv
     assert "請壓縮" in full_request and "minimumReduction" not in full_request
     assert "未選段內容只留在文件中。" in json.dumps(client.calls[2][0], ensure_ascii=False)
     assert [name for name, _ in calls] == [
-        "load_exam_paper", "create_answer", "check_layout", "check_layout", "write_answer",
+        "load_exam_paper", "draft_answer", "create_answer", "check_layout", "check_layout", "write_answer",
         "check_layout", "export_answer"]
     assert result["essay"]["sections"][0]["text"] == "整份修訂完成。"
     assert result["essay"]["layout"]["fits"] is True
@@ -2717,6 +2717,55 @@ def test_generate_essay_model_invalid_json_is_error(monkeypatch, evidence):
     assert result["status"] == "error" and result["reason"] == "模型回應格式錯誤"
 
 
+def test_generate_essay_drafts_from_the_mcp_draft_prompt_verbatim(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    systems = []
+
+    def fake_complete(messages, **kwargs):
+        systems.append(messages[0]["content"])
+        return {"choices": [{"message": {"content": _essay_json()}}]}
+
+    def post(url, payload, headers, timeout):
+        body = json.loads(payload)
+        if body["method"] == "prompts/get":
+            assert body["params"]["name"] == "draft_answer"
+            text = "請回答申論題：見 <question>\n【申論寫作規則】規則甲\n先審題擬綱：起草乙"
+            return "application/json", json.dumps({"jsonrpc": "2.0", "id": 1, "result": {
+                "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}})
+        name = body["params"]["name"]
+        structured = ({"files": []} if name == "export_answer" else
+                      {"writingGuide": {"writingRules": "站內拼接規則"}} if name == "load_exam_paper" else
+                      _essay_check_response(total=43) if name == "check_layout" else
+                      _essay_state_response(fits=True, total=43))
+        return "application/json", _mcp_body(structured)
+
+    monkeypatch.setattr(answer, "_http_complete", fake_complete)
+    assert answer.generate_essay("申論題", *evidence, post=post)["status"] == "ok"
+    assert "站內拼接規則" not in systems[0]
+    assert "主 MCP" in systems[0] and "【申論寫作規則】規則甲\n先審題擬綱：起草乙" in systems[0]
+    assert "請回答申論題" not in systems[0]
+
+
+def test_generate_essay_retries_one_malformed_draft(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    replies = ["不是 JSON", _essay_json()]
+
+    def fake_complete(messages, **kwargs):
+        return {"choices": [{"message": {"content": replies.pop(0) if replies else _essay_json()}}]}
+
+    def post(url, payload, headers, timeout):
+        name = json.loads(payload)["params"]["name"]
+        structured = ({"files": []} if name == "export_answer" else
+                      _essay_check_response(total=43) if name == "check_layout" else
+                      _essay_state_response(fits=True, total=43))
+        return "application/json", _mcp_body(structured)
+
+    monkeypatch.setattr(answer, "_http_complete", fake_complete)
+    result = answer.generate_essay("申論題", *evidence, post=post)
+
+    assert result["status"] == "ok" and not replies
+
+
 @pytest.mark.parametrize("fullwidth", [False, True])
 def test_generate_essay_reports_only_unretrieved_article_numbers(
         monkeypatch, evidence, fullwidth):
@@ -2912,9 +2961,9 @@ def test_revise_essay_merges_only_returned_sections_and_exports(monkeypatch, evi
         search=lambda question: (searched.append(question) or evidence))
 
     assert [name for name, _ in calls] == [
-        "read_answer", "check_layout", "load_exam_paper", "write_answer", "check_layout", "export_answer"]
+        "read_answer", "check_layout", "load_exam_paper", "draft_answer", "write_answer", "check_layout", "export_answer"]
     assert searched == ["試述臨檢之要件"]
-    written = calls[3][1]
+    written = calls[4][1]
     assert written["answerId"] == "ans_essay-1" and written["expectedVersion"] == 3
     # a section the model did not return keeps heading and text verbatim; s1 keeps its empty heading
     assert written["sections"][0] == {"id": "s1", "heading": "", "text": "更短的開頭。"}

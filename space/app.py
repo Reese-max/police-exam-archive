@@ -1021,7 +1021,25 @@ def _search_essay_laws(query, k, law_options):
     target_laws.discard(None)
     rankings = [retriever.search_laws(
         item, k=k, min_vector_score=law_min_score, **law_options) for item in queries]
-    return rankings[0] if len(rankings) == 1 else _merge_essay_laws(rankings, k, target_laws)
+    found = rankings[0] if len(rankings) == 1 else _merge_essay_laws(rankings, k, target_laws)
+    extra = _essay_law_references(found, law_options)
+    return found + extra if extra else found
+
+
+def _essay_law_references(found, law_options, limit=4):
+    """Articles a top hit applies (「第四十一條、第四十二條之規定…準用之」): the essay may only cite what <data> holds."""
+    names, aliases = _essay_law_names(), _essay_law_aliases()
+    have = {(law.get("law_name"), law.get("article_no")) for law in found}
+    extra = []
+    for law in found[:3]:
+        for key in cited_articles(f"{law.get('law_name') or ''}{law.get('content') or ''}", names, aliases):
+            if key in have or len(extra) >= limit:
+                continue
+            hit = retriever.search_laws(f"{key[0]}{key[1]}", k=1, **law_options)
+            if hit and (hit[0].get("law_name"), hit[0].get("article_no")) == key:
+                extra.append({**hit[0], "rank": len(found) + len(extra) + 1})
+                have.add(key)
+    return extra
 
 
 def _names_law(query):

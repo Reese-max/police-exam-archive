@@ -1375,6 +1375,22 @@ def test_single_essay_subquery_preserves_original_search(app):
     assert calls[0][1]["min_vector_score"] == 0.47
 
 
+def test_essay_laws_follow_articles_a_hit_applies(app, monkeypatch):
+    hit = {"law_name": "刑事訴訟法", "article_no": "第43-1條",
+           "content": "第四十一條、第四十二條之規定，於司法警察行搜索時，準用之。"}
+    pointed = {"刑事訴訟法第41條": {"law_name": "刑事訴訟法", "article_no": "第41條", "content": "訊問…筆錄"},
+               "刑事訴訟法第42條": {"law_name": "刑事訴訟法", "article_no": "第42條", "content": "搜索…筆錄"}}
+    app.retriever = type("Retriever", (), {
+        "search_laws": lambda self, text, **kwargs: [pointed[text]] if text in pointed else [hit],
+    })()
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("刑事訴訟法",))
+
+    actual = app._search_essay_laws("搜索紀錄方式", 8, {})
+
+    assert [law["article_no"] for law in actual] == ["第43-1條", "第41條", "第42條"]
+    assert [law["rank"] for law in actual[1:]] == [2, 3]
+
+
 def test_general_search_keeps_single_law_query(app):
     query = "試比較行政罰與刑罰之異同"
     law_calls = []
