@@ -521,6 +521,8 @@ def _chat_providers():
          "model": env.get("RAG_LLM_FALLBACK_MODEL", "gpt-6-luna"),
          "reasoning_effort": env.get("RAG_LLM_FALLBACK_REASONING_EFFORT", "low")},
     ]
+    if env.get("RAG_LLM_FALLBACK_FIRST") == "1":  # swap the order without moving keys between secrets
+        providers.reverse()
     return [provider for provider in providers if provider["api_key"]]
 
 
@@ -1843,9 +1845,13 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None, 
     # Draft-only runs on the same set (44-line sheet): "low" drafts ran 38-88 lines (median 63, all over) in ~17 s,
     # "medium" 31-79 (median 46) in ~40 s; a reminder line in the request barely moved "low" (median 59)
     draft_effort = os.environ.get("RAG_ESSAY_DRAFT_REASONING_EFFORT", "medium")
-    # _chat_providers drops an unset primary, so providers[0] is the primary only when its key is set
-    has_primary = bool((os.environ.get("RAG_LLM_API_KEY") or "").strip())
-    draft_providers = [{**provider, "reasoning_effort": draft_effort} if order == 0 and has_primary
+    # _chat_providers drops an unset key, so providers[0] is the first-choice provider only when its key is set;
+    # an empty configured effort means the provider takes no such field, so the draft leaves it empty too
+    first_key = ("RAG_LLM_FALLBACK_API_KEY" if os.environ.get("RAG_LLM_FALLBACK_FIRST") == "1"
+                 else "RAG_LLM_API_KEY")
+    has_first = bool((os.environ.get(first_key) or "").strip())
+    draft_providers = [{**provider, "reasoning_effort": draft_effort}
+                       if order == 0 and has_first and provider["reasoning_effort"].strip()
                        else provider for order, provider in enumerate(providers)]
     text, reason = _complete_text(messages, draft_providers, client, timeout)
     if not text and reason == "模型服務連線逾時或失敗" and len(providers) == 1:
