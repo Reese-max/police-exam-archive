@@ -84,8 +84,9 @@ _REPORT_NATIONAL_ID = re.compile(r"(?<![A-Z0-9])[A-Z][12]\d{8}(?!\d)", re.IGNORE
 _OCR_DATA_URL = re.compile(r"^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$")
 _OCR_MAX_BYTES = 5 * 1024 * 1024
 _OCR_SYSTEM_PROMPT = (
-    "只逐字轉寫圖片中的考試題目文字（題幹、選項、題號），保留換行；不要作答、不要解釋；"
-    "看不到題目就回『無法辨識題目』"
+    "逐字轉寫圖片中的文字，保留換行；有考試題目時以題幹、選項、題號為主，"
+    "沒有題目時照抄法條、課本或筆記等可讀文字；不要作答、不要解釋；"
+    "完全看不到可讀文字才回『無法辨識題目』"
 )
 # "[題1]" anywhere, or a bare "題 3" only at the start; "選擇題 5 題", "題 107 年…" and
 # "條 10 …" are new questions (a bare number stays one digit, so "題 12" needs brackets).
@@ -677,7 +678,7 @@ def _recognize_image(image_data_url, *, client=None):
     messages = [
         {"role": "system", "content": _OCR_SYSTEM_PROMPT},
         {"role": "user", "content": [
-            {"type": "text", "text": "請逐字辨識這張圖片中的考試題目。"},
+            {"type": "text", "text": "請逐字辨識這張圖片中的文字。"},
             {"type": "image_url", "image_url": {"url": image_data_url, "detail": "high"}},
         ]},
     ]
