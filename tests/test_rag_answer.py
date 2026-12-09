@@ -1533,7 +1533,7 @@ def test_generate_essay_creates_and_exports_and_filters_urls_and_secrets(
             ]}
         return "application/json", _mcp_body(structured)
 
-    client = FakeClient(_essay_json(text="依據 llm-secret 與 essay-secret 說明。"))
+    client = FakeClient(_essay_json(text="依據 llm-secret 與 essay-secret 說明[參1]。"))
     result = answer.generate_essay("申論題", *evidence, client=client, post=post, refs=refs)
     result_prompt = client.calls[0][0][0]["content"]
 
@@ -1551,6 +1551,7 @@ def test_generate_essay_creates_and_exports_and_filters_urls_and_secrets(
     assert "lines × 14 字" in result_prompt and "{cap}" not in result_prompt
     result_context = client.calls[0][0][1]["content"]
     assert "[參1]" in result_context and "數位證據保全" in result_context
+    assert "[參" not in json.dumps(calls[1][1]["sections"], ensure_ascii=False)
     assert "第三方備考資料" in result_context and result["included"]["參"] == 1
     assert calls[3][1]["expectedVersion"] == 1
     assert result["essay"]["files"] == [

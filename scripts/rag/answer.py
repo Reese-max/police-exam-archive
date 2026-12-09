@@ -1043,6 +1043,15 @@ def _essay_reference_citations_valid(sections, included):
     return True
 
 
+def _strip_reference_citations(sections):
+    # [參n] is only checked against the provided refs; the answer sheet carries no citation markers.
+    for section in sections:
+        for key in ("heading", "text"):
+            if section.get(key):
+                section[key] = re.sub(r"\[參\d+\]", "", section[key])
+    return sections
+
+
 # the 165 sheet font (教育部標準楷書 5.1) has no superscript or subscript digits, ↔, ⇒ or ⊂, and the sheet
 # service refuses a missing glyph, so a calculation answer (log₂, 10⁶) went out without a sheet
 _SHEET_SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
@@ -1973,6 +1982,7 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None, 
         return _chat_result("error", reason="模型回應格式錯誤")
     if not _essay_reference_citations_valid(parsed["sections"], included):
         return _chat_result("untrusted", reason="模型引用了未提供的參考資料")
+    _strip_reference_citations(parsed["sections"])
     if progress is not None:
         try:
             progress({"title": parsed["title"], "sections": [dict(section) for section in parsed["sections"]]})
@@ -2190,6 +2200,7 @@ def revise_essay(answer_id, request, question, results, laws, *, client=None, po
         return _chat_result("error", reason="模型回應格式錯誤")
     if not _essay_reference_citations_valid(merged, included):
         return _chat_result("untrusted", reason="模型引用了未提供的參考資料")
+    _strip_reference_citations(merged)
 
     try:
         updated = _essay_call("write_answer", {
