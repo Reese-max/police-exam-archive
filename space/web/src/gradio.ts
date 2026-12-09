@@ -295,12 +295,12 @@ export async function* streamChat(
   }
 }
 
-// Sources block format (space/app.py): a line "[題n]", "[條n]", "[網n]", or "[判n]" starts an item; "## " starts a new section.
+// Sources block format (space/app.py): a line "[題n]", "[條n]", "[網n]", "[判n]", or "[參n]" starts an item; "## " starts a new section.
 export function parseSources(markdown: string): Record<string, string> {
   const items: Record<string, string> = {}
   let key = ''
   for (const line of markdown.split('\n')) {
-    const marker = /^\[([題條網判]\d+)\]$/.exec(line.trim())
+    const marker = /^\[([題條網判參]\d+)\]$/.exec(line.trim())
     if (marker) {
       key = marker[1]
       items[key] = ''
@@ -313,7 +313,7 @@ export function parseSources(markdown: string): Record<string, string> {
 // Also fixes citations such as "[網1](A)", which markdown would otherwise read as a link to "A".
 // shortcut: also rewrites citations inside code spans, switch to a remark plugin if answers start containing code.
 export const linkCitations = (text: string) =>
-  text.replace(/\[([題條網判]\d+)\]/g, '[$1](#src-$1)')
+  text.replace(/\[([題條網判參]\d+)\]/g, '[$1](#src-$1)')
 
 // CommonMark leaves "**" literal between a letter and punctuation ("是**「甲」**，"); a hair space on each side makes it bold.
 // shortcut: same code-span limit as linkCitations.
@@ -325,10 +325,10 @@ export const padBold = (text: string) =>
 // Display only: copy, regenerate, and the history sent to the backend keep the raw text.
 export const prepareAnswer = (text: string) => linkCitations(padBold(text))
 
-// "題1"/"條2"/"網3"/"判4" for links made by linkCitations, "" otherwise; decodeURIComponent throws on a bad "%".
+// "題1"/"條2"/"網3"/"判4"/"參5" for links made by linkCitations, "" otherwise; decodeURIComponent throws on a bad "%".
 export function citationId(href = ''): string {
   try {
-    return /^#src-([題條網判]\d+)$/.exec(decodeURIComponent(href))?.[1] ?? ''
+    return /^#src-([題條網判參]\d+)$/.exec(decodeURIComponent(href))?.[1] ?? ''
   } catch {
     return ''
   }

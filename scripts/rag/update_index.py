@@ -338,14 +338,23 @@ def seed_info(db):
 
 
 def update(root, db, *, catalog=None, catalog_out=None, device="cpu", batch_size=8,
-           embedder_factory=None):
+           embedder_factory=None, refs=None):
+    root = Path(root).resolve()
+    reference_path = (root / "rag/references.jsonl") if refs is None else Path(refs)
+    if refs is not None and not reference_path.is_absolute():
+        reference_path = root / reference_path
+    if refs is not None and not reference_path.is_file():
+        raise ValueError(f"參考資料檔不存在：{reference_path}")
+    if not reference_path.is_file():
+        reference_path = None
     with retryable_sqlite_errors():
         with index_write_lock(db):
             return _update(root, db, catalog=catalog, catalog_out=catalog_out, device=device,
-                           batch_size=batch_size, embedder_factory=embedder_factory)
+                           batch_size=batch_size, embedder_factory=embedder_factory,
+                           refs=reference_path)
 
 
-def _update(root, db, *, catalog, catalog_out, device, batch_size, embedder_factory):
+def _update(root, db, *, catalog, catalog_out, device, batch_size, embedder_factory, refs=None):
     root, db = Path(root), Path(db)
     catalog = Path(catalog) if catalog else root / "rag/moex_catalog.json"
     with closing(open_index(db)) as source:
@@ -416,7 +425,7 @@ def _update(root, db, *, catalog, catalog_out, device, batch_size, embedder_fact
         # Changed laws re-embed only the law tables; without the file the old ones stay.
         result = build_index(corpus_path, candidate, model=MODEL, device=device,
                              batch_size=batch_size, embedder_factory=embedder_factory,
-                             laws=laws if laws.is_file() else None)
+                             laws=laws if laws.is_file() else None, refs=refs)
         candidate_meta, _, _ = seed_info(candidate)
         if candidate_meta.get("model_identity") != meta.get("model_identity"):
             raise ValueError("候選索引的模型身分與原索引不一致；拒絕替換")
@@ -452,11 +461,12 @@ def main(argv=None):
     parser.add_argument("--catalog-out", type=Path)
     parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu")
     parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--refs", type=Path, help="參考資料 JSONL；未指定時自動讀取 <root>/rag/references.jsonl")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args(argv)
     try:
         result = update(args.root, args.db, catalog=args.catalog, catalog_out=args.catalog_out,
-                        device=args.device, batch_size=args.batch_size)
+                        device=args.device, batch_size=args.batch_size, refs=args.refs)
     except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
         parser.exit(1, f"增量更新失敗：{exc}\n")
     output = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n"

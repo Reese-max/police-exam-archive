@@ -138,27 +138,230 @@ def read_law_corpus(path):
     return records, hashlib.sha256(raw).hexdigest()
 
 
+def reference_search_text(record):
+    return "\n".join(value for value in (record.get("question"), record.get("text")) if value)
+
+
+def read_reference_corpus(path):
+    raw = Path(path).read_bytes()
+    records = {}
+    for line_number, line in enumerate(raw.decode("utf-8-sig").splitlines(), 1):
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        required = ("ref_id", "kind", "group", "subject", "text", "source_name", "source_url")
+        if (not isinstance(record, dict)
+                or any(not isinstance(record.get(key), str) or not record[key].strip() for key in required)
+                or record["kind"] not in ("essay_answer", "slide")
+                or (record.get("year") is not None and
+                    (type(record["year"]) is not int or record["year"] < 0))
+                or (record.get("cat") is not None and not isinstance(record["cat"], str))
+                or (record.get("topic") is not None and not isinstance(record["topic"], str))
+                or not isinstance(record.get("laws"), list)
+                or any(not isinstance(law, str) for law in record["laws"])
+                or ("question" in record and not isinstance(record["question"], str))):
+            raise ValueError(f"References line {line_number}: invalid reference record")
+        if record["ref_id"] in records:
+            raise ValueError(f"Duplicate ref_id at references line {line_number}: {record['ref_id']}")
+        searchable = reference_search_text(record)
+        records[record["ref_id"]] = (
+            hashlib.sha256(searchable.encode("utf-8")).hexdigest(),
+            json_text(record),
+            searchable,
+        )
+    return records, hashlib.sha256(raw).hexdigest()
+
+
 def law_embedding_text(record):
     return "\n".join(value for value in (
         record["law_name"], record["article_no"], record["chapter"], record["content"]
     ) if value)
 
 
+def _build_reference_tables(connection, records, corpus_hash, *, previous_meta, model, embed,
+                            embedder_factory, device, batch_size, embedder, current_revision,
+                            current_identity, model_changed):
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS ref_docs "
+        "(ref_id TEXT PRIMARY KEY, text_hash TEXT NOT NULL, doc_json TEXT NOT NULL)"
+    )
+    connection.execute(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS ref_fts "
+        "USING fts5(ref_id UNINDEXED, text, tokenize='trigram')"
+    )
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS ref_vectors ("
+        "ref_id TEXT PRIMARY KEY REFERENCES ref_docs(ref_id) ON DELETE CASCADE, "
+        "embedding BLOB NOT NULL)"
+    )
+
+    old = {identifier: (text_hash, doc_json) for identifier, text_hash, doc_json in
+           connection.execute("SELECT ref_id, text_hash, doc_json FROM ref_docs")}
+    added = sorted(records.keys() - old.keys())
+    removed = sorted(old.keys() - records.keys())
+    changed = sorted(identifier for identifier in records.keys() & old.keys()
+                     if records[identifier][0] != old[identifier][0])
+    metadata_changed = sorted(identifier for identifier in records.keys() & old.keys()
+                              if records[identifier][1] != old[identifier][1]
+                              and identifier not in changed)
+
+    for identifier in removed:
+        connection.execute("DELETE FROM ref_fts WHERE ref_id=?", (identifier,))
+        connection.execute("DELETE FROM ref_docs WHERE ref_id=?", (identifier,))
+    for identifier in added:
+        text_hash, doc_json, searchable = records[identifier]
+        connection.execute("INSERT INTO ref_docs VALUES (?, ?, ?)",
+                           (identifier, text_hash, doc_json))
+        connection.execute("INSERT INTO ref_fts(ref_id, text) VALUES (?, ?)",
+                           (identifier, searchable))
+    for identifier in changed:
+        text_hash, doc_json, searchable = records[identifier]
+        connection.execute("UPDATE ref_docs SET text_hash=?, doc_json=? WHERE ref_id=?",
+                           (text_hash, doc_json, identifier))
+        connection.execute("DELETE FROM ref_fts WHERE ref_id=?", (identifier,))
+        connection.execute("INSERT INTO ref_fts(ref_id, text) VALUES (?, ?)",
+                           (identifier, searchable))
+        connection.execute("DELETE FROM ref_vectors WHERE ref_id=?", (identifier,))
+    for identifier in metadata_changed:
+        connection.execute("UPDATE ref_docs SET doc_json=? WHERE ref_id=?",
+                           (records[identifier][1], identifier))
+
+    connection.execute(
+        "INSERT OR REPLACE INTO meta VALUES ('refs_sha256', ?)", (json_text(corpus_hash),)
+    )
+    embedded = 0
+    if embed and records:
+        ref_model = previous_meta.get("refs_model")
+        ref_identity = previous_meta.get("refs_model_identity")
+        existing_vectors = bool(connection.execute("SELECT 1 FROM ref_vectors LIMIT 1").fetchone())
+        reset_vectors = (model_changed or ref_model not in (None, model)
+                         or (existing_vectors and ref_model != model)
+                         or (existing_vectors and not valid_identity(ref_identity))
+                         or (valid_identity(current_identity) and valid_identity(ref_identity)
+                             and current_identity != ref_identity))
+        if reset_vectors:
+            connection.execute("DELETE FROM ref_vectors")
+            ref_identity = None
+
+        vector_ids = {row[0] for row in connection.execute("SELECT ref_id FROM ref_vectors")}
+        if vector_ids - records.keys():
+            connection.executemany("DELETE FROM ref_vectors WHERE ref_id=?",
+                                   ((identifier,) for identifier in sorted(vector_ids - records.keys())))
+            vector_ids &= records.keys()
+        pending_ids = sorted(records.keys() - vector_ids)
+        if pending_ids:
+            ref_model_revision = previous_meta.get("refs_model_revision")
+            if ref_model != model:
+                ref_model_revision = None
+            if ref_model_revision is None and previous_meta.get("model") == model:
+                ref_model_revision = previous_meta.get("model_revision")
+            if embedder is None:
+                if ref_model_revision is not None and ref_model == model:
+                    validate_model_revision(model, ref_model_revision)
+                elif not embedder_factory:
+                    ref_model_revision = resolve_model_revision(model)
+                if embedder_factory:
+                    embedder = load_injected_embedder(embedder_factory, model, ref_model_revision)
+                elif ref_model_revision is None:
+                    embedder = load_embedder(model, device=device)
+                else:
+                    embedder = load_embedder(model, device=device, revision=ref_model_revision)
+            elif current_revision is not None:
+                ref_model_revision = current_revision
+
+            actual_identity = embedder_identity(embedder, model)
+            if valid_identity(current_identity):
+                require_matching_identity(current_identity, actual_identity)
+            if (previous_meta.get("model") == model
+                    and valid_identity(previous_meta.get("model_identity"))):
+                require_matching_identity(previous_meta["model_identity"], actual_identity)
+            if valid_identity(ref_identity) and ref_identity != actual_identity:
+                connection.execute("DELETE FROM ref_vectors")
+                vector_ids.clear()
+                pending_ids = sorted(records)
+            elif not valid_identity(ref_identity) and vector_ids:
+                connection.execute("DELETE FROM ref_vectors")
+                vector_ids.clear()
+                pending_ids = sorted(records)
+
+            dimension = previous_meta.get("refs_dimension")
+            if ref_identity != actual_identity or ref_model != model:
+                dimension = None
+            prefix = model_prefix(model)
+            for offset in range(0, len(pending_ids), batch_size):
+                ref_batch = pending_ids[offset:offset + batch_size]
+                chunks_by_ref = []
+                chunks = []
+                for identifier in ref_batch:
+                    record = json.loads(records[identifier][1])
+                    ref_chunks = chunk_text(embedder, reference_search_text(record), prefix)
+                    chunks_by_ref.append((identifier, len(chunks), len(ref_chunks)))
+                    chunks.extend(ref_chunks)
+                encoded = encode(embedder, chunks, prefix, batch_size=batch_size)
+                for identifier, start, count in chunks_by_ref:
+                    vectors = encoded[start:start + count]
+                    vector = [sum(row[column] for row in vectors) / len(vectors)
+                              for column in range(len(vectors[0]))]
+                    norm = sum(value * value for value in vector) ** 0.5
+                    if not math.isfinite(norm) or norm == 0:
+                        raise ValueError("參考資料向量平均為零或非有限值")
+                    vector = [value / norm for value in vector]
+                    if dimension is None:
+                        dimension = len(vector)
+                    if dimension != len(vector):
+                        raise ValueError("參考資料向量維度不符；請使用一致的 --model 重新建置")
+                    connection.execute(
+                        "INSERT OR REPLACE INTO ref_vectors(ref_id, embedding) VALUES (?, ?)",
+                        (identifier, vector_blob(vector)),
+                    )
+                connection.commit()
+                embedded += len(ref_batch)
+                print(f"參考資料向量進度：{offset + len(ref_batch)}/{len(pending_ids)}",
+                      file=sys.stderr, flush=True)
+
+            connection.execute(
+                "INSERT OR REPLACE INTO meta VALUES ('refs_model', ?)", (json_text(model),)
+            )
+            connection.execute(
+                "INSERT OR REPLACE INTO meta VALUES ('refs_model_identity', ?)",
+                (json_text(actual_identity),)
+            )
+            connection.execute(
+                "INSERT OR REPLACE INTO meta VALUES ('refs_dimension', ?)", (json_text(dimension),)
+            )
+            if ref_model_revision is not None:
+                connection.execute(
+                    "INSERT OR REPLACE INTO meta VALUES ('refs_model_revision', ?)",
+                    (json_text(ref_model_revision),)
+                )
+            else:
+                connection.execute("DELETE FROM meta WHERE key='refs_model_revision'")
+
+    return {
+        "refs_added": len(added),
+        "refs_updated": len(changed) + len(metadata_changed),
+        "refs_removed": len(removed),
+        "refs_unchanged": len(records) - len(added) - len(changed) - len(metadata_changed),
+        "refs_embedded": embedded,
+        "refs_count": len(records),
+    }
+
+
 def build_index(corpus=Path("rag/corpus.jsonl"), db=Path("rag/index.sqlite"), *,
                 embed=True, model=DEFAULT_MODEL, embedder_factory=None,
-                device="auto", batch_size=64, laws=None):
+                device="auto", batch_size=64, laws=None, refs=None):
     with retryable_sqlite_errors():
         if str(db) == ":memory:":
             return _build_index(corpus, db, embed=embed, model=model, embedder_factory=embedder_factory,
-                                device=device, batch_size=batch_size, laws=laws)
+                                device=device, batch_size=batch_size, laws=laws, refs=refs)
         db = Path(db)
         db.parent.mkdir(parents=True, exist_ok=True)
         with index_write_lock(db):
             return _build_index(corpus, db, embed=embed, model=model, embedder_factory=embedder_factory,
-                                device=device, batch_size=batch_size, laws=laws)
+                                device=device, batch_size=batch_size, laws=laws, refs=refs)
 
 
-def _build_index(corpus, db, *, embed, model, embedder_factory, device, batch_size, laws=None):
+def _build_index(corpus, db, *, embed, model, embedder_factory, device, batch_size, laws=None, refs=None):
     if batch_size <= 0:
         raise ValueError("batch_size 必須大於 0")
     if device not in ("auto", "cpu", "cuda"):
@@ -166,6 +369,13 @@ def _build_index(corpus, db, *, embed, model, embedder_factory, device, batch_si
     started = time.perf_counter()
     records, corpus_hash = read_corpus(corpus)
     law_records, laws_hash = read_law_corpus(laws) if laws is not None else (None, None)
+    reference_records, references_hash = (
+        read_reference_corpus(refs) if refs is not None else (None, None)
+    )
+    reference_stats = {
+        "refs_added": 0, "refs_updated": 0, "refs_removed": 0,
+        "refs_unchanged": 0, "refs_embedded": 0, "refs_count": 0,
+    }
     db = Path(db)
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db)
@@ -569,6 +779,16 @@ def _build_index(corpus, db, *, embed, model, embedder_factory, device, batch_si
                         "INSERT OR REPLACE INTO meta VALUES ('laws_sha256', ?)", (json_text(laws_hash),)
                     )
                 connection.commit()
+            question_law_changed = connection.total_changes > changes_before
+            if reference_records is not None:
+                reference_stats = _build_reference_tables(
+                    connection, reference_records, references_hash,
+                    previous_meta=previous_meta, model=model, embed=embed,
+                    embedder_factory=embedder_factory, device=device, batch_size=batch_size,
+                    embedder=embedder, current_revision=current_revision,
+                    current_identity=current_identity, model_changed=model_changed,
+                )
+                connection.commit()
             tables = {row[0] for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'"
             )}
@@ -582,7 +802,7 @@ def _build_index(corpus, db, *, embed, model, embedder_factory, device, batch_si
                     "SELECT key, value FROM meta WHERE key IN "
                     "('question_articles_version','question_articles_min_score')"
                 )}
-                if (connection.total_changes > changes_before or not mapping_exists
+                if (question_law_changed or not mapping_exists
                         or mapping_meta.get("question_articles_version") != QUESTION_ARTICLES_VERSION
                         or mapping_meta.get("question_articles_min_score") != VECTOR_MIN_SCORE):
                     build_question_articles(connection)
@@ -593,6 +813,7 @@ def _build_index(corpus, db, *, embed, model, embedder_factory, device, batch_si
     return {"added": len(added), "updated": len(updated), "removed": len(removed),
             "unchanged": len(records) - len(added) - len(updated), "embedded": len(pending),
             "model_changed": model_changed, "corpus_sha256": corpus_hash, "index_changed": index_changed,
+            **reference_stats,
             "index_bytes": db.stat().st_size, "build_seconds": round(time.perf_counter() - started, 3)}
 
 
@@ -605,10 +826,12 @@ def main(argv=None):
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--laws", type=Path, help="現行法條 JSONL（不指定時保留既有法條索引）")
+    parser.add_argument("--refs", type=Path, help="第三方參考資料 JSONL（不指定時保留既有參考索引）")
     args = parser.parse_args(argv)
     try:
         result = build_index(args.corpus, args.db, embed=args.embed, model=args.model,
-                             device=args.device, batch_size=args.batch_size, laws=args.laws)
+                             device=args.device, batch_size=args.batch_size, laws=args.laws,
+                             refs=args.refs)
     except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
         parser.exit(1, f"索引建置失敗：{exc}\n")
     print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))

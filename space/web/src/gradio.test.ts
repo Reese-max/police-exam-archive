@@ -174,3 +174,13 @@ test('judgment citations are parsed, linked, and identified', () => {
   assert.equal(linkCitations('參考[判1]。'), '參考[判1](#src-判1)。')
   assert.equal(citationId('#src-判1'), '判1')
 })
+
+test('third-party reference citations are parsed, linked, and identified', () => {
+  assert.deepEqual(parseSources(
+    '## 參考資料（小飛象免費題庫）\n\n[參1]\n\n科目：數位鑑識\n主題：數位證據保全',
+  ), {
+    參1: '\n科目：數位鑑識\n主題：數位證據保全\n',
+  })
+  assert.equal(linkCitations('依參考資料整理[參1]。'), '依參考資料整理[參1](#src-參1)。')
+  assert.equal(citationId('#src-參1'), '參1')
+})

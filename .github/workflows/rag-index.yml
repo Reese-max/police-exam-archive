@@ -7,6 +7,7 @@ on:
       - '考古題庫/**'
       - 'rag/moex_catalog.json'
       - 'rag/laws.jsonl'
+      - 'rag/references.jsonl'
       - 'scripts/rag/**'
       - 'space/requirements.txt'
       - '.github/workflows/rag-index.yml'
@@ -43,8 +44,13 @@ jobs:
           python scripts/rag/dataset_index.py download --repo "$HF_DATASET_REPO" --folder .rag-dataset
       - name: Update only changed vectors
         run: |
+          refs_args=()
+          if [ -f rag/references.jsonl ]; then
+            refs_args+=(--refs rag/references.jsonl)
+          fi
           python scripts/rag/update_index.py --device cpu \
             --db .rag-dataset/index-bge-m3.sqlite \
+            "${refs_args[@]}" \
             --catalog .rag-dataset/moex_catalog.json \
             --catalog-out .rag-dataset/moex_catalog.json \
             --report .rag-update.json
