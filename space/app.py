@@ -23,7 +23,7 @@ import tempfile
 from threading import Lock
 import time
 import unicodedata
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.error import HTTPError
 from urllib.request import Request as URLRequest, urlopen
 import warnings
@@ -90,7 +90,7 @@ _OCR_SYSTEM_PROMPT = (
 )
 # "[題1]" anywhere, or a bare "題 3" only at the start; "選擇題 5 題", "題 107 年…" and
 # "條 10 …" are new questions (a bare number stays one digit, so "題 12" needs brackets).
-_SOURCE_REFERENCE = re.compile(r"[\[［【](?:題|條)\s*\d+[\]］】]|^\s*(?:題|條)\s*\d(?!\s*[\d年])")
+_SOURCE_REFERENCE = re.compile(r"[\[［【](?:題|條|參)\s*\d+[\]］】]|^\s*(?:題|條|參)\s*\d(?!\s*[\d年])")
 # "申論：…" plus the ways people actually ask, e.g. "請幫我寫一篇申論題：…"; the colon keeps
 # questions about essays ("申論題怎麼準備？") out of essay mode
 _ESSAY_PREFIX = re.compile(
@@ -832,10 +832,51 @@ def render_laws(laws, *, include_numbers=False):
     return "  \n".join(lines)
 
 
-def render(results, *, include_notice=True, laws=None):
+_REFERENCE_ORIGIN = "https://graceful-concha-f27741.netlify.app"
+
+
+def _reference_url(value):
+    if not isinstance(value, str) or not value:
+        return None
+    if value.startswith("/"):
+        value = _REFERENCE_ORIGIN + value
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme != "https" or parsed.hostname != "graceful-concha-f27741.netlify.app"
+                or parsed.username or parsed.password or parsed.port not in (None, 443)):
+            return None
+    except ValueError:
+        return None
+    return quote(value, safe=":/?&=%#-._~+;,")
+
+
+def render_references(refs, *, include_numbers=True):
+    if not refs:
+        return ""
+    lines = ["## 參考資料（小飛象免費題庫）"]
+    for index, item in enumerate(refs, 1):
+        if include_numbers:
+            lines.extend(["", escape(f"[參{index}]")])
+        subject = _safe_model_text(item.get("subject")) or "科目未提供"
+        details = [f"科目：{subject}"]
+        topic = _safe_model_text(item.get("topic")).strip()
+        year = item.get("year")
+        if topic:
+            details.append(f"主題：{topic}")
+        if year is not None:
+            details.append(f"年度：{_safe_model_text(year)}年")
+        lines.extend(["", "；".join(details)])
+        href = _reference_url(item.get("source_url"))
+        if href:
+            lines.extend(["", f"[開啟原始資料]({href})"])
+    return "  \n".join(lines)
+
+
+def render(results, *, include_notice=True, laws=None, refs=None):
     question_text = _render_questions(results, include_notice=include_notice)
     law_text = render_laws(laws or [])
-    return question_text + ("\n\n" + law_text if law_text else "")
+    reference_text = render_references(refs or [])
+    return "\n\n".join(part for part in (question_text, law_text, reference_text) if part)
 
 
 def _essay_law_names():
@@ -1153,9 +1194,22 @@ def _search_data(query, laws=None, *, choice_only=False):
     return results, law_results, elapsed_ms, warning
 
 
-def _search_output(results, law_results, elapsed_ms, warning):
+def _search_reference_data(query):
+    if not hasattr(retriever, "search_refs"):
+        return []
+    ref_options = {key: options[key] for key in (
+        "keyword_weight", "vector_weight", "rrf_k", "candidates", "expand_abbreviations"
+    ) if key in options}
+    return retriever.search_refs(query, k=3, **ref_options)
+
+
+def _search_refs(query):
+    return executor.submit(_search_reference_data, query).result()
+
+
+def _search_output(results, law_results, elapsed_ms, warning, refs=()):
     return (f"{warning}查詢耗時：{elapsed_ms:.0f} 毫秒\n\n"
-            f"{render(results, include_notice=False, laws=law_results)}")
+            f"{render(results, include_notice=False, laws=law_results, refs=refs)}")
 
 
 def run_search(query):
@@ -1164,7 +1218,9 @@ def run_search(query):
     if len(query) > 2000:
         return "問題請勿超過 2,000 字。"
     results, law_results, elapsed_ms, warning = _search_data(query)
-    return _search_output(results, law_results, elapsed_ms, warning)
+    return _search_output(
+        results, law_results, elapsed_ms, warning, _search_reference_data(query)
+    )
 
 
 def _store_answer(key, result):
@@ -1175,8 +1231,15 @@ def _store_answer(key, result):
             _answer_cache.pop(next(iter(_answer_cache)))
 
 
-def _cached_chat_answer(query, results, laws, history=(), *, use_cache=True, generate=None):
-    generate_answer = generate or generate_chat_answer
+def _cached_chat_answer(query, results, laws, history=(), *, use_cache=True, generate=None, refs=()):
+    if generate is None:
+        if refs:
+            generate_answer = lambda q, found, found_laws, history=(): generate_chat_answer(
+                q, found, found_laws, history=history, refs=refs)
+        else:
+            generate_answer = generate_chat_answer
+    else:
+        generate_answer = generate
     now = time.monotonic()
     key = " ".join(query.split()).casefold()
     if not chat_enabled():
@@ -1235,8 +1298,9 @@ def _history_text(history):
     return messages
 
 
-def _low_confidence_without_laws(results, laws):
-    return (not laws and (not results or any(item.get("low_confidence") for item in results)))
+def _low_confidence_without_laws(results, laws, refs=()):
+    return (not laws and not refs
+            and (not results or any(item.get("low_confidence") for item in results)))
 
 
 def _safe_model_text(value):
@@ -1373,14 +1437,16 @@ def _essay_reply(essay, results=()):
     return "\n\n".join(parts)
 
 
-def _chat_sources(results, laws, web=(), judgments=(), hide_answers=False):
-    if not results and not laws and not web and not judgments:
+def _chat_sources(results, laws, web=(), judgments=(), hide_answers=False, refs=()):
+    if not results and not laws and not web and not judgments and not refs:
         return None
     title = f"檢索到的考題與條文（{len(results)} 題、{len(laws)} 條"
     if web:
         title += f"、網路 {len(web)} 筆"
     if judgments:
         title += f"、裁判 {len(judgments)} 筆"
+    if refs:
+        title += f"、參考資料 {len(refs)} 筆"
     title += "）"
     pieces = []
     questions = _render_questions(results, include_notice=False, include_numbers=True,
@@ -1390,6 +1456,9 @@ def _chat_sources(results, laws, web=(), judgments=(), hide_answers=False):
     statutes = render_laws(laws, include_numbers=True)
     if statutes:
         pieces.append(statutes)
+    references = render_references(refs)
+    if references:
+        pieces.append(references)
     if web:
         lines = ["## 網路搜尋結果（非官方來源）"]
         for index, item in enumerate(web, 1):
@@ -1696,10 +1765,14 @@ def chat(message, history, fresh=False):
             yield list(messages), ""
             return
         results, law_results, elapsed_ms, warning = _search_turn(question, laws=ESSAY_LAW_K)
+        ref_results = _search_refs(question)
+        def _grade(query, found, found_laws, history=()):
+            if ref_results:
+                return grade_essay(query, essay_answer, found, found_laws, refs=ref_results)
+            return grade_essay(query, essay_answer, found, found_laws)
+
         result = _cached_chat_answer(
-            question, results, law_results, use_cache=False,
-            generate=lambda q, found, found_laws, history=(): grade_essay(
-                q, essay_answer, found, found_laws))
+            question, results, law_results, use_cache=False, generate=_grade)
         if result.get("status") == "ok":
             # model prose is sanitized like other replies; the table's own | # - chars survive
             reply = _safe_model_text(result.get("grounded")) or "批改暫時無法完成"
@@ -1710,7 +1783,7 @@ def chat(message, history, fresh=False):
         else:
             reply = "批改暫時無法完成。"
         messages.append({"role": "assistant", "content": reply})
-        source_message = _chat_sources(results, law_results)
+        source_message = _chat_sources(results, law_results, refs=ref_results)
         if source_message:
             messages.append(source_message)
         yield list(messages), ""
@@ -1816,6 +1889,8 @@ def chat(message, history, fresh=False):
     essay_question = essay_match.group(1).strip() if essay_match else ""
     is_essay = bool(essay_question and essay_enabled())
     revise_answer_id = _essay_revision_id(message, conversation, answers is not None)
+    ref_results = []
+    reference_query = essay_question if is_essay else message
     if is_essay:
         results, law_results, elapsed_ms, warning = _search_turn(essay_question, laws=ESSAY_LAW_K)
     elif revise_answer_id:
@@ -1832,35 +1907,40 @@ def chat(message, history, fresh=False):
         answer_id = _essay_answer_id(conversation)
         if asked and asked.group(1).strip():
             # An essay turn searched its question alone, without the prefix.
-            results, law_results, elapsed_ms, warning = _search_turn(
-                asked.group(1).strip(), laws=ESSAY_LAW_K)
+            reference_query = asked.group(1).strip()
+            results, law_results, elapsed_ms, warning = _search_turn(reference_query, laws=ESSAY_LAW_K)
         elif graded and graded[0]:
             # A grading turn searched its parsed question alone, with the essay law count.
-            results, law_results, elapsed_ms, warning = _search_turn(
-                graded[0], laws=ESSAY_LAW_K)
+            reference_query = graded[0]
+            results, law_results, elapsed_ms, warning = _search_turn(reference_query, laws=ESSAY_LAW_K)
         elif (answer_id and not (_ESSAY_PREFIX.match(previous_user)
                                  or _parse_grade_request(previous_user))):
             original_question = read_essay_question(answer_id)
             if original_question:
-                results, law_results, elapsed_ms, warning = _search_turn(
-                    original_question, laws=ESSAY_LAW_K)
+                reference_query = original_question
+                results, law_results, elapsed_ms, warning = _search_turn(reference_query, laws=ESSAY_LAW_K)
             else:
                 # Preserve the existing replay behavior when the answer sheet is unavailable.
+                reference_query = questions[-1]
                 results, law_results, elapsed_ms, warning = _search_turn(
-                    questions[-1], executor.submit(_topic, questions[:-1]).result(),
+                    reference_query, executor.submit(_topic, questions[:-1]).result(),
                     context="\n".join(questions[-4:-1]))
         else:
             # replay with the context that turn had, so a carried law (那第7條呢) resolves the same way
+            reference_query = questions[-1]
             results, law_results, elapsed_ms, warning = _search_turn(
-                questions[-1], executor.submit(_topic, questions[:-1]).result(),
+                reference_query, executor.submit(_topic, questions[:-1]).result(),
                 context="\n".join(questions[-4:-1]))
     else:
         # _topic reads law names from SQLite, which only the executor thread may touch
         results, law_results, elapsed_ms, warning = _search_turn(
             message, executor.submit(_topic, questions).result(), context="\n".join(questions[-3:]))
+    if not revise_answer_id:
+        ref_results = _search_refs(reference_query)
 
     progress = {"role": "assistant",
-                "content": (f"已完成檢索（{len(results)} 題考題、{len(law_results)} 條條文），"
+                "content": (f"已完成檢索（{len(results)} 題考題、{len(law_results)} 條條文、"
+                            f"{len(ref_results)} 筆參考資料），"
                             + ("正在修改擬答並重新排版…" if revise_answer_id else
                                "正在撰寫申論擬答並排版，通常需要 1–2 分鐘…" if is_essay else "正在整理回答…"))}
     messages.append(progress)
@@ -1868,9 +1948,10 @@ def chat(message, history, fresh=False):
 
     if revise_answer_id:
         def _search_revision_question(question):
-            nonlocal results, law_results, elapsed_ms, warning
+            nonlocal results, law_results, ref_results, elapsed_ms, warning
             results, law_results, elapsed_ms, warning = _search_turn(question, laws=ESSAY_LAW_K)
-            return results, law_results
+            ref_results = _search_refs(question)
+            return (results, law_results, ref_results) if ref_results else (results, law_results)
 
         def _revise(_query, _results, _laws, history=()):
             return revise_essay(
@@ -1879,7 +1960,7 @@ def chat(message, history, fresh=False):
 
         answer_result = _cached_chat_answer(
             message, results, law_results, history=conversation,
-            use_cache=False, generate=_revise)
+            use_cache=False, generate=_revise, refs=ref_results)
         if answer_result.get("status") == "expired":
             messages[-1] = {"role": "assistant", "content":
                             f"原擬答已過期，請重新產生擬答。\n\n擬答編號：{_essay_token(revise_answer_id)}"}
@@ -1890,7 +1971,9 @@ def chat(message, history, fresh=False):
         drafts = queue.SimpleQueue()
 
         def _essay(query, _results, _laws, history=()):
-            return generate_essay(query, _results, _laws, history=history, progress=drafts.put)
+            kwargs = {"refs": ref_results} if ref_results else {}
+            return generate_essay(query, _results, _laws, history=history,
+                                  progress=drafts.put, **kwargs)
 
         pending = _essay_runner.submit(
             _cached_chat_answer, essay_question, results, law_results,
@@ -1909,7 +1992,7 @@ def chat(message, history, fresh=False):
     else:
         answer_result = _cached_chat_answer(
             message, results, law_results, history=conversation,
-            use_cache=not conversation and not fresh)
+            use_cache=not conversation and not fresh, refs=ref_results)
     if (is_essay or revise_answer_id) and answer_result.get("status") == "ok" \
             and not answer_result.get("essay"):
         answer_result = {"status": "error", "reason": "模型回應格式錯誤"}
@@ -1929,17 +2012,23 @@ def chat(message, history, fresh=False):
                                      for section in essay.get("sections") or []],
                     }, ensure_ascii=False),
                 })
-            low_confidence_without_laws = _low_confidence_without_laws(results, law_results)
+            low_confidence_without_laws = _low_confidence_without_laws(results, law_results, ref_results)
             seen = answer_result.get("included") or {
-                "題": len(results), "條": len(law_results)}
+                "題": len(results), "條": len(law_results), "參": len(ref_results)}
             judgments = answer_result.get("judgments") or []
             source_results = [] if low_confidence_without_laws else results[:seen.get("題", 0)]
             source_laws = [] if low_confidence_without_laws else law_results[:seen.get("條", 0)]
+            source_refs = [] if low_confidence_without_laws else ref_results[:seen.get("參", 0)]
             if not low_confidence_without_laws or judgments:
                 source_message = _chat_sources(
-                    source_results, source_laws, judgments=judgments[:seen.get("判", 0)])
-                if source_message:
-                    messages.append(source_message)
+                    source_results, source_laws, judgments=judgments[:seen.get("判", 0)],
+                    refs=source_refs)
+            elif source_refs:
+                source_message = _chat_sources([], [], refs=source_refs)
+            else:
+                source_message = None
+            if source_message:
+                messages.append(source_message)
             yield list(messages), ""
             return
         web = answer_result.get("web") or []
@@ -1956,6 +2045,12 @@ def chat(message, history, fresh=False):
             parts.append(
                 "⚖️ 標示 [判n] 的內容是裁判書摘錄，可能是當事人的主張而不是法院的見解，也可能已被變更，請點開全文核對。"
             )
+        if any(isinstance(citation, str) and citation.startswith("[參")
+               for citation in answer_result.get("citations") or []):
+            parts.append(
+                "📚 標示 [參n] 的內容來自小飛象免費題庫第三方備考資料，僅供整理架構與重點；"
+                "請勿視為官方或現行法規依據，並可點開來源核對。"
+            )
         if answer_result.get("supplement"):
             parts.append(
                 "⚠️ 以下不是出自題庫或法條，是 AI 依自身知識回答，未經查證；"
@@ -1963,15 +2058,17 @@ def chat(message, history, fresh=False):
                 + _safe_model_text(answer_result["supplement"])
             )
         messages[-1] = {"role": "assistant", "content": "\n\n".join(parts)}
-        low_confidence_without_laws = _low_confidence_without_laws(results, law_results)
+        low_confidence_without_laws = _low_confidence_without_laws(results, law_results, ref_results)
         if not low_confidence_without_laws or web or judgments:
             # Number only what the model was given, so citation ids match the answer.
-            seen = answer_result.get("included") or {"題": len(results), "條": len(law_results)}
+            seen = answer_result.get("included") or {
+                "題": len(results), "條": len(law_results), "參": len(ref_results)}
             source_results = [] if low_confidence_without_laws else results[:seen.get("題", 0)]
             source_laws = [] if low_confidence_without_laws else law_results[:seen.get("條", 0)]
+            source_refs = [] if low_confidence_without_laws else ref_results[:seen.get("參", 0)]
             source_message = _chat_sources(
                 source_results, source_laws, web=web, judgments=judgments,
-                hide_answers=bool(_QUIZ.search(message)))
+                hide_answers=bool(_QUIZ.search(message)), refs=source_refs)
             if source_message:
                 messages.append(source_message)
     else:
@@ -1997,7 +2094,7 @@ def chat(message, history, fresh=False):
         messages[-1] = {
             "role": "assistant",
             "content": reason + "\n\n" + _search_output(
-                results, law_results, elapsed_ms, warning
+                results, law_results, elapsed_ms, warning, ref_results
             ),
         }
     yield list(messages), ""

@@ -71,7 +71,19 @@ python scripts/rag/query.py "警察何時能攔人問身分" --db rag/index-e5.s
 `MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者）及 Space 每小時上限
 `RAG_LLM_MAX_PER_HOUR`（不設定＝不限次數；設數字才限制，每一則實際送出模型的訊息都計入）。主要模型限流或失敗時，設有 `RAG_LLM_FALLBACK_API_KEY` 就改送備用模型（`RAG_LLM_FALLBACK_BASE_URL` 預設 `https://api.openai.com/v1`、`RAG_LLM_FALLBACK_MODEL` 預設 `gpt-6-luna`、`RAG_LLM_FALLBACK_REASONING_EFFORT` 預設 low，設為空字串則不送此欄位；按量計費），兩者都失敗才只回檢索結果；`RAG_LLM_FALLBACK_FIRST=1` 時改由備用模型先答、主要模型當備用（不必搬動兩把金鑰）。有檢索依據的回答
 會驗證引用編號；資料未涵蓋處可由模型自身知識補充，並由程式強制標示「未經查證」。
-追問時若本次檢索沒有條文，且考題為低信心或沒有考題，會以前一則使用者問題加上本次問題重查；追問訊息含 [題n]／[條n] 時沿用上一輪的檢索，讓編號與畫面一致；引用編號每一輪重新編排，沒有引用的段落與清單項目一律歸入「未經查證」；
+追問時若本次檢索沒有條文，且考題為低信心或沒有考題，會以前一則使用者問題加上本次問題重查；追問訊息含 [題n]／[條n]／[參n] 時沿用上一輪的檢索，讓編號與畫面一致；引用編號每一輪重新編排，沒有引用的段落與清單項目一律歸入「未經查證」；
+
+### 第三方參考資料
+
+可選擇加入小飛象免費題庫的申論擬答與簡報頁面，引用格式為 `[參n]`；它們是第三方備考材料，只供整理架構與要點，不是官方考題或現行法規。每筆來源會連回原始卡片或簡報頁。
+取得該站資料後，從其唯讀資料目錄產生 `rag/references.jsonl`，再以 GPU 增量寫入既有索引：
+
+```bash
+python scripts/rag/build_references.py --site-dir <小飛象資料目錄> --out rag/references.jsonl
+python scripts/rag/update_index.py --db rag/index-bge-m3.sqlite --device cuda --refs rag/references.jsonl
+```
+
+`rag/references.jsonl` 是本機產物，不納入 Git；參考資料會寫進 SQLite 索引，並隨發布的索引資料集交付。更新既有索引時必須明確傳入 `--refs`，未指定時不會變更其中既有的參考資料表。來源內容與連結均註明出處：小飛象免費題庫（https://graceful-concha-f27741.netlify.app/）；請勿將其當作官方依據。
 兩段回答及可展開的檢索來源會分開呈現。模型與費用來源為 MiniMax Token Plan，並與其他用途共用額度。
 
 模型與 tokenizer 預設使用 worktree 的 `.hf_cache/`，亦可透過 `RAG_MODEL_CACHE` 指向既有快取；

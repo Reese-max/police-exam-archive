@@ -26,6 +26,7 @@ LEGACY_INDEX_WARNING = "索引使用舊版向量輸入規則，尚未遷移；�
 # Provisional until bench.py selects parameters on the semantic development split.
 DEFAULT_KEYWORD_WEIGHT = 2.0
 DEFAULT_VECTOR_WEIGHT = 1.0
+DEFAULT_REF_MIN_VECTOR_SCORE = 0.35
 
 
 def model_prefix(model, query=False):
@@ -356,8 +357,13 @@ def law_keyword_search(connection, query, limit):
     return _keyword_search(connection, query, limit, "law_fts", "article_id")
 
 
+def reference_keyword_search(connection, query, limit):
+    return _keyword_search(connection, query, limit, "ref_fts", "ref_id")
+
+
 def _keyword_search(connection, query, limit, table, id_column):
-    if (table, id_column) not in (("question_fts", "question_id"), ("law_fts", "article_id")):
+    if (table, id_column) not in (
+            ("question_fts", "question_id"), ("law_fts", "article_id"), ("ref_fts", "ref_id")):
         raise ValueError("不支援的 FTS 索引")
     query = normalize_text(query).strip().strip(",;:?!，；：？！")
     if not query or limit <= 0:
@@ -396,6 +402,18 @@ def _keyword_search(connection, query, limit, table, id_column):
     return [(identifier, -score) for identifier, score in rows]
 
 
+def reference_phrase_ids(connection, query, limit):
+    query = normalize_text(query).strip().strip(",;:?!，；：？！")
+    if not query:
+        return set()
+    if len(query) < 3:
+        return {row[0] for row in reference_keyword_search(connection, query, limit)}
+    phrase = '"' + query.replace('"', '""') + '"'
+    return {row[0] for row in connection.execute(
+        "SELECT ref_id FROM ref_fts WHERE ref_fts MATCH ? ORDER BY bm25(ref_fts), ref_id LIMIT ?",
+        (phrase, limit))}
+
+
 def phrase_ids(connection, query, limit):
     """Use the same normalization/FTS semantics as keyword_search, no fuzzy boost."""
     query = normalize_text(query).strip().strip(",;:?!，；：？！")
@@ -430,6 +448,10 @@ class Retriever:
         self.law_matrix = None
         self.law_embedder = None
         self._managed_law_embedder = embedder is None
+        self.ref_ids = None
+        self.ref_matrix = None
+        self.ref_embedder = None
+        self._managed_ref_embedder = embedder is None
         self._snapshot_depth = 0
         self._cache_token = None
 
@@ -453,6 +475,7 @@ class Retriever:
         self.vector_ids = self.matrix = self.question_ids = self.question_appearances = None
         self.link_questions = self.link_vectors = None
         self.law_ids = self.law_matrix = None
+        self.ref_ids = self.ref_matrix = None
 
     @contextmanager
     def _snapshot(self):
@@ -486,6 +509,10 @@ class Retriever:
                         self.meta.get(key) != current_meta.get(key)
                         for key in ("laws_model", "laws_model_revision", "laws_model_identity")):
                     self.law_embedder = None
+                if self._managed_ref_embedder and any(
+                        self.meta.get(key) != current_meta.get(key)
+                        for key in ("refs_model", "refs_model_revision", "refs_model_identity")):
+                    self.ref_embedder = None
                 self._clear_vectors()
             self.meta = current_meta
             self._cache_token = token
@@ -786,6 +813,109 @@ class Retriever:
                 rrf_k=rrf_k, candidates=candidates, expand_abbreviations=expand_abbreviations,
                 min_vector_score=min_vector_score,
             )
+
+    def search_refs(self, query, *, k=3, keyword_weight=DEFAULT_KEYWORD_WEIGHT,
+                    vector_weight=DEFAULT_VECTOR_WEIGHT, rrf_k=60, candidates=50,
+                    expand_abbreviations=False, min_vector_score=DEFAULT_REF_MIN_VECTOR_SCORE):
+        """Hybrid retrieval for third-party reference notes, isolated from questions and laws."""
+        with self._snapshot():
+            if k < 0:
+                raise ValueError("k 不可小於 0")
+            if not query.strip() or k == 0:
+                return []
+            if candidates <= 0:
+                raise ValueError("candidates 必須大於 0")
+            if (min_vector_score is not None and
+                    (not math.isfinite(min_vector_score) or not -1 <= min_vector_score <= 1)):
+                raise ValueError("ref min_vector_score 必須為 -1 到 1 之間的有限數值")
+            tables = {row[0] for row in self.connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"ref_docs", "ref_fts"}.issubset(tables):
+                return []
+            if not self.connection.execute("SELECT 1 FROM ref_docs LIMIT 1").fetchone():
+                return []
+
+            queries = expand_query(query) if expand_abbreviations else [query]
+            limit = max(k, candidates)
+            keyword_runs = [reference_keyword_search(self.connection, item, limit)
+                            for item in queries]
+            keyword = (keyword_runs[0] if len(keyword_runs) == 1 else
+                       rrf([[row[0] for row in ranking] for ranking in keyword_runs], k=rrf_k))
+            vector = self._ref_vector_search_snapshot(queries, limit)
+            exact = set().union(*(reference_phrase_ids(self.connection, item, limit)
+                                  for item in queries))
+            if vector and min_vector_score is not None and vector[0][1] < min_vector_score and not exact:
+                return []
+            ranking = (rrf([[row[0] for row in keyword], [row[0] for row in vector]],
+                           k=rrf_k, weights=[keyword_weight, vector_weight])
+                       if vector else keyword)
+            if exact:
+                positions = {identifier: index for index, (identifier, _) in enumerate(keyword)
+                             if identifier in exact}
+                ranking.sort(key=lambda row: (0, positions[row[0]]) if row[0] in positions else (1, 0))
+
+            results = []
+            for rank, (identifier, score) in enumerate(ranking[:k], 1):
+                row = self.connection.execute(
+                    "SELECT doc_json FROM ref_docs WHERE ref_id=?", (identifier,)
+                ).fetchone()
+                if row:
+                    results.append({**json.loads(row[0]), "rank": rank, "score": score,
+                                    "top1_vector_score": vector[0][1] if vector else None,
+                                    "keyword_phrase_hit": bool(exact)})
+            return results
+
+    def _ref_vector_search_snapshot(self, queries, limit):
+        exists = self.connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ref_vectors'"
+        ).fetchone()
+        if not exists or not valid_identity(self.meta.get("refs_model_identity")):
+            return []
+        model = self.meta.get("refs_model")
+        dimension = self.meta.get("refs_dimension")
+        if not isinstance(model, str) or type(dimension) is not int or dimension <= 0:
+            return []
+        import numpy as np
+        if self.ref_ids is None:
+            rows = self.connection.execute(
+                "SELECT ref_id, embedding FROM ref_vectors ORDER BY ref_id"
+            ).fetchall()
+            if len(rows) != self.connection.execute("SELECT count(*) FROM ref_docs").fetchone()[0]:
+                return []
+            if not rows:
+                return []
+            matrix = np.stack([np.frombuffer(blob, dtype="<f4") for _, blob in rows])
+            if matrix.shape != (len(rows), dimension):
+                raise ValueError("參考資料向量維度不符；請重建參考資料索引")
+            self.ref_ids = [identifier for identifier, _ in rows]
+            self.ref_matrix = matrix
+        revision = self.meta.get("refs_model_revision")
+        if revision is not None:
+            validate_model_revision(model, revision)
+        if self.ref_embedder is None:
+            if self.embedder is not None and self.meta.get("model") == model:
+                self.ref_embedder = self.embedder
+            elif self.embedder_factory:
+                self.ref_embedder = load_injected_embedder(self.embedder_factory, model, revision)
+            elif revision is None:
+                self.ref_embedder = load_embedder(model, device=self.device)
+            else:
+                self.ref_embedder = load_embedder(model, device=self.device, revision=revision)
+            already_verified = (self.ref_embedder is self.embedder and self.matrix is not None
+                                and self.meta.get("refs_model_identity") == self.meta.get("model_identity"))
+            if not already_verified:
+                require_matching_identity(
+                    self.meta["refs_model_identity"], embedder_identity(self.ref_embedder, model)
+                )
+        encoded = encode(
+            self.ref_embedder, [normalize_text(item) for item in queries],
+            model_prefix(model, True),
+        )
+        if any(len(vector) != dimension for vector in encoded):
+            raise ValueError("參考資料查詢向量與索引維度不符")
+        scores = (self.ref_matrix @ np.asarray(encoded, dtype=np.float32).T).max(axis=1)
+        order = np.argsort(-scores, kind="stable")[:limit]
+        return [(self.ref_ids[index], float(scores[index])) for index in order]
 
     def _search_laws_snapshot(self, query, *, k, keyword_weight, vector_weight,
                               rrf_k, candidates, expand_abbreviations, min_vector_score):

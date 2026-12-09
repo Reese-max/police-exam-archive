@@ -720,7 +720,7 @@ def test_chat_result_reports_how_much_evidence_the_model_saw(evidence, monkeypat
 
     result = answer.generate_chat_answer("查詢", *evidence, client=FakeClient("依考題。[題1]"))
 
-    assert result["included"] == {"題": 1, "條": 0}
+    assert result["included"] == {"題": 1, "條": 0, "參": 0}
 
 
 def test_chat_blank_reasoning_effort_is_not_sent(evidence, monkeypatch):
@@ -1509,6 +1509,13 @@ def test_generate_essay_creates_and_exports_and_filters_urls_and_secrets(
         monkeypatch, evidence):
     _enable_essay(monkeypatch)
     calls = []
+    refs = [{
+        "ref_id": "reference-1", "kind": "essay_answer", "subject": "數位鑑識",
+        "topic": "數位證據保全", "year": 113, "question": "如何保全數位證據？",
+        "text": "前言：維持證據完整與可驗證。", "laws": [],
+        "source_name": "小飛象免費題庫",
+        "source_url": "https://graceful-concha-f27741.netlify.app/g08/example.html#card-1",
+    }]
 
     def post(url, payload, headers, timeout):
         request = json.loads(payload)
@@ -1526,8 +1533,8 @@ def test_generate_essay_creates_and_exports_and_filters_urls_and_secrets(
             ]}
         return "application/json", _mcp_body(structured)
 
-    client = FakeClient(_essay_json(text="依據 llm-secret 與 essay-secret 說明。"))
-    result = answer.generate_essay("申論題", *evidence, client=client, post=post)
+    client = FakeClient(_essay_json(text="依據 llm-secret 與 essay-secret 說明[參1]。"))
+    result = answer.generate_essay("申論題", *evidence, client=client, post=post, refs=refs)
     result_prompt = client.calls[0][0][0]["content"]
 
     assert result["status"] == "ok"
@@ -1542,6 +1549,10 @@ def test_generate_essay_creates_and_exports_and_filters_urls_and_secrets(
     assert "以 700 字為上限" in result_prompt and "每行約 21 個全形字" in result_prompt
     assert "各自成段" in result_prompt and "{guide}" not in result_prompt
     assert "lines × 14 字" in result_prompt and "{cap}" not in result_prompt
+    result_context = client.calls[0][0][1]["content"]
+    assert "[參1]" in result_context and "數位證據保全" in result_context
+    assert "[參" not in json.dumps(calls[1][1]["sections"], ensure_ascii=False)
+    assert "第三方備考資料" in result_context and result["included"]["參"] == 1
     assert calls[3][1]["expectedVersion"] == 1
     assert result["essay"]["files"] == [
         {"format": "pdf", "url": "https://files.example/answer.pdf"},
@@ -3000,7 +3011,7 @@ def test_revise_essay_reports_sources_that_fit_the_context(monkeypatch, evidence
         search=lambda question: (long_results, evidence[1]))
 
     assert result["status"] == "ok"
-    assert result["included"] == {"題": 5, "條": 0, "判": 0}
+    assert result["included"] == {"題": 5, "條": 0, "參": 0, "判": 0}
 
 
 def test_revise_essay_compression_stays_with_requested_section(monkeypatch, evidence):

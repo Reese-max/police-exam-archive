@@ -2367,21 +2367,56 @@ def test_chat_cache_key_ignores_case_and_spacing_and_cache_is_bounded(app, monke
     assert list(app._answer_cache) == ["第二題", "第三題"]
 
 
-@pytest.mark.parametrize("message", ["[題1] 的答案為什麼是 A？", "【條2】在講什麼", "題 3 呢"])
+@pytest.mark.parametrize("message", [
+    "[題1] 的答案為什麼是 A？", "【條2】在講什麼", "[參1] 的重點是什麼？", "題 3 呢",
+])
 def test_follow_up_citing_a_source_number_searches_the_previous_question_again(
         app, monkeypatch, message):
     # Seen live: "[題1] 的答案為什麼…" was searched literally and returned unrelated questions.
     monkeypatch.delenv("RAG_LLM_API_KEY", raising=False)
     searched = _set_chat_search(app, monkeypatch)
+    ref_searches = []
+    monkeypatch.setattr(app, "_search_refs", lambda query: ref_searches.append(query) or [])
     history = [{"role": "user", "content": "警察查證身分"},
                {"role": "assistant", "content": "前文"}]
 
     _run_chat(app, message, history)
     assert [query for query, _ in searched] == ["警察查證身分"]
+    assert ref_searches == ["警察查證身分"]
 
     searched.clear()
     _run_chat(app, message)
     assert [query for query, _ in searched] == [message]
+
+
+def test_chat_passes_reference_results_to_generation_and_renders_cited_source(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    _set_chat_search(app, monkeypatch)
+    reference = {
+        "ref_id": "ref-1", "kind": "essay_answer", "subject": "數位鑑識",
+        "topic": "數位證據保全", "year": 113, "text": "保存原始資料並記錄程序。",
+        "laws": [], "source_name": "小飛象免費題庫",
+        "source_url": "https://graceful-concha-f27741.netlify.app/g08/card.html#card-1",
+    }
+    monkeypatch.setattr(app, "_search_refs", lambda query: [reference])
+    generated = []
+
+    def generate(query, results, laws, *, history=(), refs=()):
+        generated.append((query, refs))
+        return {
+            "status": "ok", "grounded": "應保留處理紀錄。[參1]", "supplement": "",
+            "citations": ["[參1]"], "invalid_citations": [],
+            "included": {"題": 0, "條": 0, "參": 1},
+        }
+
+    monkeypatch.setattr(app, "generate_chat_answer", generate)
+    _, messages = _run_chat(app, "數位證據保全要注意什麼")
+
+    assert generated == [("數位證據保全要注意什麼", [reference])]
+    assert "小飛象免費題庫第三方備考資料" in messages[-2]["content"]
+    assert "## 參考資料（小飛象免費題庫）" in messages[-1]["content"]
+    assert "[參1]" in messages[-1]["content"]
+    assert reference["source_url"] in messages[-1]["content"]
 
 
 def test_numbered_follow_ups_in_a_row_search_the_last_real_question(app, monkeypatch):

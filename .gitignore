@@ -98,6 +98,7 @@ scripts/download/.download_cache_all.json
 rag/corpus.jsonl
 rag/.answer_cache/
 rag/moex_cache/
+rag/references.jsonl
 rag/index.sqlite
 rag/index.sqlite-*
 rag/*.sqlite

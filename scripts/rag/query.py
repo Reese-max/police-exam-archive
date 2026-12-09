@@ -108,7 +108,35 @@ def format_laws(laws):
     return "\n".join(lines)
 
 
-def format_results(results, *, include_notice=True, laws=None):
+def format_references(refs):
+    if not refs:
+        return ""
+    lines = ["參考資料（小飛象免費題庫）"]
+    for index, reference in enumerate(refs, 1):
+        lines.extend(["", f"[參{index}]", "第三方備考資料，非官方來源"])
+        details = [f"科目：{_one_line(reference.get('subject')) or '未提供'}"]
+        topic = _one_line(reference.get("topic"))
+        year = reference.get("year")
+        if topic:
+            details.append("主題：" + topic)
+        if year is not None:
+            details.append(f"年度：{_one_line(year)}年")
+        lines.append("；".join(details))
+        url = reference.get("source_url")
+        try:
+            parsed = urlsplit(url) if isinstance(url, str) else None
+            official_source = (parsed is not None and parsed.scheme == "https"
+                               and parsed.hostname == "graceful-concha-f27741.netlify.app"
+                               and not parsed.username and not parsed.password
+                               and parsed.port in (None, 443))
+        except ValueError:
+            official_source = False
+        if official_source:
+            lines.append(f"[開啟原始資料]({quote(url, safe=':/?&=%#-._~+;,')})")
+    return "\n".join(lines)
+
+
+def format_results(results, *, include_notice=True, laws=None, refs=None):
     lines = []
     if include_notice and any(item.get("low_confidence") for item in results):
         lines.extend([LOW_CONFIDENCE_NOTICE, ""])
@@ -199,7 +227,8 @@ def format_results(results, *, include_notice=True, laws=None):
         lines.append("")
     questions = "\n".join(lines).rstrip() if results else "查無符合題目。"
     law_text = format_laws(laws or [])
-    return questions + ("\n\n" + law_text if law_text else "")
+    reference_text = format_references(refs or [])
+    return "\n\n".join(part for part in (questions, law_text, reference_text) if part)
 
 
 def main(argv=None):
@@ -210,7 +239,8 @@ def main(argv=None):
     parser.add_argument("--mode", choices=("hybrid", "keyword", "vector"), default="hybrid")
     parser.add_argument("--law-k", type=int, default=3, help="顯示相關現行條文數；0 關閉")
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--answer", action="store_true", help="使用檢索到的考題與現行條文產生 AI 整理回答")
+    parser.add_argument("--answer", action="store_true",
+                        help="使用檢索到的考題、現行條文與參考資料產生 AI 整理回答")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     add_search_arguments(parser)
     retriever = None
@@ -230,14 +260,23 @@ def main(argv=None):
         )}
         law_options["min_vector_score"] = args.law_min_vector_score
         laws = retriever.search_laws(args.query, k=args.law_k, **law_options) if args.law_k else []
-        answer = generate_answer(args.query, results, laws) if args.answer else None
+        refs = retriever.search_refs(args.query, k=3, **{
+            key: options[key] for key in (
+                "keyword_weight", "vector_weight", "rrf_k", "candidates", "expand_abbreviations"
+            )
+        }) if hasattr(retriever, "search_refs") else []
+        if args.answer:
+            answer = (generate_answer(args.query, results, laws, refs=refs) if refs
+                      else generate_answer(args.query, results, laws))
+        else:
+            answer = None
     except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
         parser.exit(1, f"查詢失敗：{exc}\n")
     finally:
         if retriever is not None:
             retriever.close()
     if args.json:
-        payload = {"results": results, "laws": laws}
+        payload = {"results": results, "laws": laws, "refs": refs}
         if answer is not None:
             payload["answer"] = answer
         print(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2))
@@ -246,7 +285,7 @@ def main(argv=None):
     if answer is not None:
         answer_text = ("AI 整理回答（僅供參考，請以考選部公告與現行條文為準）\n"
                        + answer["text"] + "\n\n")
-    print(answer_text + format_results(results, laws=laws))
+    print(answer_text + format_results(results, laws=laws, refs=refs))
 
 
 if __name__ == "__main__":
