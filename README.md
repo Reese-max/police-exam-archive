@@ -80,10 +80,10 @@ python scripts/rag/query.py "警察何時能攔人問身分" --db rag/index-e5.s
 
 ```bash
 python scripts/rag/build_references.py --site-dir <小飛象資料目錄> --out rag/references.jsonl
-python scripts/rag/build_index.py --db rag/index-bge-m3.sqlite --model BAAI/bge-m3 --device cuda --refs rag/references.jsonl
+python scripts/rag/update_index.py --db rag/index-bge-m3.sqlite --device cuda --refs rag/references.jsonl
 ```
 
-之後 `scripts/rag/update_index.py` 會在 `rag/references.jsonl` 存在時自動更新參考資料表；產生檔超過 40 MiB 時，建置器會停止且不寫出檔案。來源內容與連結均註明出處：小飛象免費題庫（https://graceful-concha-f27741.netlify.app/）；請勿將其當作官方依據。
+`rag/references.jsonl` 是本機產物，不納入 Git；參考資料會寫進 SQLite 索引，並隨發布的索引資料集交付。更新既有索引時必須明確傳入 `--refs`，未指定時不會變更其中既有的參考資料表。來源內容與連結均註明出處：小飛象免費題庫（https://graceful-concha-f27741.netlify.app/）；請勿將其當作官方依據。
 兩段回答及可展開的檢索來源會分開呈現。模型與費用來源為 MiniMax Token Plan，並與其他用途共用額度。
 
 模型與 tokenizer 預設使用 worktree 的 `.hf_cache/`，亦可透過 `RAG_MODEL_CACHE` 指向既有快取；

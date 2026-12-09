@@ -340,13 +340,11 @@ def seed_info(db):
 def update(root, db, *, catalog=None, catalog_out=None, device="cpu", batch_size=8,
            embedder_factory=None, refs=None):
     root = Path(root).resolve()
-    reference_path = (root / "rag/references.jsonl") if refs is None else Path(refs)
+    reference_path = Path(refs) if refs is not None else None
     if refs is not None and not reference_path.is_absolute():
         reference_path = root / reference_path
     if refs is not None and not reference_path.is_file():
         raise ValueError(f"參考資料檔不存在：{reference_path}")
-    if not reference_path.is_file():
-        reference_path = None
     with retryable_sqlite_errors():
         with index_write_lock(db):
             return _update(root, db, catalog=catalog, catalog_out=catalog_out, device=device,
@@ -461,7 +459,7 @@ def main(argv=None):
     parser.add_argument("--catalog-out", type=Path)
     parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu")
     parser.add_argument("--batch-size", type=int, default=8)
-    parser.add_argument("--refs", type=Path, help="參考資料 JSONL；未指定時自動讀取 <root>/rag/references.jsonl")
+    parser.add_argument("--refs", type=Path, help="參考資料 JSONL；只有指定時才更新參考資料表")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args(argv)
     try:

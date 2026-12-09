@@ -165,6 +165,17 @@ def test_reference_ids_and_jsonl_are_deterministic_and_output_stays_outside_inpu
         raise AssertionError("The scraped input directory must remain read-only")
 
 
+def test_write_references_always_writes_outputs_over_40_mib(tmp_path):
+    output = tmp_path / "large-references.jsonl"
+    record = _reference("large", "large question", "x" * (40 * 1024 * 1024))
+
+    size = write_references([record], output)
+
+    assert size > 40 * 1024 * 1024
+    assert output.stat().st_size == size
+    assert output.read_bytes().endswith(b"\n")
+
+
 def test_reference_index_creation_upgrade_and_search_are_isolated(tmp_path):
     corpus = tmp_path / "corpus.jsonl"
     refs_path = tmp_path / "references.jsonl"
@@ -350,7 +361,7 @@ def test_space_renders_third_party_reference_sources_and_rejects_untrusted_links
         app.executor.shutdown(wait=True)
 
 
-def test_update_index_auto_upgrades_an_old_index_when_reference_file_exists(tmp_path):
+def test_update_index_without_refs_preserves_reference_tables(tmp_path):
     root = tmp_path / "repo"
     paper = root / "考古題庫/行政警察/115年/警察法規/試題.json"
     paper.parent.mkdir(parents=True)
@@ -383,22 +394,57 @@ def test_update_index_auto_upgrades_an_old_index_when_reference_file_exists(tmp_
                       encoding="utf-8")
     db = tmp_path / "old-index.sqlite"
     fake = FakeEmbedder()
-    build_index(corpus, db, model=MODEL, embedder_factory=lambda _: fake)
+    refs_path = root / "rag/references.jsonl"
+    refs_path.parent.mkdir(parents=True, exist_ok=True)
+    original_ref = _reference("legacy-ref", "舊參考資料", "保留既有參考資料內容。")
+    _write_jsonl(refs_path, [original_ref])
+    build_index(corpus, db, model=MODEL, embedder_factory=lambda _: fake, refs=refs_path)
     with closing(sqlite3.connect(db)) as connection:
         old_ids = connection.execute("SELECT question_id FROM questions").fetchall()
-        assert not connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ref_docs'"
-        ).fetchone()
+        before_refs = {
+            "ref_docs": connection.execute(
+                "SELECT ref_id, text_hash, doc_json FROM ref_docs ORDER BY ref_id"
+            ).fetchall(),
+            "ref_fts": connection.execute(
+                "SELECT ref_id, text FROM ref_fts ORDER BY ref_id"
+            ).fetchall(),
+            "ref_vectors": connection.execute(
+                "SELECT ref_id, embedding FROM ref_vectors ORDER BY ref_id"
+            ).fetchall(),
+        }
 
-    (root / "rag/references.jsonl").write_text(
-        json.dumps(_reference("legacy-upgrade", "舊索引升級", "增補第三方參考資料。"),
-                   ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    _write_jsonl(refs_path, [
+        _reference("replacement-ref", "新的參考資料", "這份資料不得隱式寫入索引。"),
+    ])
+    paper.write_text(json.dumps({
+        "questions": [
+            {"number": 1, "type": "essay", "stem": "舊索引中的考題"},
+            {"number": 2, "type": "essay", "stem": "新增的考古題"},
+        ],
+    }, ensure_ascii=False), encoding="utf-8")
     result = update(root, db, embedder_factory=lambda _: fake)
 
-    assert result["refs_added"] == result["refs_embedded"] == 1
+    assert result["index_changed"]
+    assert result["added"] >= 1
+    assert result["refs_added"] == result["refs_updated"] == result["refs_removed"] == 0
     with closing(sqlite3.connect(db)) as connection:
-        assert connection.execute("SELECT question_id FROM questions").fetchall() == old_ids
-        assert connection.execute("SELECT ref_id FROM ref_docs").fetchall() == [("legacy-upgrade",)]
-        assert connection.execute("SELECT count(*) FROM ref_vectors").fetchone()[0] == 1
+        question_ids = connection.execute("SELECT question_id FROM questions").fetchall()
+        assert set(old_ids).issubset(question_ids)
+        after_refs = {
+            "ref_docs": connection.execute(
+                "SELECT ref_id, text_hash, doc_json FROM ref_docs ORDER BY ref_id"
+            ).fetchall(),
+            "ref_fts": connection.execute(
+                "SELECT ref_id, text FROM ref_fts ORDER BY ref_id"
+            ).fetchall(),
+            "ref_vectors": connection.execute(
+                "SELECT ref_id, embedding FROM ref_vectors ORDER BY ref_id"
+            ).fetchall(),
+        }
+    assert after_refs == before_refs
+
+    refreshed = update(root, db, refs=refs_path, embedder_factory=lambda _: fake)
+    assert refreshed["refs_added"] == refreshed["refs_embedded"] == 1
+    assert refreshed["refs_removed"] == 1
+    with closing(sqlite3.connect(db)) as connection:
+        assert connection.execute("SELECT ref_id FROM ref_docs").fetchall() == [("replacement-ref",)]

@@ -14,7 +14,6 @@ from bs4 import BeautifulSoup
 
 SITE_URL = "https://graceful-concha-f27741.netlify.app"
 SOURCE_NAME = "小飛象免費題庫"
-MAX_OUTPUT_BYTES = 40 * 1024 * 1024
 _CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 _YEAR = re.compile(r"\d+")
 
@@ -185,10 +184,6 @@ def write_references(records, out):
         for record in records
     )
     encoded = payload.encode("utf-8")
-    if len(encoded) > MAX_OUTPUT_BYTES:
-        raise ValueError(
-            f"references.jsonl 超過 40 MiB（{len(encoded)} bytes）；不寫入輸出檔"
-        )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(encoded)
     return len(encoded)
