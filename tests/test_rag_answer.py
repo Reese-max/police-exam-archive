@@ -1055,7 +1055,7 @@ def test_search_judgments_filters_sorts_limits_and_sends_utf8_request(monkeypatc
          "hit_excerpt": "", "snippet": "備援摘錄fake-judgment-key",  # review t20: a reflected key is dropped
          "citation_url": "https://example.org/admin"},
         {"citation_text": "憲法法庭", "court_name": "憲法法庭",
-         "hit_excerpt": "憲法\r摘錄 due\nweight", "citation_url": "https://example.org/const"},
+         "hit_excerpt": "<em>憲法</em>\r摘錄 due\n<EM>weight</EM>", "citation_url": "https://example.org/const"},
         {"citation_text": "空摘錄", "hit_excerpt": " ", "snippet": None,
          "citation_url": "https://example.org/empty"},
         {"citation_text": None, "hit_excerpt": "摘錄",
@@ -3471,6 +3471,15 @@ def test_essay_notes_judgment_court_still_counts_and_bare_numbers_are_checked():
                  {"title": "最高法院 110 年度台上字第 5 號刑事判決"}]
     answer._essay_notes(essay, [], "", judgments=judgments)
     assert essay["unverified_judgments"] == ["臺灣臺北地方法院 110 年度訴字第 1 號", "110 年度台上字第 999 號"]
+
+
+def test_a_ruling_noted_under_an_article_counts_as_given():
+    law = {"law_name": "中華民國刑法", "article_no": "第140條", "content": "侮辱公務員者，處拘役。",
+           "status_note": "憲法法庭113年憲判字第5號判決：侮辱職務罪部分違憲。"}
+    essay = {"title": "摘要", "note": "", "sections": [{"id": "s1", "heading": "", "text": (
+        "依憲法法庭113年憲判字第5號判決，須足以影響公務；另參112年憲判字第9號。")}]}
+    answer._essay_notes(essay, [law], answer.build_context([], [law]))
+    assert [name.replace(" ", "") for name in essay["unverified_judgments"]] == ["112年憲判字第9號"]
 
 
 def test_essay_notes_judgment_court_ignores_different_introductory_words():

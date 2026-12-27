@@ -222,8 +222,8 @@ def search_judgments(query):
             # The service hard-wraps text: a space at a Chinese line break would split a word, English needs one.
             excerpt = _one_line(re.sub(r"(?<=[^\x00-\x7f])[\r\n]+|[\r\n]+(?=[^\x00-\x7f])", "",
                                        str(row.get("hit_excerpt") or "")))
-            # the snippet marks search hits with <em>…</em>; other text stays as written
-            excerpt = (excerpt or _one_line(re.sub(r"(?i)</?em>", "", str(row.get("snippet") or ""))))[:600]
+            # both fields mark search hits with <em>…</em>; other text stays as written
+            excerpt = re.sub(r"(?i)</?em>", "", excerpt or _one_line(row.get("snippet")))[:600]
             url = row.get("citation_url")
             if not title or not excerpt or not _valid_http_url(url):
                 continue
@@ -325,6 +325,7 @@ def _law_block(index, law):
         "條號：" + _one_line(law.get("article_no")),
         "法規最後修正日：" + _one_line(law.get("law_modified_date")),
         "全文：" + str(law.get("content") or ""),
+        *(["效力：" + _one_line(law["status_note"])] if law.get("status_note") else []),
     ))
 
 
@@ -1924,6 +1925,9 @@ def _essay_notes(essay, laws, context, *, judgments=()):
     retrieved = [citation for item in judgments if isinstance(item, dict)
                  for citation in _judgment_citations(" ".join(
                      str(item.get(key) or "") for key in ("title", "court", "date", "excerpt")))]
+    # a ruling noted under an article (_law_block's 效力 line) was given to the model too
+    retrieved += [citation for line in context.splitlines() if line.startswith("效力：")
+                  for citation in _judgment_citations(line)]
     unverified = []
     for cited in _judgment_citations(full_text):
         if not any(_same_judgment(cited, known) for known in retrieved):

@@ -103,6 +103,8 @@ def format_laws(laws):
             f"（法規最後修正：{format_law_modified_date(law.get('law_modified_date'))}）",
             "條文內容：" + truncate_law_content(law.get("content", "")),
         ])
+        if law.get("status_note"):
+            lines.append("效力：" + _one_line(law["status_note"]))
         if is_official_law_url(law.get("url")):
             lines.append(f"[全國法規資料庫]({quote(law['url'], safe=':/?&=%#-._~+;,')})")
     return "\n".join(lines)

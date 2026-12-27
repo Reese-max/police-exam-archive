@@ -204,7 +204,7 @@ def test_space_package_is_self_contained_and_does_not_overwrite(tmp_path):
     assert all((target / name).is_file() for name in (
         "app.py", "README.md", "requirements.txt", "scripts/rag/query.py", "scripts/rag/answer.py",
         "scripts/rag/retrieval.py", "scripts/rag/model_identity.py", "scripts/rag/build_corpus.py", "rag/bench_report.json",
-        "rag/abbreviations.json", "rag/simplified_chars.json"))
+        "rag/abbreviations.json", "rag/simplified_chars.json", "rag/law_status.json"))
     isolated = subprocess.run([sys.executable, "-I", "-c", """
 import pathlib, sys
 root = pathlib.Path(sys.argv[1]).resolve()
@@ -3012,6 +3012,12 @@ def test_frequency_reply_keeps_program_statistics_and_falls_back_when_ai_fails(a
     assert "113年／行政警察／警察法規／第4題／q1" in messages[0]["content"]
     assert "約 94% 準確" in messages[0]["content"]
     assert "考點摘要" not in messages[0]["content"]
+    # a ruling that limits the article reaches both the model and the reader
+    asked = []
+    monkeypatch.setattr(app, "_cached_chat_answer",
+                        lambda query, found, laws, **kwargs: asked.extend(laws) or {"status": "error"})
+    messages = app._frequency_reply("警職法最常考哪幾條", "警察職權行使法", [{**rows[0], "status_note": "部分違憲"}], {113})
+    assert asked[0]["status_note"] == "部分違憲" and "⚠️ 部分違憲" in messages[1]["content"]
     assert messages[1]["metadata"]["title"].startswith("檢索到的考題與條文")
     assert "第6條" in messages[1]["content"]
     assert app._frequency_reply("警職法常考", "警察職權行使法", [], None)[0]["content"] == \
@@ -3564,6 +3570,74 @@ def test_essay_reply_appends_signed_answer_id(app):
     assert "擬答編號" not in invalid
     assert app._essay_answer_id([{"role": "assistant",
                                   "content": "引用 擬答編號：" + token}]) is None
+
+
+def test_essay_citations_pair_each_number_with_its_law(app):
+    names = ("中華民國刑法", "刑事訴訟法", "警察職權行使法", "集會遊行法")
+    aliases = {"刑法": "中華民國刑法", "刑訴法": "刑事訴訟法", "警職法": "警察職權行使法"}
+
+    def cited(text):
+        return [law + article for law, article in app._essay_citations(text, names, aliases)]
+
+    assert cited("依刑法第一百四十條、第135條及同法第136條") == [
+        "中華民國刑法第140條", "中華民國刑法第135條", "中華民國刑法第136條"]
+    assert cited("警察職權行使法之比例原則（第3條）；刑訴法第131條之1") == ["警察職權行使法第3條", "刑事訴訟法第131-1條"]
+    assert cited("違反「集會遊行法」第25條第2項，本法第7條") == ["集會遊行法第25條", "集會遊行法第7條"]
+    # a law the index lacks keeps its own name: its number must not be looked up in the law named before it
+    assert cited("警職法第7條，另依監獄對受刑人施以懲罰辦法第4條，並參刑法施行細則第3條") == [
+        "警察職權行使法第7條", "監獄對受刑人施以懲罰辦法第4條", "刑法施行細則第3條"]
+    assert cited("第 5 條") == ["第5條"]
+    # names the index and its abbreviations lack, found by running this over every model answer in the index
+    assert cited("牴觸憲法第8條；依集會遊行法第25條，憲法增修條文第2條；兩岸條例第9條") == [
+        "中華民國憲法第8條", "集會遊行法第25條", "中華民國憲法增修條文第2條", "臺灣地區與大陸地區人民關係條例第9條"]
+    # a name that contains a shorter one is never read as that one
+    assert cited("國民法官法自112年施行，依第5條") == ["國民法官法第5條"]
+    assert cited("通訊保障監察法第11條、陸海空軍刑法第72條") == ["通訊保障及監察法第11條", "陸海空軍刑法第72條"]
+    assert cited("刑法第1條；依聯合國海洋法公約第101條，公約第105條，UNCLOS第110條") == [
+        "中華民國刑法第1條", "聯合國海洋法公約第101條", "聯合國海洋法公約第105條", "聯合國海洋法公約第110條"]
+    assert cited("刑法第140條，憲法法庭另有判決，第141條；政府得依條例第29條") == [
+        "中華民國刑法第140條", "中華民國刑法第141條", "中華民國刑法第29條"]
+    assert cited("本案應論以氣候變遷因應法第4條") == ["氣候變遷因應法第4條"]
+
+
+def test_essay_shows_the_text_of_articles_it_was_not_given(app, monkeypatch):
+    # live: 「請自行核對：第 25 條」 named no law, and an article number printed in an old question silenced it
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    _set_chat_search(app, monkeypatch, laws=[{"law_name": "警察職權行使法", "article_no": "第6條", "content": "查證身分"}])
+    monkeypatch.setattr(app, "essay_enabled", lambda: True)
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("警察職權行使法", "集會遊行法", "中華民國刑法"))
+    asked = []
+
+    class FakeRetriever:
+        def get_laws(self, identities):
+            asked.extend(identities)
+            return [{"law_name": law, "article_no": article, "content": "該管主管機關\n得強制為之。" + "長" * 200,
+                     "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=D0080058&flno=25",
+                     "status_note": "部分違憲<b>"} for law, article in identities if article == "第25條"]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    essay = _space_essay_result(unverified=["第 25 條"])
+    essay["essay"]["sections"][0]["text"] = "依警察職權行使法第6條及集會遊行法第25條；集會遊行法第99條；懲戒辦法第4條。"
+    monkeypatch.setattr(app, "generate_essay", lambda *args, **kwargs: essay)
+    reply = _run_chat(app, "申論題：試述命令解散")[1][1]["content"]
+    assert asked == [("集會遊行法", "第25條"), ("集會遊行法", "第99條"), ("懲戒辦法", "第4條")]
+    line = next(line for line in reply.splitlines() if line.startswith("- 集會遊行法第25條："))
+    assert "該管主管機關 得強制為之。" in line and "內容已截斷" in line and "&lt;b&gt;" in line
+    assert "[全國法規資料庫](https://law.moj.gov.tw/" in line
+    assert "查不到原文" in reply and "集會遊行法第99條、懲戒辦法第4條。" in reply
+    assert "警察職權行使法第6條：" not in reply and "不在本次檢索到的條文中" not in reply
+
+    # an article retrieved but cut from the prompt by a long statute was not given to the model either
+    asked.clear()
+    essay["included"] = {"題": 1, "條": 0}
+    _run_chat(app, "申論題：試述命令解散")
+    assert ("警察職權行使法", "第6條") in asked
+
+    # no usable index: the plain list of numbers still shows
+    monkeypatch.setattr(app, "retriever", object())
+    essay["essay"].pop("article_notes")
+    reply = _run_chat(app, "申論題：試述命令解散")[1][1]["content"]
+    assert "下列條號不在本次檢索到的條文中，請自行核對：第 25 條。" in reply
 
 
 def test_chat_revision_calls_revise_essay_and_lists_changed(app, monkeypatch):

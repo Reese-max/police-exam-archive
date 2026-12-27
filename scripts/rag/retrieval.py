@@ -104,6 +104,20 @@ def load_abbreviations():
     return json.loads((ROOT / "rag/abbreviations.json").read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=1)
+def load_law_status():
+    """"law name + article" -> what a Constitutional Court ruling did to a text the statute book still prints.
+
+    Written by hand from the ruling's own 主文; joined when an article is read, so no index rebuild is needed.
+    """
+    return json.loads((ROOT / "rag/law_status.json").read_text(encoding="utf-8"))
+
+
+def _with_law_status(law):
+    status = load_law_status().get(f"{law['law_name']}{law['article_no']}")
+    return {**law, "status_note": status["note"]} if status else law
+
+
 _NUMBER = r"[0-9０-９]+|[零〇一二兩三四五六七八九十百千]+"
 # 第3-1條, 第3之1條 and the official 第3條之1 all name the same article
 ARTICLE_REFERENCE = re.compile(
@@ -128,9 +142,10 @@ def _article_number(text):
 
 
 def law_aliases():
-    """Abbreviation -> full law name, with 刑法 for 中華民國刑法, which the abbreviation list leaves out."""
+    """Abbreviation -> full law name, with 刑法 and 刑訴法, which the abbreviation list leaves out."""
     aliases = dict(load_abbreviations())
     aliases.setdefault("刑法", "中華民國刑法")
+    aliases.setdefault("刑訴法", "刑事訴訟法")
     return aliases
 
 
@@ -642,7 +657,8 @@ class Retriever:
                     f"SELECT {', '.join(columns)} FROM law_articles WHERE law_name=? AND article_no=?",
                     (law_name, article_no)).fetchone()
                 if row:
-                    results.append({**dict(zip(columns, row)), "rank": len(results) + 1, "score": 0})
+                    results.append(_with_law_status(
+                        {**dict(zip(columns, row)), "rank": len(results) + 1, "score": 0}))
             return results
 
     def article_frequency(self, law_name, *, years=None, categories=None, limit=10):
@@ -689,7 +705,7 @@ class Retriever:
                                                  for year, ids in article.pop("year_questions").items()}
                 article["questions"].sort(key=lambda item: (str(item.get("year")),
                     str(item.get("category")), str(item.get("subject")), str(item.get("number"))))
-                result.append(article)
+                result.append(_with_law_status(article))
             result.sort(key=lambda item: (-item["count"], item["article_no"]))
             return result[:max(0, limit)]
 
@@ -988,10 +1004,10 @@ class Retriever:
                 (identifier,),
             ).fetchone()
             if row:
-                results.append(dict(zip(
+                results.append(_with_law_status(dict(zip(
                     ("id", "law_name", "pcode", "article_no", "chapter", "content",
                      "law_modified_date", "url"), row
-                ), rank=rank, score=score))
+                ), rank=rank, score=score)))
         return results
 
     def _law_vector_search_snapshot(self, queries, limit):

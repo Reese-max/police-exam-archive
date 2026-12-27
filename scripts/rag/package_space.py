@@ -18,6 +18,7 @@ FILES = {
     "rag/bench_report.json": "rag/bench_report.json",
     "rag/abbreviations.json": "rag/abbreviations.json",
     "rag/simplified_chars.json": "rag/simplified_chars.json",
+    "rag/law_status.json": "rag/law_status.json",
 }
 
 

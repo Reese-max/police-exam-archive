@@ -373,6 +373,32 @@ def test_cited_articles_reads_the_law_named_before_each_number():
 def test_law_aliases_cover_the_criminal_code():
     from scripts.rag.retrieval import law_aliases
     assert law_aliases()["刑法"] == "中華民國刑法"
+    assert law_aliases()["刑訴法"] == "刑事訴訟法"
+
+
+def test_a_ruling_that_limits_an_article_travels_with_its_text(tmp_path):
+    # the statute book still prints 刑法第140條 in full after 113年憲判字第5號 struck part of it down
+    from scripts.rag.answer import _law_block
+    from scripts.rag.retrieval import load_law_status
+    assert set(load_law_status()) == {"中華民國刑法第140條"}
+    corpus, laws_path, db = tmp_path / "corpus.jsonl", tmp_path / "laws.jsonl", tmp_path / "index.sqlite"
+    write_corpus(corpus)
+    limited = {**law_record(identifier="law:C0000001:140", content="侮辱公務員者，處一年以下有期徒刑。"),
+               "law_name": "中華民國刑法", "article_no": "第140條"}
+    write_laws(laws_path, [limited, law_record()])
+    build_index(corpus, db, embed=False, laws=laws_path)
+    retriever = Retriever(db)
+    try:
+        [found] = retriever.get_laws([("中華民國刑法", "第140條")])
+        searched = {law["law_name"]: law for law in retriever.search_laws("侮辱公務員", k=5)}
+        assert searched["中華民國刑法"]["status_note"] == found["status_note"]
+        assert "status_note" not in retriever.get_laws([("測試法", "第37-1條")])[0]
+    finally:
+        retriever.close()
+    assert "113年憲判字第5號" in found["status_note"]
+    assert found["content"] == limited["content"]  # the statute's own words stay untouched
+    assert "\n效力：憲法法庭113年憲判字第5號" in _law_block(1, found)
+    assert "效力：憲法法庭" in format_laws([found]) and "效力：" not in format_laws([law_record()])
 
 
 def test_an_article_named_outright_ranks_first(tmp_path):

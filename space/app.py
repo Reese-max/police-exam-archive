@@ -418,7 +418,8 @@ def _frequency_reply(query, law_name, stats, years):
     lines.append("對應方式：明寫條號或向量相近（門檻 0.80）；人工抽樣約 94% 準確，可能有誤差。")
     report = "\n".join(lines)
     context = [{"law_name": law_name, "article_no": item["article_no"], "content": item["content"],
-                "count": item["count"], "year_distribution": item["year_distribution"]} for item in stats]
+                "count": item["count"], "year_distribution": item["year_distribution"],
+                "status_note": item.get("status_note")} for item in stats]
     try:
         answer = _cached_chat_answer(
             "根據提供的條文內容與出題統計，寫一段 100–200 字的考點摘要。只能引用統計中已有的數字；"
@@ -859,6 +860,8 @@ def render_laws(laws, *, include_numbers=False):
         title = escape(f"{law.get('law_name', '')} {law.get('article_no', '')}"
                        f"（法規最後修正：{format_law_modified_date(law.get('law_modified_date'))}）")
         lines.extend(["", title, "", escape(truncate_law_content(law.get("content", "")))])
+        if law.get("status_note"):
+            lines.extend(["", escape("⚠️ " + str(law["status_note"]))])
         url = law.get("url")
         if is_official_law_url(url):
             lines.extend(["", f"[全國法規資料庫]({quote(url, safe=':/?&=%#-._~+;,')})"])
@@ -1482,6 +1485,70 @@ def _essay_revision_id(message, conversation, quiz_answered):
     return _essay_answer_id(conversation)
 
 
+# Names an essay uses that the index or its abbreviation list lacks. The value is the full name; a law the index does
+# not have still needs its entry, or 國民法官法 would be read as 民法 and 移民法 too.
+_CITED_LAWS = {
+    "憲法": "中華民國憲法", "憲法增修條文": "中華民國憲法增修條文", "增修條文": "中華民國憲法增修條文",
+    "兩岸條例": "臺灣地區與大陸地區人民關係條例", "兩岸人民關係條例": "臺灣地區與大陸地區人民關係條例",
+    "兩岸關係條例": "臺灣地區與大陸地區人民關係條例", "處罰條例": "道路交通管理處罰條例",
+    "UNCLOS": "聯合國海洋法公約", "海洋法公約": "聯合國海洋法公約", "移民法": "入出國及移民法", "通訊保障監察法": "通訊保障及監察法",
+    **{name: name for name in ("國民法官法", "陸海空軍刑法", "刑事補償法", "軍事審判法", "兒童及少年性剝削防制條例")},
+}
+_TREATY = (r"(?:聯合國|國際|日內瓦|海洋法|難民地位|公民與|公民及|政治權利|經濟社會|兒童權利|身心障礙者權利|消除)[一-鿿]*?"
+           r"(?:公約|憲章|議定書|協定)|公約|UNCLOS")
+# 憲法法庭, 合憲法律 and the like do not name the constitution
+_NOT_A_LAW_NAME = r"(?!法庭|法院|法官|法律|法規|法制|解釋|判決|保障|上之?|層次)"
+# the words right before 第N條 when they name a law, listed or not
+_LAW_LABEL = re.compile(r"[一-鿿]*(?:法|條例|規則|辦法|細則|標準|通則|規程|準則|要點)(?=[」》〉)]*\s*$)")
+# 同法, 該條例: the law named before; 依法, 合法 and a bare 條例 name none
+_LAW_PRONOUN = re.compile(r"(?:^|.*(?:同|本|該|前揭|前開|上開|上述|此|新|舊|現行|修正前|修正後))(?:法|條例|規則|辦法|細則|標準)$"
+                          r"|.*(?:依|合|違|不|無|司|立|執|修|方|適|非)法$")
+_LAW_LEAD_IN = re.compile(r"依據|依照|依|按|違反|適用|參照|參|以及|及(?!其)|與|和|或|(?<!因)應|(?<!關)係|屬|牴觸|符合|不符|落實|貫徹|侵害|"
+                          r"涉犯|涉及|構成|觸犯|論以|逕以|根據|基於|公布|施行(?!細則|法)|因(?!應)|受(?!刑)|就|另|並|惟|即|為|(?<!施)以")
+
+
+def _essay_citations(text, law_names, aliases):
+    """(law, article) for every 第N條 an essay cites. The law carries over (「同法第7條」「、第8條」); one the index
+    lacks keeps the essay's own wording, so its number is never looked up in another law."""
+    text = normalize_text(text)
+    known = {**{name: name for name in law_names}, **aliases, **{law: law for law in aliases.values()}, **_CITED_LAWS}
+    # leftmost, longest name first: 監察法 is not found inside 通訊保障監察法
+    names = re.compile(_TREATY + "|(?:" + "|".join(map(re.escape, sorted(known, key=len, reverse=True))) + ")"
+                       + _NOT_A_LAW_NAME)
+    cited, law, treaty, end = [], "", "", 0
+    for match in ARTICLE_REFERENCE.finditer(text):
+        before, end = text[end:match.start()], match.end()
+        found = [name for name in names.finditer(before) if not _LAW_PRONOUN.fullmatch(name.group())]
+        label = _LAW_LABEL.search(before)
+        unlisted = label and not (found and found[-1].end() == label.end()) and _LAW_LEAD_IN.split(label.group())[-1]
+        if unlisted and not _LAW_PRONOUN.fullmatch(unlisted) and not _LAW_PRONOUN.fullmatch(label.group()):
+            law = unlisted
+        elif found:
+            name = found[-1].group()
+            law = (treaty or name) if name == "公約" else known.get(name, name)
+            if re.search(_TREATY, law):
+                treaty = law
+        # cited_articles reads the number (Chinese numerals, 之1) once the law is known
+        article = cited_articles("x" + match.group(), ("x",), {})[0][1]
+        cited.append((law, article))
+    return list(dict.fromkeys(cited))
+
+
+def _essay_article_notes(essay, laws):
+    """Split the articles an essay cites without having been given them: those the index has (with their text,
+    for the reader to compare) and those it does not. Runs on the executor thread."""
+    text = "\n".join([str(essay.get("title") or ""), *(
+        str(section.get(key) or "") for section in essay.get("sections") or [] for key in ("heading", "text"))])
+    given = {(law.get("law_name"), law.get("article_no")) for law in laws}
+    missing = [(law, article) for law, article in _essay_citations(text, _essay_law_names(), _essay_law_aliases())
+               if (law, article) not in given and (law or article not in {number for _, number in given})]
+    found = retriever.get_laws([key for key in missing if key[0]])
+    known = {(law["law_name"], law["article_no"]) for law in found}
+    unknown = [f"{law}{article}" for law, article in missing if (law, article) not in known]
+    # 尚難逕論漁業法第5條 beside 漁業法第5條: the same citation with the sentence before it still attached
+    return found, [name for name in unknown if not any(name != other and name.endswith(other) for other in unknown)]
+
+
 def _essay_reply(essay, results=()):
     parts = []
     exam_history = _essay_exam_history(results)
@@ -1519,11 +1586,21 @@ def _essay_reply(essay, results=()):
     if essay.get("note"):
         parts.append(str(essay["note"]))
     parts.append("⚠️ 擬答由 AI 撰寫，未逐句查證，請對照下方來源；不保證得分。")
-    unverified = essay.get("unverified_articles") or []
+    found, unverified = essay.get("article_notes") or ([], essay.get("unverified_articles") or [])
+    if found:
+        parts.append("下列條文是 AI 自行引用，撰寫時沒有看到原文，請對照：")
+        for law in found[:6]:
+            url = law.get("url")
+            link = (f"　[全國法規資料庫]({quote(url, safe=':/?&=%#-._~+;,')})" if is_official_law_url(url) else "")
+            note = f"（{law['status_note']}）" if law.get("status_note") else ""
+            content = re.sub(r"\s*\n\s*", " ", truncate_law_content(law.get("content"), 120)).strip()
+            parts.append(f"- {escape(law['law_name'] + law['article_no'])}：{escape(content + note)}{link}")
+        if len(found) > 6:
+            parts.append("另有：" + "、".join(escape(law["law_name"] + law["article_no"]) for law in found[6:]) + "。")
     if unverified:
-        parts.append("下列條號不在本次檢索到的條文中，請自行核對：" + "、".join(
-            _safe_model_text(article) for article in unverified
-        ) + "。")
+        parts.append(("下列條號查不到原文（法規名稱或條號可能有誤，或是本站未收錄），請自行核對："
+                      if essay.get("article_notes") else "下列條號不在本次檢索到的條文中，請自行核對：")
+                     + "、".join(_safe_model_text(article) for article in unverified[:10]) + "。")
     unverified_judgments = essay.get("unverified_judgments") or []
     if unverified_judgments:
         parts.append("下列裁判字號未出現在本次檢索到的裁判資料中，請自行核對：" + "、".join(
@@ -2141,6 +2218,13 @@ def chat(message, history, fresh=False):
     if answer_result.get("status") == "ok":
         if is_essay or revise_answer_id:
             essay = answer_result["essay"]
+            try:
+                essay["article_notes"] = executor.submit(
+                    _essay_article_notes, essay,
+                    # a long statute can push later articles out of the prompt: those were not given either
+                    law_results[:(answer_result.get("included") or {}).get("條", len(law_results))]).result()
+            except Exception as exc:  # an index without laws: the plain list of numbers still shows
+                print(f"article notes skipped: {type(exc).__name__}", file=sys.stderr)
             messages[-1] = {"role": "assistant", "content": _essay_reply(essay, results)}
             saved_question = essay_question if is_essay else read_essay_question(revise_answer_id)
             if saved_question:
