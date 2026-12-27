@@ -96,6 +96,22 @@ def test_fetch_normalizes_articles_and_rejects_missing_or_abandoned_laws(tmp_pat
     assert json.loads(metadata.read_text(encoding="utf-8"))["total_articles"] == summary["total_articles"] == 2
 
 
+def test_get_laws_returns_exact_articles_in_the_order_asked(tmp_path):
+    corpus, laws_path, db = tmp_path / "corpus.jsonl", tmp_path / "laws.jsonl", tmp_path / "index.sqlite"
+    write_corpus(corpus)
+    record = law_record()
+    write_laws(laws_path, [record])
+    build_index(corpus, db, laws=laws_path, embedder_factory=lambda _: FakeEmbedder())
+    retriever = Retriever(db)
+    try:
+        key = (record["law_name"], record["article_no"])
+        found = retriever.get_laws([("不存在法", "第1條"), key, key])
+        assert [(law["law_name"], law["article_no"], law["content"], law["rank"]) for law in found] == [
+            (*key, record["content"], 1)]
+    finally:
+        retriever.close()
+
+
 def test_index_law_hash_skips_unchanged_data_and_rebuilds_changed_data(tmp_path):
     corpus, laws_path, db = (tmp_path / "corpus.jsonl", tmp_path / "laws.jsonl",
                              tmp_path / "index.sqlite")

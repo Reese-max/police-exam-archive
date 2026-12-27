@@ -1383,6 +1383,80 @@ def test_essay_law_merge_deduplicates_and_caps_each_law(app):
             for name in ("甲法", "乙法")} == {"甲法": 6, "乙法": 2}
 
 
+def _reference_law_app(app, monkeypatch, notes, slots="3"):
+    monkeypatch.setenv("RAG_ESSAY_REF_LAWS", slots)
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("刑事訴訟法", "刑法", "家庭暴力防治法"))
+    monkeypatch.setattr(app, "_essay_law_aliases", lambda: {"刑訴法": "刑事訴訟法"})
+    monkeypatch.setattr(app, "law_min_score", None)
+    calls = []
+
+    class FakeRetriever:
+        def search_laws(self, query, k, **kwargs):
+            return [{"law_name": "家庭暴力防治法", "article_no": f"第{i}條", "content": "", "rank": i}
+                    for i in range(1, k + 1)]
+
+        def search_refs(self, query, k, **kwargs):
+            calls.append(k)
+            return notes
+
+        def get_laws(self, identities):
+            return [{"law_name": law, "article_no": article, "content": "", "rank": 1, "score": 0}
+                    for law, article in identities if article != "第999條"]
+
+    monkeypatch.setattr(app, "retriever", FakeRetriever())
+    return calls
+
+
+def _law_ids(laws):
+    return [law["law_name"][:2] + law["article_no"] for law in laws]
+
+
+def test_essay_laws_take_the_articles_similar_answers_cite(app, monkeypatch):
+    notes = [
+        {"kind": "slide", "laws": ["刑法第1條"]},  # only model answers vote
+        {"kind": "essay_answer", "laws": ["刑訴法第131條之1", "刑事訴訟法第999條", "刑法施行法第3條", "比例原則",
+                                          "家庭暴力防治法第7條", None]},
+        {"kind": "essay_answer", "laws": ["刑事訴訟法第158條之4", "刑事訴訟法第131條之1"]},
+        {"kind": "essay_answer", "laws": None},
+    ]
+    calls = _reference_law_app(app, monkeypatch, notes)
+    laws = app._search_essay_laws("員警未經同意搜索是否合法？", 8, {})
+    # the first five stay; of the last three, 第8條 leaves: 第7條 is cited by a note and 第6條 ranked higher.
+    # 第158條之4 has one weak tag, 第999條 is not indexed, and the total is still eight
+    assert _law_ids(laws) == [*(f"家庭第{i}條" for i in range(1, 8)), "刑事第131-1條"]
+    assert [law["rank"] for law in laws] == list(range(1, 9)) and calls == [24]
+
+
+def test_essay_laws_named_in_the_question_are_never_replaced(app, monkeypatch):
+    notes = [{"kind": "essay_answer", "laws": [f"刑事訴訟法第{i}條" for i in range(1, 6)]}]
+    _reference_law_app(app, monkeypatch, notes)
+    laws = _law_ids(app._search_essay_laws("試述家庭暴力防治法第8條之要件", 8, {}))
+    assert "家庭第8條" in laws and len(laws) == 8 and sum(law.startswith("刑事") for law in laws) == 2
+
+
+def test_essay_laws_keep_a_law_the_question_names_and_need_more_than_a_weak_tag(app, monkeypatch):
+    notes = [{"kind": "essay_answer", "laws": [f"刑事訴訟法第{i}條" for i in range(1, 6)]},
+             {"kind": "essay_answer", "laws": ["刑事訴訟法第9條"]}]
+    _reference_law_app(app, monkeypatch, notes, "4")
+    found = ([{"law_name": "家庭暴力防治法", "article_no": f"第{i}條", "content": ""} for i in range(1, 7)]
+             + [{"law_name": "刑法", "article_no": f"第{i}條", "content": ""} for i in (1, 2)])
+    laws = _law_ids(app._swap_in_reference_laws(
+        "試述家庭暴力防治法與刑法之關係", found, 4, {}, app._essay_law_names(), {}, set()))
+    # both 刑法 articles were last in line; without them half the question would have nothing to cite
+    assert laws[:6] == [*(f"家庭第{i}條" for i in range(1, 5)), "刑法第1條", "刑法第2條"]
+    assert laws[6:] == ["刑事第1條", "刑事第2條"]
+    # the second note alone (weight 1/3) may not bring an article in
+    notes[0]["laws"] = []
+    assert "刑事第9條" not in _law_ids(app._search_essay_laws("搜索是否合法？", 8, {}))
+
+
+@pytest.mark.parametrize("slots", ["0", "", "abc", "-1"])
+def test_essay_laws_ignore_notes_unless_switched_on(app, monkeypatch, slots):
+    calls = _reference_law_app(app, monkeypatch, [{"kind": "essay_answer", "laws": ["刑法第1條"]}], slots)
+    assert _law_ids(app._search_essay_laws("搜索是否合法？", 8, {})) == [f"家庭第{i}條" for i in range(1, 9)]
+    assert not calls
+
+
 def test_essay_law_merge_backfills_unused_quota_from_original(app):
     original = [{"law_name": "甲法", "article_no": f"第{i}條"} for i in range(1, 9)]
     other = [{"law_name": "乙法", "article_no": "第1條"}]

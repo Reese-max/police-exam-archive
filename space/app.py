@@ -47,7 +47,7 @@ from query import (LOW_CONFIDENCE_NOTICE, MOEX_CORRECTION_INFO_URL, _is_official
                    truncate_law_content)
 from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_INDEX_WARNING, Retriever,
                        add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
-                       load_abbreviations, parse_search_args, search_arguments)
+                       load_abbreviations, normalize_text, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
                     essay_enabled, essay_question as read_essay_question, generate_chat_answer,
                     generate_essay, grade_essay, revise_essay, _essay_call, _essay_layout,
@@ -1092,8 +1092,69 @@ def _search_essay_laws(query, k, law_options):
     rankings = [retriever.search_laws(
         item, k=k, min_vector_score=law_min_score, **law_options) for item in queries]
     found = rankings[0] if len(rankings) == 1 else _merge_essay_laws(rankings, k, target_laws)
+    slots = _essay_ref_law_slots()
+    if slots and len(found) == k > slots:
+        found = _swap_in_reference_laws(query, found, slots, law_options, law_names, aliases, target_laws)
     extra = _essay_law_references(found, law_options)
     return found + extra if extra else found
+
+
+def _essay_ref_law_slots():
+    """How many of an essay's articles similar past answers may replace; 0 (the default) keeps plain search."""
+    value = (os.environ.get("RAG_ESSAY_REF_LAWS") or "0").strip()
+    return min(int(value), 4) if re.fullmatch(r"[0-9]{1,3}", value) else 0
+
+
+def _tagged_articles(tag, law_names, aliases):
+    """The articles a note's tag names (「刑訴法第131條之1」); none unless its law is exactly an indexed one, since
+    「刑法施行法第3條」 is not 刑法第3條."""
+    tag = normalize_text(tag).strip()
+    match = ARTICLE_REFERENCE.search(tag)
+    if not match:
+        return []
+    law = tag[:match.start()].strip(" 「」《》()")
+    law = aliases.get(law, law)
+    return cited_articles(law + tag[match.start():], law_names, aliases) if law in law_names else []
+
+
+def _swap_in_reference_laws(query, found, slots, law_options, law_names, aliases, target_laws=()):
+    """Give the last `slots` places to articles that model answers to similar questions were tagged with.
+
+    A question rarely words an article the way the statute does, so searching the statutes alone missed 7 of the
+    17 articles the eval essays must cite; with this 1 (the same question excluded from the notes: 4). The number
+    of articles stays the same: more of them made drafts overflow the sheet.
+    """
+    if not hasattr(retriever, "search_refs") or not hasattr(retriever, "get_laws"):
+        return found
+    answers = [ref for ref in retriever.search_refs(query, k=24, **law_options)
+               if ref.get("kind") == "essay_answer"][:5]
+    votes = {}
+    for rank, ref in enumerate(answers):
+        for key in {key for tag in ref.get("laws") or [] if isinstance(tag, str)
+                    for key in _tagged_articles(tag, law_names, aliases)}:
+            votes[key] = votes.get(key, 0) + 1 / (2 + rank)
+    def identity(law):
+        return law.get("law_name"), law.get("article_no")
+
+    head, tail = found[:-slots], found[-slots:]
+    have = {identity(law) for law in found}
+    # one passing tag in a loosely related note is not enough: the top note, or two of them, must cite it
+    wanted = [key for key in sorted(votes, key=lambda key: (-votes[key], key)) if votes[key] >= 0.5 and key not in have]
+    added = retriever.get_laws(wanted[:12])
+    cited = set(cited_articles(query, law_names, aliases))
+    picked = [law for law in tail if identity(law) in cited]
+    # a law the question names keeps up to two articles: they often sit last, where the merge reserved them
+    for name in {*target_laws, *(law for law in law_names if law in query),
+                 *(law for alias, law in aliases.items() if alias in query)}:
+        kept = sum(law.get("law_name") == name for law in head + picked)
+        picked += [law for law in tail if law.get("law_name") == name and law not in picked][:max(0, 2 - kept)]
+    ranked = sorted((law for law in [*tail, *added] if law not in picked and identity(law) in votes),
+                    key=lambda law: -votes[identity(law)])
+    unvoted = [law for law in tail if law not in picked and identity(law) not in votes]
+    chosen = [*picked, *ranked, *unvoted][:slots]
+    # articles that stay keep their order; new ones follow
+    chosen.sort(key=lambda law: tail.index(law) if law in tail else len(tail))
+    return [{**law, "rank": rank} for rank, law in enumerate(head + chosen, 1)]
 
 
 def _essay_law_references(found, law_options, limit=4):

@@ -632,6 +632,19 @@ class Retriever:
                                 "answer_confidence": "disputed" if doc.get("answer_conflicts") else "unknown"})
             return results
 
+    def get_laws(self, identities):
+        """Return indexed articles by exact (law_name, article_no), in the order requested; unknown ones are skipped."""
+        columns = ("id", "law_name", "pcode", "article_no", "chapter", "content", "law_modified_date", "url")
+        with self._snapshot():
+            results = []
+            for law_name, article_no in dict.fromkeys(identities):
+                row = self.connection.execute(
+                    f"SELECT {', '.join(columns)} FROM law_articles WHERE law_name=? AND article_no=?",
+                    (law_name, article_no)).fetchone()
+                if row:
+                    results.append({**dict(zip(columns, row)), "rank": len(results) + 1, "score": 0})
+            return results
+
     def article_frequency(self, law_name, *, years=None, categories=None, limit=10):
         """Count distinct questions linked to each article, with traceable appearances."""
         with self._snapshot():
