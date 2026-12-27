@@ -337,6 +337,71 @@ def test_quiz_request_words_and_count_are_removed_from_search_topic(app, monkeyp
     assert calls[0][0] == "警察職權行使法"
 
 
+@pytest.mark.parametrize("form", [
+    "考我5題{}", "出5題{}的選擇題考我", "出5題{}選擇題考我", "{}出5題選擇題考我", "給我5題{}的練習題",
+    "出5題{}的考古題考我", "來5題{}的模擬題", "{}給我5題", "來幾題{}選擇題考我", "我想練習{}，出5題選擇題",
+    "出5題{}模擬考題考我", "幫我出5題{}的選擇題", "出5題{}考試題考我", "用{}出5題選擇題考我", "考我{}的選擇題",
+    "請幫我出5題{}相關的選擇題", "出5題有關{}的題目給我練習", "考考我{}", "出十題測驗題，主題是{}",
+    "考我５題{}，先不要給答案",
+])
+@pytest.mark.parametrize("topic", [
+    "刑事訴訟法", "偵查", "比例原則、信賴保護",
+    # these start or end with a character that a request also uses
+    "出境管制", "來臺探親", "想像競合", "請求權時效", "要件事實", "集會範圍",
+])
+def test_quiz_topic_survives_every_way_of_asking(app, form, topic):
+    # live: 「出5題刑事訴訟法的選擇題考我」 searched 刑事訴訟法的選擇題 and returned English cloze questions
+    assert app._quiz_topic(form.format(topic)) == topic
+
+
+@pytest.mark.parametrize("message", ["考我", "出5題選擇題考我", "給我5題練習", "出題考我", "再考我5題", "先不要公布答案"])
+def test_quiz_without_any_topic_asks_for_one_instead_of_searching(app, monkeypatch, message):
+    class NoSearch:
+        def search(self, *args, **kwargs):
+            pytest.fail("a request with no topic must not search")
+
+    app.retriever, app.mode, app.options, app.law_k = NoSearch(), "hybrid", {}, 0
+    reply = list(app.chat(message, []))[-1][0][-1]["content"]
+    assert reply == app._QUIZ_NO_TOPIC
+    # answering a quiz that was never shown scores nothing
+    history = [{"role": "user", "content": message}, {"role": "assistant", "content": reply}]
+    assert "沒有檢索到可計分的題目" in "".join(
+        item["content"] for item in list(app.chat("1.A", history))[-1][0][-2:])
+
+
+def test_quiz_score_arrives_before_the_explanation(app, monkeypatch):
+    # live: the score was ready at once but appeared only after the explanation, 53-61 s later
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    results = [_quiz_result("A", number=1), _quiz_result("B", number=2)]
+    monkeypatch.setattr(app, "_search_turn", lambda *a, **k: (results, [], 0, ""))
+    explained = []
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: explained.append(1) or {
+        "status": "ok", "grounded": "第 1 題：條文規定。\n第 2 題：要件不同。", "supplement": "補充理由。"})
+    history = [{"role": "user", "content": "考我2題警察法規"}, {"role": "assistant", "content": "題目"}]
+
+    turns = app.chat("1.B 2.C", history)
+    first = next(turns)[0]
+    assert not explained and "得分：0 / 2" in first[-2]["content"] and "正在產生錯題解析" in first[-2]["content"]
+    assert first[-1]["metadata"] == {"title": "錯題資料"} and len(json.loads(first[-1]["content"])) == 2
+    last = list(turns)[-1][0]
+    assert "正在產生錯題解析" not in last[-2]["content"] and last[-1] == first[-1]
+    assert len(last) == len(first)
+    assert "第 1 題：條文規定。\n\n第 2 題：要件不同。" in last[-2]["content"]
+    # uncited reasons used to be dropped; they are shown, labelled as unchecked
+    assert "未經查證" in last[-2]["content"] and "補充理由。" in last[-2]["content"]
+
+
+@pytest.mark.parametrize("result, expected", [
+    ({"status": "error"}, "這次沒有產生錯題解析"), ({"status": "limited"}, "已達本小時上限")])
+def test_quiz_says_so_when_the_explanation_is_missing(app, monkeypatch, result, expected):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    monkeypatch.setattr(app, "_search_turn", lambda *a, **k: ([_quiz_result("A")], [], 0, ""))
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: result)
+    history = [{"role": "user", "content": "考我1題警察法規"}, {"role": "assistant", "content": "題目"}]
+    text = list(app.chat("1.B", history))[-1][0][-2]["content"]
+    assert "得分：0 / 1" in text and expected in text
+
+
 def test_quiz_without_topic_uses_earlier_subject(app, monkeypatch):
     seen = []
     monkeypatch.setattr(app, "_search_turn", lambda query, earlier=None, **kwargs:
@@ -1006,6 +1071,16 @@ def test_package_space_includes_only_required_essay_mcp_files(tmp_path):
     assert not (output / "essay-mcp/dist/tests").exists()
     assert not (output / "essay-mcp/node_modules").exists()
     assert not (output / "essay-mcp/.git").exists()
+
+
+def test_package_space_strict_refuses_an_incomplete_deployment(tmp_path):
+    from scripts.rag import package_space
+    target = tmp_path / "space"
+    completed = subprocess.run(
+        [sys.executable, package_space.__file__, "--strict", "--out", str(target)],
+        capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    assert completed.returncode == 2 and "缺少" in completed.stderr
+    assert not target.exists()
 
 
 def test_package_space_rejects_missing_essay_entry_before_output_creation(tmp_path):
@@ -2622,6 +2697,25 @@ def test_essay_prefix_accepts_how_people_ask(app):
         assert app._ESSAY_PREFIX.match(text).group(1) == "論比例原則", text
     for text in ("申論題怎麼準備？", "請比較申論與測驗：哪個難", "論比例原則：申論"):
         assert not app._ESSAY_PREFIX.match(text), text
+
+
+def test_essay_request_says_when_the_configured_sheet_service_is_down(app, monkeypatch):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")
+    monkeypatch.setenv("RAG_ESSAY_MCP_DIR", "essay-mcp")
+    _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "essay_enabled", lambda: False)
+    monkeypatch.setattr(app, "generate_chat_answer", lambda *a, **k: {
+        "status": "ok", "grounded": "一般聊天回答。[題1]", "supplement": "",
+        "citations": ["[題1]"], "invalid_citations": []})
+    _, messages = _run_chat(app, "申論題：警察得否查證身分？")
+    assert "申論答題紙服務目前沒有啟動" in messages[-2]["content"] and "一般聊天回答" in messages[-2]["content"]
+    _, messages = _run_chat(app, "警察得否查證身分？")
+    assert "申論答題紙服務" not in messages[-2]["content"]
+
+
+def test_grade_format_hint_is_itself_a_valid_one_line_request(app):
+    line = app._GRADE_FORMAT.split("\n")[0].removeprefix("格式範例：")
+    assert app._parse_grade_request(line) == ("題目文字", "你的作答")
 
 
 def test_essay_prefix_is_ordinary_chat_when_disabled(app, monkeypatch):

@@ -705,10 +705,15 @@ def _chat_user_text(value, keys):
     return _chat_redact(value, keys).replace("<", "＜").replace(">", "＞")
 
 
-def _complete_text(messages, providers, client, timeout):
-    """Try configured providers in order and return generated text plus a safe reason."""
+def _complete_text(messages, providers, client, timeout, *, first_timeout=None):
+    """Try configured providers in order and return generated text plus a safe reason.
+
+    first_timeout caps the first provider when another one can take over."""
     text = reason = ""
+    total_timeout = timeout
     for order, provider in enumerate(providers):
+        timeout = (min(total_timeout, first_timeout)
+                   if first_timeout and order == 0 and len(providers) > 1 else total_timeout)
         if order:
             # no user text or key: only shows in the Space log how often the fallback steps in
             print(f"llm fallback after: {reason or 'empty answer'}", flush=True)
@@ -1529,6 +1534,7 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
     revisions = 0
     force_full_revision = False
     overtime_trim = False  # the one local trim allowed past the time budget has been spent
+    printable = None  # (time, revisions, lines) when a version that prints but is over the cap first appeared
     # Only model requests use this cap; restoring a better overflow does not consume one.
     while True:
         checked = _essay_check(answer_id, post, line_limit)
@@ -1565,6 +1571,18 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         budget_s = (90 if layout["fits"] and not misplaced_any
                     else 240 if layout["sheetFits"] else 420)
         late = time.monotonic() - started > budget_s
+        if not misplaced_any and best_overflow_layout is not None and best_overflow_layout["sheetFits"]:
+            # over the point-based cap but it prints already: two more trims or 90 s, and none once a trim
+            # stops helping (a 44-line draft used to trim for 170-289 s and export the same 44 lines)
+            if printable is None:
+                printable = (time.monotonic(), revisions, best_overflow_layout["totalLines"])
+            elif not layout["fits"] and (
+                    revisions - printable[1] >= 2 or layout["totalLines"] >= printable[2]
+                    or time.monotonic() - printable[0] > 90):
+                break  # the shortest version is put back below
+            else:
+                printable = (*printable[:2], min(printable[2], layout["totalLines"]))
+            budget_s = min(budget_s, printable[0] - started + 90)
         if (not late and not layout["fits"] and best_overflow_layout is not None
                 and layout["totalLines"] > best_overflow_layout["totalLines"]):
             restore_sections = _essay_sheet_sections(best_overflow_sections)
@@ -1975,7 +1993,8 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None, 
     draft_providers = [{**provider, "reasoning_effort": draft_effort}
                        if order == 0 and has_first and provider["reasoning_effort"].strip()
                        else provider for order, provider in enumerate(providers)]
-    text, reason = _complete_text(messages, draft_providers, client, timeout)
+    # live drafts arrived 15-45 s after retrieval; a stalled primary held the essay for the full 180 s
+    text, reason = _complete_text(messages, draft_providers, client, timeout, first_timeout=90.0)
     if not text and reason == "模型服務連線逾時或失敗" and len(providers) == 1:
         # a draft now and then stalls past the timeout; a fresh request usually returns within a minute.
         # With a fallback configured, the fallback already was that second request.

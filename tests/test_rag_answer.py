@@ -1681,6 +1681,41 @@ def test_generate_essay_exports_the_printable_version_when_the_last_trim_grew_pa
     assert result["essay"]["layout"]["totalLines"] == 40 and result["essay"]["files"]
 
 
+@pytest.mark.parametrize(("totals", "writes", "exported"), [
+    ([44], 1, 44),              # a trim that does not shorten it ends the trimming
+    ([44, 46, 44], 2, 44),      # one that lengthens it past the sheet: put the printable version back, no third call
+    ([44, 41, 39, 36], 2, 39),  # helpful trims stop at two
+    ([44, 35], 1, 35),          # under the cap: done
+])
+def test_generate_essay_stops_trimming_a_printable_answer_early(monkeypatch, evidence, totals, writes, exported):
+    _enable_essay(monkeypatch)
+    calls = []
+    client = SequenceClient(_essay_json(), *(_essay_json(text=f"第 {n} 次。") for n in range(1, 7)))
+
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post(totals, calls))
+
+    assert sum(name == "write_answer" for name, _ in calls) == writes
+    assert len(client.calls) - 1 == (1 if totals[1:2] == [46] else writes)  # a restore is not a model call
+    assert result["essay"]["layout"]["totalLines"] == exported and result["essay"]["files"]
+
+
+def test_essay_draft_hands_over_early_when_a_fallback_is_configured(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    monkeypatch.setenv("RAG_LLM_FALLBACK_API_KEY", "fallback-secret")
+
+    class Stalled(FakeClient):
+        def complete(self, messages, **kwargs):
+            self.calls.append((messages, kwargs))
+            if len(self.calls) == 1:
+                raise TimeoutError
+            return {"choices": [{"message": {"content": _essay_json()}}]}
+
+    client = Stalled()
+    result = answer.generate_essay("申論題", *evidence, client=client, post=_polish_post([40], []))
+    assert [kwargs["timeout"] for _, kwargs in client.calls[:2]] == [90.0, 180.0]
+    assert result["essay"]["files"]
+
+
 def test_generate_essay_strips_reference_markers_a_revision_puts_back(monkeypatch, evidence):
     # live: 4 of 10 answer sheets printed [參1] after a trim
     _enable_essay(monkeypatch)

@@ -287,10 +287,11 @@ python space/app.py
 準備 Hugging Face Space 目錄（不會上傳或使用帳號）：
 
 ```bash
-python scripts/rag/package_space.py --out /path/to/new-space-directory
+python scripts/rag/package_space.py --strict --out /path/to/new-space-directory --essay-mcp <已建置的申論 MCP 專案目錄>
 ```
 
-可加上 `--essay-mcp <已建置的申論 MCP 專案目錄>`，將 Space 啟動所需的 MCP 檔案一併封裝。
+`--essay-mcp` 會將 Space 啟動所需的 MCP 檔案一併封裝；`--strict` 在缺少前端 build 或申論 MCP 時停止，避免部署出少功能的網站。
+只要檢索與問答時，可省略這兩個參數。
 部署後設定 Space 變數 `RAG_ESSAY_MCP_DIR=essay-mcp` 才會啟用；每次啟動會隨機產生 token，
 申論答案與匯出檔放在暫存目錄，Space 重啟即清空。追問修改用的擬答編號以 `RAG_ESSAY_REVISION_KEY` 簽章，未設定時以隨機金鑰簽發、重啟後舊編號失效。預設使用一般申論模板；另設 `RAG_ESSAY_PAPER_FONT`（教育部標準楷書 5.1 的檔案路徑或下載網址，可為 zip）且雜湊相符時改用 165 原稿紙，取不到字型就維持一般模板。
 

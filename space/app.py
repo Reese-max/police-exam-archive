@@ -106,7 +106,8 @@ _GRADE_START = re.compile(
 # 「分項作答：一、…」. The explicit 「我的答案／我的作答」 forms still work inline.
 _GRADE_ANSWER = re.compile(r"(?m)(?:^\s*(?:答案|作答)|我的答案|我的作答)\s*[：:]\s*")
 _GRADE_ANSWER_LINE = re.compile(r"(?m)^\s*(?:我的)?(?:答案|作答)\s*[：:]\s*")
-_GRADE_FORMAT = "格式範例：批改：題目文字\n答案：你的作答"
+# Enter sends the message on a phone, so the form that fits on one line comes first
+_GRADE_FORMAT = "格式範例：批改：題目文字 我的答案：你的作答\n（電腦可分行寫：第一行「批改：題目文字」，下一行「答案：你的作答」）"
 
 
 def _parse_grade_request(message):
@@ -156,7 +157,25 @@ _LAW_WORD = re.compile(r"法|條例|通則|規則|辦法|細則|標準")
 _QUIZ = re.compile(
     r"(?<![參思報])考(?:考)?我(?!們)|測驗我|(?:出|給我|來)\s*(?:[一二兩三四五六七八九十百千幾0-9０-９]+|全部|所有)的?\s*[個道]?\s*"
     r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題|(?:不要|先別|別|不用)先?(?:給|公布|告訴|說|講)?我?答案")
-_QUIZ_PREFIX = re.compile(r"^\s*(?:請\s*)?(?:給我|(?<![參思報])考(?:考)?我(?!們)|測驗我|出|來)\s*")
+# What is left of a quiz request once its topic is taken out. Any leftover word ("…法的選擇題") makes the
+# keyword phrase match fail, and vector search alone then returned English cloze questions.
+_QUIZ_START = re.compile(r"^\s*(?:請\s*)?(?:給我|出(?![境入國庭獄生租版賣席])|來(?![臺台源電]))\s*")
+_QUIZ_USING = re.compile(r"^\s*(?:請|麻煩|幫我)*用(?!槍|警械)(.+?)(?:給我|來|幫我)?(?=(?:出|考)\S{0,3}?題)")
+_QUIZ_VERB = re.compile(
+    r"(?:請|麻煩|可以|能不能|再|幫我|給我|讓我)*(?:出|給我|來|做|練|考我)\s*"
+    r"(?=(?:[0-9０-９]+|[一二兩三四五六七八九十百千幾]{1,5}|全部|所有)的?\s*[個道]?\s*"
+    r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題)")
+_QUIZ_KIND = re.compile(
+    r"的?(?:(?:單一?選擇?|選擇|練習|複習|模擬考?|測驗|(?<![家察])考試|小考)\s*(?:試題|考題|題目|題)"
+    r"|幾\s*[個道]?\s*題)")
+# 想像競合, 請求權 and 要件 are topics, not politeness
+_QUIZ_LEAD = re.compile(
+    r"^(?:請(?![求願假託])|麻煩|幫我|給我|讓我|我(?=想|要)|想(?!像)要?|要(?=練|複習|考)|練習|複習|一下"
+    r"|有關|關於|針對|只要|(?:主題|範圍|科目)(?:是|為)|的)+")
+_QUIZ_TAIL = re.compile(
+    r"(?:(?:給我|讓我)?(?:來)?(?:練習|練練|複習|考考看|試試看?)|給我|讓我)?(?:一下|吧|好嗎|可以嗎|謝謝|啦|喔)*$")
+_QUIZ_ABOUT = re.compile(r"(?:相關|有關|方面)?的?$")
+_QUIZ_NO_TOPIC = "想考哪個主題？請把主題一起寫出來，例如：考我5題刑事訴訟法"
 _ANSWER_LINES = ("答案：", "注意：", "考選部答案 PDF：", "原始答案 PDF：", "更正查詢：")
 # Exam years (民國 90–119, or 西元 2011–2030): "112年", "99年", "110到112年", "111、112年", "2023年".
 # "112年以前" is open-ended, "3年以下" is not a year, and "95年修正" or "112年1月1日施行" dates a law,
@@ -1121,7 +1140,9 @@ def _search_data(query, laws=None, *, choice_only=False):
     # only blur keyword matching, and "列出…的考題" keeps the law name from matching as a phrase at all
     plain = _LISTING.sub(" ", _COUNT.sub(" ", query) if requested else query).strip() or query
     if choice_only:
-        plain = _QUIZ.sub(" ", _QUIZ_PREFIX.sub(" ", plain)).strip() or plain
+        plain = _quiz_topic(query)
+        if not plain:
+            return [], [], (time.perf_counter() - started) * 1000, _QUIZ_NO_TOPIC
     text = plain
     topic = ""
     if years or categories:
@@ -1541,7 +1562,7 @@ def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only
         earlier = _CATEGORY_PATTERN.sub(" ", earlier)  # "那外事警察呢？" replaces the track too
     if earlier and _is_follow_up(question):
         return run(f"{earlier} {question}")
-    if choice_only and earlier and not _quiz_search_topic(question):
+    if choice_only and earlier and not _quiz_topic(question):
         question = f"{earlier} {question}"
     found = run(_carry_law(question, context or earlier))
     if earlier and _low_confidence_without_laws(*found[:2]):
@@ -1551,11 +1572,18 @@ def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only
     return found
 
 
-def _quiz_search_topic(question):
-    plain = _COUNT.sub(" ", question)
-    plain = _LISTING.sub(" ", plain)
-    plain = _QUIZ.sub(" ", _QUIZ_PREFIX.sub(" ", plain))
-    return bool(re.sub(r"[\s，。！？、,.!?：:]+", "", plain))
+def _quiz_topic(question):
+    """What a quiz request is about ("出5題刑事訴訟法的選擇題考我" → 刑事訴訟法); "" when it names nothing."""
+    text = _QUIZ_START.sub(" ", _QUIZ_USING.sub(r"\1 ", question))
+    text = _COUNT.sub(" ", _QUIZ_VERB.sub(" ", text))
+    text = _QUIZ.sub(" ", _LISTING.sub(" ", _QUIZ_KIND.sub(" ", text)))
+    pieces = []
+    for piece in re.split(r"[\s，。！？,!?；;]+", text):
+        piece = _QUIZ_TAIL.sub("", _QUIZ_LEAD.sub("", piece.strip("、.：:「」『』")))
+        piece = _QUIZ_ABOUT.sub("", piece)
+        if piece and piece not in ("題", "先", "考", "要考"):  # what 「出題考我」「先不要給答案」 leave behind
+            pieces.append(piece)
+    return " ".join(pieces)
 
 
 def _parse_quiz_answers(text):
@@ -1678,6 +1706,8 @@ def _quiz_citations(item):
 
 
 def _render_quiz_questions(results, warning="", requested=5):
+    if not results and warning == _QUIZ_NO_TOPIC:
+        return warning
     if not results:
         return (warning + "\n\n" if warning else "") + "沒有找到符合條件的選擇題，請換個主題、年度或類科再試。"
     lines = []
@@ -1728,7 +1758,7 @@ def _grade_quiz(results, answers):
                (f"（{uncertain_count} 題答案待核實）" if uncertain_count else ""), *lines]
     if score == len(results):
         summary.append("全部答對，恭喜！可以再考一次。")
-    return score, "\n".join(summary), incorrect
+    return score, "\n\n".join(summary), incorrect  # one newline is no break in Markdown: it ran together
 
 
 def chat(message, history, fresh=False):
@@ -1806,11 +1836,22 @@ def chat(message, history, fresh=False):
         _, report, incorrect = _grade_quiz(results, answers)
         if missing_ids:
             report += "\n\n未找到或非選擇題，已略過：" + "、".join(missing_ids)
-        messages.append({"role": "assistant", "content": report})
+        if len(incorrect) > 10:
+            report += "\n\n（錯題超過 10 題，只解析前 10 題。）"
+        quiz_data = [{"role": "assistant", "metadata": {"title": "錯題資料"},
+                      "content": json.dumps(_wrong_answer_data(incorrect), ensure_ascii=False)}]
+        if previous_retry is not None:
+            # the frontend drops the retried questions that are not wrong again from the wrong-answer book
+            quiz_data.append({"role": "assistant", "metadata": {"title": "再考題目"},
+                              "content": json.dumps([item.get("question_id") for item in results])})
+        explained = ""
         if incorrect:
+            # the score is ready at once, the explanation took 53-61 s live; the wrong-answer book is keyed
+            # by question, so sending its data with both yields is safe and survives a dropped connection
+            if chat_enabled():
+                yield [*messages, {"role": "assistant", "content": report + "\n\n正在產生錯題解析…"},
+                       *quiz_data], ""
             explanation_items = incorrect[:10]
-            if len(incorrect) > 10:
-                messages[-1]["content"] += "\n\n（錯題超過 10 題，只解析前 10 題。）"
             explanation_query = "\n".join(
                 f"使用者在第 {number} 題" +
                 (f"選了 {selected}、" if selected else "未作答，") +
@@ -1831,6 +1872,9 @@ def chat(message, history, fresh=False):
                 explanation = _cached_chat_answer(
                     explanation_query, explanation_data, [],
                     history=(), use_cache=False)
+                grounded = supplement = ""
+                if explanation.get("status") == "ok":
+                    supplement = str(explanation.get("supplement") or "")
                 if explanation.get("status") == "ok" and explanation.get("grounded"):
                     # the model is told to write "第 n 題"; a [題n] citation closing a line repeats it, so drop that one
                     grounded = re.sub(r"[ \t]*\[題\s*\d+\](?=[ \t]*(?:\n|$))", "", str(explanation["grounded"]))
@@ -1839,15 +1883,23 @@ def chat(message, history, fresh=False):
                         r"\[題\s*(\d+)\]",
                         lambda match: f"第 {original_numbers[int(match.group(1)) - 1] if 0 < int(match.group(1)) <= len(original_numbers) else int(match.group(1))} 題",
                         grounded)
-                    messages[-1]["content"] += "\n\n錯題解析：\n" + _safe_model_text(grounded)
-            except Exception:
-                pass
-        messages.append({"role": "assistant", "metadata": {"title": "錯題資料"},
-                         "content": json.dumps(_wrong_answer_data(incorrect), ensure_ascii=False)})
-        if previous_retry is not None:
-            # the frontend drops the retried questions that are not wrong again from the wrong-answer book
-            messages.append({"role": "assistant", "metadata": {"title": "再考題目"},
-                             "content": json.dumps([item.get("question_id") for item in results])})
+                paragraphs = [re.sub(r"(?<!\n)\n(?!\n)", "\n\n", _safe_model_text(part).strip())
+                              for part in (grounded, supplement)]
+                if paragraphs[0]:
+                    explained = "錯題解析：\n\n" + paragraphs[0]
+                if paragraphs[1]:
+                    # uncited reasons were generated, paid for and then dropped, leaving only "正確答案是 D"
+                    explained += ("\n\n" if explained else "錯題解析：\n\n") + (
+                        "⚠️ 以下是 AI 依自身知識的說明，未經查證；條號、數字請自行核對。\n\n" + paragraphs[1])
+                if not explained and explanation.get("status") == "limited":
+                    explained = "AI 回答已達本小時上限，這次沒有錯題解析。"
+            except Exception as exc:
+                print(f"quiz explanation failed: {type(exc).__name__}", file=sys.stderr)
+            if not explained and chat_enabled():
+                explained = "這次沒有產生錯題解析，可以把題目貼上來再問一次。"
+        messages.append({"role": "assistant",
+                         "content": report + ("\n\n" + explained if explained else "")})
+        messages.extend(quiz_data)
         yield list(messages), ""
         return
 
@@ -2034,6 +2086,9 @@ def chat(message, history, fresh=False):
         web = answer_result.get("web") or []
         judgments = answer_result.get("judgments") or []
         parts = []
+        if essay_question and (os.environ.get("RAG_ESSAY_MCP_DIR") or "").strip():
+            # the bundled sheet service was set up but is not running; say why no sheet came back
+            parts.append("⚠️ 申論答題紙服務目前沒有啟動，以下是一般回答，沒有答題紙檔案。請通知站主重新啟動網站。")
         parts.extend(notice for notice in warning.split("\n\n") if notice.startswith((_NO_YEAR, _TOO_MANY)))
         if answer_result.get("grounded"):
             parts.append(_safe_model_text(answer_result["grounded"]))

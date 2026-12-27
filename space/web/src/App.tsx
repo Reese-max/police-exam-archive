@@ -306,7 +306,6 @@ const ThreadControls = () => {
             className="sr-only"
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            capture="environment"
             aria-label="選擇題目圖片"
             onChange={(event) => void recognizeSelectedImage(event.currentTarget.files?.[0])}
           />
@@ -315,12 +314,12 @@ const ThreadControls = () => {
             variant="ghost"
             size="lg"
             className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
-            aria-label={ocrBusy ? '辨識中…' : '拍照辨識題目'}
+            aria-label={ocrBusy ? '辨識中…' : '拍照或選圖辨識題目'}
             disabled={ocrBusy || isRunning}
             onClick={() => fileInput.current?.click()}
           >
             <CameraIcon aria-hidden="true" />
-            <span className="max-[420px]:sr-only">{ocrBusy ? '辨識中…' : '拍照辨識'}</span>
+            <span className="max-[420px]:sr-only">{ocrBusy ? '辨識中…' : '拍照或選圖'}</span>
           </Button>
         </div>
         {ocrStatus && (
