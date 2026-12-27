@@ -18,6 +18,12 @@ export type KeyValueStorage = {
 
 export type ConversationHistory = ThreadHistoryAdapter & {
   clear(): Promise<void>
+  /** Brings back the conversation the last clear() removed; null when there is none. */
+  restore(): Promise<ExportedMessageRepository | null>
+  hasCleared(): boolean
+  /** Remembers (or, with null, forgets) the server job answering a user message. */
+  setJob(messageId: string, jobId: string | null): void
+  getJob(messageId: string): string | null
 }
 
 const EMPTY_REPOSITORY: ExportedMessageRepository = {
@@ -41,8 +47,7 @@ export const isTransientProgress = (message: ThreadMessage) =>
 const isPersistable = (message: ThreadMessage) =>
   message.role !== 'assistant' ||
   (message.status?.type !== 'running' &&
-    message.status?.type !== 'requires-action' &&
-    !isTransientProgress(message))
+    message.status?.type !== 'requires-action')
 
 export const upsertConversationItem = (
   repository: ExportedMessageRepository,
@@ -148,7 +153,11 @@ const parseStatus = (
     (type === 'complete' || type === 'incomplete') &&
     typeof reason === 'string'
   ) {
-    return { type, reason } as ThreadMessage['status']
+    // the error text is what the reader sees: without it a reload shows a bare fallback
+    const error = isRecord(value.error) && typeof value.error.message === 'string'
+      ? { error: { code: 'unknown', message: value.error.message } }
+      : undefined
+    return { type, reason, ...error } as ThreadMessage['status']
   }
   return { type: 'complete', reason: 'unknown' }
 }
@@ -228,12 +237,22 @@ export function createConversationHistory(
     queue = queue.then(op, op)
     return queue
   }
+  const clearedKey = `${key}.cleared`
+  const getJob = (messageId: string) => storage.getItem(`${key}.job.${messageId}`)
   const read = () => deserializeConversation(storage.getItem(key))
   const write = (
     fn: (repo: ExportedMessageRepository) => ExportedMessageRepository,
   ) =>
     enqueue(() => {
-      storage.setItem(key, serializeConversation(fn(read())))
+      const next = serializeConversation(fn(read()))
+      try {
+        storage.setItem(key, next)
+      } catch (error) {
+        // full: the conversation in use matters more than the copy kept for undo
+        if (storage.getItem(clearedKey) === null) throw error
+        storage.removeItem(clearedKey)
+        storage.setItem(key, next)
+      }
     })
 
   return {
@@ -242,7 +261,11 @@ export function createConversationHistory(
       queue.then(
         () => {
           try {
-            return read()
+            const repo = read()
+            // the unanswered question is the head, or the head's parent while 重新生成 runs or after an error
+            const head = repo.messages.find((item) => item.message.id === repo.headId)
+            const waiting = [head?.message.id, head?.parentId].find((id) => id && getJob(id))
+            return waiting ? { ...repo, headId: waiting, unstable_resume: true } : repo
           } catch {
             return EMPTY_REPOSITORY
           }
@@ -261,10 +284,31 @@ export function createConversationHistory(
     clear: () =>
       enqueue(() => {
         try {
+          // an empty conversation must not replace the one that can still be brought back
+          const raw = storage.getItem(key)
           storage.removeItem(key)
+          if (raw && deserializeConversation(raw).messages.length) storage.setItem(clearedKey, raw)
         } catch {
           /* storage disabled or unreadable: keep the page working */
         }
       }),
+    restore: async () => {
+      await queue.catch(() => undefined)
+      const raw = storage.getItem(clearedKey)
+      if (!raw) return null
+      storage.removeItem(clearedKey)
+      storage.setItem(key, raw)
+      return read()
+    },
+    hasCleared: () => storage.getItem(clearedKey) !== null,
+    getJob,
+    setJob: (messageId, jobId) => {
+      try {
+        if (jobId) storage.setItem(`${key}.job.${messageId}`, jobId)
+        else storage.removeItem(`${key}.job.${messageId}`)
+      } catch {
+        /* storage full or disabled: only recovery after a reload is lost */
+      }
+    },
   }
 }

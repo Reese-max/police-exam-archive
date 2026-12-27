@@ -403,6 +403,75 @@ def test_quiz_follow_up_after_answers_searches_the_right_topic(app, monkeypatch,
     assert queries == [searched, searched]
 
 
+def _finished_job(app, job_id):
+    for _ in range(200):
+        job = app.chat_job(job_id)
+        if job["status"] != "running":
+            return job
+        time.sleep(0.01)
+    pytest.fail("job never finished")
+
+
+def test_chat_job_keeps_the_answer_when_nobody_is_listening(app, monkeypatch):
+    # live risk: the phone locks, Gradio closes the stream, and a finished essay was thrown away
+    first, release, runs = "a" * 32, threading.Event(), []
+
+    def fake_chat(message, history, fresh):
+        runs.append((message, fresh))
+        turn = [*history, {"role": "user", "content": message}]
+        yield [*turn, {"role": "assistant", "content": "初稿"}], ""
+        release.wait(5)
+        yield [*turn, {"role": "assistant", "content": "定稿"},
+               {"role": "assistant", "metadata": {"title": "__essay_payload__"}, "content": "{}"}], ""
+
+    monkeypatch.setattr(app, "chat", fake_chat)
+    history = [{"role": "user", "content": "舊問題"}, {"role": "assistant", "content": "舊回答"}]
+    started = [app.chat_job(first, "申論題：甲", history, True) for _ in range(3)]  # a resent first request
+    assert {job["status"] for job in started} == {"running"}
+    for _ in range(200):
+        job = app.chat_job(first)
+        if job["messages"]:
+            break
+        time.sleep(0.01)
+    assert [item["content"] for item in job["messages"]] == ["申論題：甲", "初稿"]  # earlier turns are not echoed
+    release.set()
+    done = _finished_job(app, first)
+    assert done["status"] == "done" and [item["content"] for item in done["messages"]] == ["申論題：甲", "定稿", "{}"]
+    assert runs == [("申論題：甲", True)]
+
+
+def test_chat_job_reports_unknown_and_failed_jobs_without_running_anything(app, monkeypatch, capsys):
+    monkeypatch.setattr(app, "chat", lambda *a: pytest.fail("must not run"))
+    for job_id in ("b" * 32, "b" * 31, "B" * 32, "b" * 32 + "\n", None, 5, "job"):
+        assert app.chat_job(job_id) == {"status": "unknown", "messages": []}
+    assert app.chat_job("短", "問題", [], False)["status"] == "unknown"
+
+    def broken(*args):
+        raise RuntimeError("機密內容")
+        yield
+
+    monkeypatch.setattr(app, "chat", broken)
+    app.chat_job("c" * 32, "問題", None, False)
+    assert _finished_job(app, "c" * 32) == {"status": "error", "messages": []}
+    assert "RuntimeError" in (logged := capsys.readouterr().err) and "機密內容" not in logged
+    monkeypatch.setattr(app, "_ANSWER_CACHE_SECONDS", -1)
+    app._store_answer(("job", "d" * 32), {"status": "done", "messages": []})
+    assert app.chat_job("d" * 32)["status"] == "unknown"  # expired
+
+
+def test_many_essay_jobs_at_once_all_finish(app, monkeypatch):
+    # chat() waits for _essay_runner: sharing that pool with whole turns would deadlock once it is full
+    def fake_chat(message, history, fresh):
+        yield [{"role": "user", "content": message},
+               {"role": "assistant", "content": app._essay_runner.submit(lambda: "好").result(5)}], ""
+
+    monkeypatch.setattr(app, "chat", fake_chat)
+    ids = [f"{number:032x}" for number in range(40)]
+    for job_id in ids:
+        app.chat_job(job_id, "申論題：甲", [], False)
+    assert {_finished_job(app, job_id)["status"] for job_id in ids} == {"done"}
+
+
 def test_quiz_score_arrives_before_the_explanation(app, monkeypatch):
     # live: the score was ready at once but appeared only after the explanation, 53-61 s later
     monkeypatch.setenv("RAG_LLM_API_KEY", "space-key")

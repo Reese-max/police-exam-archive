@@ -151,7 +151,7 @@ test('deserializeConversation drops malformed and orphaned entries', () => {
   assert.equal(repository.headId, 'a2')
 })
 
-test('upsert skips a progress-only cancelled assistant message', () => {
+test('upsert keeps a stopped progress line: later messages hang from it', () => {
   let repository = upsertConversationItem(
     { headId: null, messages: [] },
     { parentId: null, message: userMessage('u1', '問題') },
@@ -164,9 +164,9 @@ test('upsert skips a progress-only cancelled assistant message', () => {
   )
   assert.deepEqual(
     repository.messages.map((item) => item.message.id),
-    ['u1'],
+    ['u1', 'a1'],
   )
-  assert.equal(repository.headId, 'u1')
+  assert.equal(repository.headId, 'a1')
 })
 
 test('upsert skips messages that are still running or paused', () => {
@@ -229,14 +229,77 @@ test('history adapter ignores stored garbage on load', async () => {
   assert.deepEqual(await history.load(), { headId: null, messages: [] })
 })
 
-test('history adapter does not write a progress line', async () => {
-  const storage = fakeStorage()
-  const history = createConversationHistory(storage)
+test('questions asked after 停止 survive a reload', async () => {
+  const history = createConversationHistory(fakeStorage())
   await history.append({ parentId: null, message: userMessage('u1', '問題') })
   await history.append({ parentId: 'u1', message: cancelledProgress('a1') })
+  await history.append({ parentId: 'a1', message: userMessage('u2', '再問') })
+  await history.append({ parentId: 'u2', message: assistantMessage('a2', '回答') })
   const repository = await history.load()
-  assert.deepEqual(
-    repository.messages.map((item) => item.message.id),
-    ['u1'],
-  )
+  assert.deepEqual(repository.messages.map((item) => item.message.id), ['u1', 'a1', 'u2', 'a2'])
+})
+
+test('load resumes only the question still waiting at the end', async () => {
+  const history = createConversationHistory(fakeStorage())
+  await history.append({ parentId: null, message: userMessage('u1', '問題') })
+  history.setJob('u1', 'job-1')
+  let repository = await history.load()
+  assert.equal(repository.unstable_resume, true)
+  assert.equal(repository.headId, 'u1')
+
+  // 重新生成: the old answer is still the head while the new one runs
+  await history.append({ parentId: 'u1', message: assistantMessage('a1', '舊回答') })
+  repository = await history.load()
+  assert.equal(repository.unstable_resume, true)
+  assert.equal(repository.headId, 'u1')
+
+  // the conversation moved on: an old job must not pull it back
+  await history.append({ parentId: 'a1', message: userMessage('u2', '再問') })
+  await history.append({ parentId: 'u2', message: assistantMessage('a2', '回答') })
+  repository = await history.load()
+  assert.equal(repository.unstable_resume, undefined)
+  assert.equal(repository.headId, 'a2')
+
+  history.setJob('u1', null)
+  assert.equal(history.getJob('u1'), null)
+})
+
+test('the error text survives a reload', () => {
+  const failed = (error: unknown) => assistantMessage('a1', '', {
+    status: { type: 'incomplete', reason: 'error', error } as never,
+  })
+  const reload = (error: unknown) => deserializeConversation(serializeConversation({
+    headId: 'a1',
+    messages: [{ parentId: null, message: userMessage('u1', '問題') }, { parentId: 'u1', message: failed(error) }],
+  })).messages[1].message.status as { error?: { message: string } }
+  assert.equal(reload({ code: 'unknown', message: '伺服器暫時無法回應' }).error?.message, '伺服器暫時無法回應')
+  assert.equal(reload({ message: 5 }).error, undefined)
+})
+
+test('a cleared conversation can be brought back once', async () => {
+  const history = createConversationHistory(fakeStorage())
+  assert.equal(await history.restore(), null)
+  await history.append({ parentId: null, message: userMessage('u1', '問題') })
+  await history.append({ parentId: 'u1', message: assistantMessage('a1', '回答') })
+  await history.clear()
+  await history.clear() // clearing an empty conversation must not lose the earlier one
+  assert.equal(history.hasCleared(), true)
+  assert.deepEqual((await history.restore())?.messages.map((item) => item.message.id), ['u1', 'a1'])
+  assert.equal(history.hasCleared(), false)
+  assert.equal((await history.load()).messages.length, 2)
+})
+
+test('full storage drops the undo copy rather than the current conversation', async () => {
+  const storage = fakeStorage()
+  const history = createConversationHistory(storage)
+  await history.append({ parentId: null, message: userMessage('u1', '舊') })
+  await history.clear()
+  const setItem = storage.setItem.bind(storage)
+  storage.setItem = (key: string, value: string) => {
+    if (history.hasCleared()) throw new Error('QuotaExceededError')
+    setItem(key, value)
+  }
+  await history.append({ parentId: null, message: userMessage('u2', '新') })
+  assert.equal(history.hasCleared(), false)
+  assert.deepEqual((await history.load()).messages.map((item) => item.message.id), ['u2'])
 })

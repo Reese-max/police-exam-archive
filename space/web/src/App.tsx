@@ -6,6 +6,7 @@ import {
   useAuiState,
   useLocalRuntime,
   type ChatModelAdapter,
+  type ChatModelRunResult,
   type ThreadMessage,
 } from '@assistant-ui/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -22,7 +23,15 @@ import {
 } from '@/components/assistant-ui/elements/thread.aui'
 import { BookXIcon, CameraIcon, DownloadIcon, SquarePenIcon, XIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { recognizeImage, reportStatus, reexportEssay, streamChat } from './gradio'
+import {
+  ConnectionLostError,
+  followChat,
+  newJobId,
+  recognizeImage,
+  reexportEssay,
+  reportStatus,
+  type ChatRequest,
+} from './gradio'
 import { isSupportedImageDataUrl, MAX_IMAGE_BYTES, thumbnailDimensions } from './lib/photo-ocr'
 import {
   createConversationHistory,
@@ -68,34 +77,19 @@ const answered = new Set<string>()
 
 const stoppedEarly = isTransientProgress
 
-const adapter: ChatModelAdapter = {
-  async *run({ messages, abortSignal, unstable_parentId }) {
-    const fresh = unstable_parentId != null && answered.has(unstable_parentId)
-    if (unstable_parentId != null) answered.add(unstable_parentId)
-    let questionIndex = -1
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      if (messages[index].role === 'user') {
-        questionIndex = index
-        break
-      }
-    }
+const conversationHistory = createConversationHistory(window.localStorage)
 
-    const question =
-      questionIndex < 0 ? '' : getText(messages[questionIndex])
-    const history = messages.flatMap((message, index) => {
-      if (
-        index === questionIndex ||
-        (message.role !== 'user' && message.role !== 'assistant') ||
-        // a progress line is not something the assistant said
-        stoppedEarly(message)
-      ) {
-        return []
-      }
-      return [{ role: message.role, content: getText(message) }]
-    })
-
+// Shows one server job in the thread, whether just started or picked up again after a reload.
+async function* answer(
+  jobId: string,
+  request: ChatRequest | null,
+  parentId: string | null | undefined,
+  abortSignal: AbortSignal,
+): AsyncGenerator<ChatModelRunResult, void> {
+  let keepJob = false
+  try {
     let saved = false
-    for await (const reply of streamChat(question, history, abortSignal, fresh)) {
+    for await (const reply of followChat(jobId, request, abortSignal)) {
       // sent with the score and again with the explanation: saving it twice would bring back items removed meanwhile
       if (reply.wrongAnswers && !saved) {
         saved = true
@@ -123,10 +117,71 @@ const adapter: ChatModelAdapter = {
         ...(reply.essay && { metadata: { custom: { essay: reply.essay } } }),
       }
     }
+  } catch (error) {
+    keepJob = error instanceof ConnectionLostError
+    throw error
+  } finally {
+    if (parentId != null && !keepJob) conversationHistory.setJob(parentId, null)
+  }
+}
+
+// Called by the runtime after load() when a question was still waiting for its answer.
+conversationHistory.resume = ({ abortSignal, unstable_parentId }) =>
+  answer(conversationHistory.getJob(unstable_parentId ?? '') ?? '', null, unstable_parentId, abortSignal)
+
+const adapter: ChatModelAdapter = {
+  async *run({ messages, abortSignal, unstable_parentId }) {
+    const fresh = unstable_parentId != null && answered.has(unstable_parentId)
+    if (unstable_parentId != null) answered.add(unstable_parentId)
+    let questionIndex = -1
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index].role === 'user') {
+        questionIndex = index
+        break
+      }
+    }
+
+    const question =
+      questionIndex < 0 ? '' : getText(messages[questionIndex])
+    const history = messages.flatMap((message, index) => {
+      if (
+        index === questionIndex ||
+        (message.role !== 'user' && message.role !== 'assistant') ||
+        // a progress line is not something the assistant said
+        stoppedEarly(message)
+      ) {
+        return []
+      }
+      return [{ role: message.role, content: getText(message) }]
+    })
+
+    const jobId = newJobId()
+    if (unstable_parentId != null) conversationHistory.setJob(unstable_parentId, jobId)
+    yield* answer(jobId, { question, history, fresh }, unstable_parentId, abortSignal)
   },
 }
 
 const config = AuiConfig({ suggestions: Suggestions(suggestionTexts) })
+
+const UndoNewConversation = () => {
+  const aui = useAui()
+  const [available, setAvailable] = useState(() => conversationHistory.hasCleared())
+  if (!available) return null
+  return (
+    <button
+      type="button"
+      className="mt-3 self-start rounded-lg border px-3 py-2 text-sm hover:bg-accent"
+      onClick={() => {
+        setAvailable(false)
+        void conversationHistory.restore().then((repository) => {
+          if (repository) aui.thread.import(repository)
+        })
+      }}
+    >
+      復原上一個對話
+    </button>
+  )
+}
 
 const Welcome = () => (
   <div className="aui-thread-welcome-root mb-6 flex flex-col px-2">
@@ -136,6 +191,7 @@ const Welcome = () => (
     <p className="mt-2 text-sm text-muted-foreground">
       AI 回答僅供參考，請以考選部公告與現行條文為準。
     </p>
+    <UndoNewConversation />
   </div>
 )
 
@@ -148,7 +204,6 @@ const SourcesGroup: NonNullable<ThreadComponents['ReasoningGroup']> = ({
   </details>
 )
 
-const conversationHistory = createConversationHistory(window.localStorage)
 const runtimeOptions = { adapters: { history: conversationHistory } }
 
 const ThreadControls = () => {
@@ -175,10 +230,11 @@ const ThreadControls = () => {
     }
   }, [])
 
-  const newConversation = () => {
+  const newConversation = async () => {
+    // cleared first: the welcome screen offers the undo only if it finds the old conversation
+    await conversationHistory.clear()
     aui.thread.reset()
     void aui.composer.reset()
-    void conversationHistory.clear()
   }
 
   const exportMarkdown = () => {

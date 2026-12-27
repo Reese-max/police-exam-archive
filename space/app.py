@@ -60,6 +60,9 @@ executor = ThreadPoolExecutor(max_workers=1)
 # a new essay runs here so chat() can show its first draft while layout polishing continues;
 # sized like the chat concurrency limit (30), it never touches SQLite
 _essay_runner = ThreadPoolExecutor(max_workers=30)
+# whole turns run here; not on _essay_runner, which chat() itself waits for
+_chat_runner = ThreadPoolExecutor(max_workers=30)
+_JOB_ID = re.compile(r"[0-9a-f]{32}")
 retriever = None
 options = None
 mode = None
@@ -2237,6 +2240,40 @@ def chat(message, history, fresh=False):
     yield list(messages), ""
 
 
+def _run_chat_job(key, message, history, fresh):
+    start, reply, status = len(history or []), [], "error"
+    try:
+        for messages, _ in chat(message, history, fresh):
+            reply = messages[start:]  # this turn only; the browser already has the rest
+            _store_answer(key, {"status": "running", "messages": reply})
+        status = "done"
+    except Exception as exc:
+        print(f"chat job failed: {type(exc).__name__}", file=sys.stderr)
+    _store_answer(key, {"status": status, "messages": reply})
+
+
+def chat_job(job_id, message=None, history=None, fresh=False):
+    """Start one turn (message given) or read it (None); the same id never starts twice.
+
+    Gradio drops a turn when the browser's stream breaks, so a phone that locked during an essay lost an answer
+    the server had finished. The browser picks a random id and polls instead. Kept in memory for an hour: a
+    restart loses it.
+    """
+    if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
+        return {"status": "unknown", "messages": []}
+    key = ("job", job_id)  # a tuple: answers are cached under strings, so no question text can name a job
+    with _answer_lock:
+        cached = _answer_cache.get(key)
+        if cached and cached[0] > time.monotonic():
+            return dict(cached[1])
+        if message is None:
+            return {"status": "unknown", "messages": []}
+        job = {"status": "running", "messages": []}
+        _answer_cache[key] = (time.monotonic() + _ANSWER_CACHE_SECONDS, job)
+    _chat_runner.submit(_run_chat_job, key, message, history, fresh)
+    return dict(job)
+
+
 def report_status():
     return {"enabled": bool(os.environ.get("GITHUB_ISSUE_TOKEN", "").strip())}
 
@@ -2447,6 +2484,12 @@ def main():
         fresh = gr.Checkbox(value=False, visible=False)
         gr.on([question.submit, submit.click], chat, inputs=[question, chatbot, fresh],
               outputs=[chatbot, question], api_name="chat", concurrency_limit=30, concurrency_id="chat")
+        # The React page uses this one; `chat` stays for the page without a build and for tabs opened before an
+        # update. queue=False: one plain request per poll. A Textbox, since gr.JSON came back as a Python repr.
+        gr.on([gr.Button(visible=False).click],
+              lambda *args: json.dumps(chat_job(*args), ensure_ascii=False),
+              inputs=[gr.Textbox(visible=False), question, chatbot, fresh], outputs=[gr.Textbox(visible=False)],
+              api_name="chat_job", queue=False)
         status_trigger = gr.Button(visible=False)
         report_trigger = gr.Button(visible=False)
         report_inputs = [gr.Textbox(visible=False) for _ in range(3)]
