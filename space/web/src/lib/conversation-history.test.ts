@@ -242,7 +242,8 @@ test('questions asked after 停止 survive a reload', async () => {
 test('load resumes only the question still waiting at the end', async () => {
   const history = createConversationHistory(fakeStorage())
   await history.append({ parentId: null, message: userMessage('u1', '問題') })
-  history.setJob('u1', 'job-1')
+  history.setJob('u1', { id: 'job-1', startedAt: 1 })
+  assert.equal(history.hasAnswer('u1'), false)
   let repository = await history.load()
   assert.equal(repository.unstable_resume, true)
   assert.equal(repository.headId, 'u1')
@@ -262,6 +263,8 @@ test('load resumes only the question still waiting at the end', async () => {
 
   history.setJob('u1', null)
   assert.equal(history.getJob('u1'), null)
+  // 重新生成 asks for a new answer whenever the question already has one, also after a reload
+  assert.equal(history.hasAnswer('u1'), true)
 })
 
 test('the error text survives a reload', () => {

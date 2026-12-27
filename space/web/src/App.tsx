@@ -24,7 +24,6 @@ import {
 import { BookXIcon, CameraIcon, DownloadIcon, SquarePenIcon, XIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
-  ConnectionLostError,
   followChat,
   newJobId,
   recognizeImage,
@@ -36,6 +35,7 @@ import { isSupportedImageDataUrl, MAX_IMAGE_BYTES, thumbnailDimensions } from '.
 import {
   createConversationHistory,
   isTransientProgress,
+  type AnswerJob,
 } from './lib/conversation-history'
 import { conversationToMarkdown, exportFilename } from './lib/export-markdown'
 import {
@@ -72,27 +72,26 @@ const getText = (message: ThreadMessage) =>
     .map((part) => part.text)
     .join('')
 
-// Questions already answered once: running one again is 重新生成, which must skip the answer cache.
-const answered = new Set<string>()
-
 const stoppedEarly = isTransientProgress
 
 const conversationHistory = createConversationHistory(window.localStorage)
 
 // Shows one server job in the thread, whether just started or picked up again after a reload.
 async function* answer(
-  jobId: string,
+  job: AnswerJob,
   request: ChatRequest | null,
   parentId: string | null | undefined,
   abortSignal: AbortSignal,
 ): AsyncGenerator<ChatModelRunResult, void> {
-  let keepJob = false
   try {
-    let saved = false
-    for await (const reply of followChat(jobId, request, abortSignal)) {
-      // sent with the score and again with the explanation: saving it twice would bring back items removed meanwhile
-      if (reply.wrongAnswers && !saved) {
-        saved = true
+    const { startedAt } = job // each update replaces the earlier custom metadata: send it every time
+    yield { metadata: { custom: { startedAt } } }
+    for await (const reply of followChat(job.id, request, abortSignal)) {
+      // sent with the score, again with the explanation and after a reload: saving it twice would bring back
+      // items removed meanwhile
+      if (reply.wrongAnswers && !job.saved) {
+        job = { ...job, saved: true }
+        if (parentId != null) conversationHistory.setJob(parentId, job)
         let answers = mergeWrongAnswers(
           readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)),
           reply.wrongAnswers,
@@ -114,25 +113,24 @@ async function* answer(
             ? [{ type: 'reasoning' as const, text: reply.sources.content }]
             : []),
         ],
-        ...(reply.essay && { metadata: { custom: { essay: reply.essay } } }),
+        metadata: {
+          custom: { startedAt, reconnecting: !!reply.reconnecting, ...(reply.essay && { essay: reply.essay }) },
+        },
       }
     }
-  } catch (error) {
-    keepJob = error instanceof ConnectionLostError
-    throw error
   } finally {
-    if (parentId != null && !keepJob) conversationHistory.setJob(parentId, null)
+    if (parentId != null) conversationHistory.setJob(parentId, null)
   }
 }
 
 // Called by the runtime after load() when a question was still waiting for its answer.
 conversationHistory.resume = ({ abortSignal, unstable_parentId }) =>
-  answer(conversationHistory.getJob(unstable_parentId ?? '') ?? '', null, unstable_parentId, abortSignal)
+  answer(conversationHistory.getJob(unstable_parentId ?? '')!, null, unstable_parentId, abortSignal)
 
 const adapter: ChatModelAdapter = {
   async *run({ messages, abortSignal, unstable_parentId }) {
-    const fresh = unstable_parentId != null && answered.has(unstable_parentId)
-    if (unstable_parentId != null) answered.add(unstable_parentId)
+    // running an answered question again is 重新生成, which must skip the answer cache
+    const fresh = unstable_parentId != null && conversationHistory.hasAnswer(unstable_parentId)
     let questionIndex = -1
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       if (messages[index].role === 'user') {
@@ -155,9 +153,9 @@ const adapter: ChatModelAdapter = {
       return [{ role: message.role, content: getText(message) }]
     })
 
-    const jobId = newJobId()
-    if (unstable_parentId != null) conversationHistory.setJob(unstable_parentId, jobId)
-    yield* answer(jobId, { question, history, fresh }, unstable_parentId, abortSignal)
+    const job = { id: newJobId(), startedAt: Date.now() }
+    if (unstable_parentId != null) conversationHistory.setJob(unstable_parentId, job)
+    yield* answer(job, { question, history, fresh }, unstable_parentId, abortSignal)
   },
 }
 

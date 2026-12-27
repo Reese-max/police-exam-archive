@@ -455,8 +455,35 @@ def test_chat_job_reports_unknown_and_failed_jobs_without_running_anything(app, 
     assert _finished_job(app, "c" * 32) == {"status": "error", "messages": []}
     assert "RuntimeError" in (logged := capsys.readouterr().err) and "機密內容" not in logged
     monkeypatch.setattr(app, "_ANSWER_CACHE_SECONDS", -1)
-    app._store_answer(("job", "d" * 32), {"status": "done", "messages": []})
+    app._store_job("d" * 32, "done", [])
     assert app.chat_job("d" * 32)["status"] == "unknown"  # expired
+
+
+def test_other_turns_never_push_out_a_running_job(app, monkeypatch):
+    monkeypatch.setattr(app, "_JOBS_MAX", 2)
+    app._store_job("a" * 32, "running", [])
+    for number in range(5):
+        app._store_job(f"{number:032x}", "done", [])
+        app._store_answer(str(number), {"status": "ok"})
+    assert app.chat_job("a" * 32)["status"] == "running"
+    assert len(app._jobs) == 2 and app.chat_job(f"{4:032x}")["status"] == "done"
+
+
+def test_an_article_follow_up_reads_the_index_from_its_own_thread(app, monkeypatch):
+    # live: 「那第7條呢」 after any earlier question always failed: chat() read SQLite off the thread that opened it
+    import sqlite3
+
+    class Indexed:
+        def __init__(self):
+            self.connection = sqlite3.connect(":memory:")
+            self.connection.execute("CREATE TABLE law_articles (law_name TEXT)")
+            self.connection.execute("INSERT INTO law_articles VALUES ('警察職權行使法')")
+
+    searched = _set_chat_search(app, monkeypatch)
+    monkeypatch.setattr(app, "retriever", app.executor.submit(Indexed).result())
+    _run_chat(app, "那第7條呢", [{"role": "user", "content": "警察職權行使法第6條規定什麼？"},
+                              {"role": "assistant", "content": "查證身分。"}])
+    assert searched[0][0] == "警察職權行使法那第7條呢"
 
 
 def test_many_essay_jobs_at_once_all_finish(app, monkeypatch):

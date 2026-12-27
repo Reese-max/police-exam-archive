@@ -588,20 +588,25 @@ const MessageError: FC = () => {
 
 // Seconds since this answer started; mounted only while it is being generated.
 const Elapsed: FC = () => {
-  const [seconds, setSeconds] = useState(0);
+  const startedAt = useAuiState((s) => s.message.metadata.custom.startedAt) as number | undefined;
+  const reconnecting = useAuiState((s) => s.message.metadata.custom.reconnecting === true);
+  const [mountedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(mountedAt);
   useEffect(() => {
-    const start = Date.now();
-    const timer = setInterval(
-      () => setSeconds(Math.round((Date.now() - start) / 1000)),
-      1000,
-    );
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  // aria-hidden: a screen reader should not announce every second.
+  const seconds = Math.max(0, Math.round((now - (startedAt ?? mountedAt)) / 1000));
   return (
-    <p aria-hidden className="text-muted-foreground mt-1 text-sm tabular-nums">
-      已等候 {seconds} 秒
-    </p>
+    <>
+      {reconnecting && (
+        <p role="status" className="mt-1 text-sm">連線中斷，正在重新連線…（請先不要重新送出）</p>
+      )}
+      {/* aria-hidden: a screen reader should not announce every second. */}
+      <p aria-hidden className="text-muted-foreground mt-1 text-sm tabular-nums">
+        已等候 {seconds} 秒
+      </p>
+    </>
   );
 };
 

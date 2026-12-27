@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 // The runtime itself: resuming relies on its `unstable_resume`, which an upgrade could drop without a type error.
 import { LocalThreadRuntimeCore } from '../node_modules/@assistant-ui/core/dist/runtimes/local/local-thread-runtime-core.js'
-import { ConnectionLostError, followChat, isPending, newJobId, type ChatRequest, type GradioReply } from './gradio.ts'
+import { followChat, newJobId, type ChatRequest, type GradioReply } from './gradio.ts'
 import { createConversationHistory } from './lib/conversation-history.ts'
 
 type Job = { status: string; messages: { role: 'user' | 'assistant'; content: string }[] }
@@ -15,11 +15,12 @@ const said = (text: string, status = 'running'): Job => ({
 let sent: unknown[][] = []
 
 /** Each call takes the next step; an Error is a lost connection, and the last step repeats. */
-const serve = (...steps: (Job | Error)[]) => {
+const serve = (...steps: (Job | Error | number)[]) => {
   globalThis.fetch = (async (_url: string, init: RequestInit) => {
     sent.push(JSON.parse(init.body as string).data)
     const step = steps.length > 1 ? steps.shift()! : steps[0]
     if (step instanceof Error) throw step
+    if (typeof step === 'number') return new Response('', { status: step })
     return new Response(JSON.stringify({ data: [JSON.stringify(step)] }))
   }) as typeof fetch
 }
@@ -31,7 +32,7 @@ const collect = async (id: string, first: ChatRequest | null = request) => {
   } catch (caught) {
     error = caught
   }
-  return { texts: replies.map((reply) => reply.text), error: error as Error | undefined }
+  return { replies, texts: replies.map((reply) => reply.text), error: error as Error | undefined }
 }
 
 beforeEach(() => {
@@ -52,21 +53,20 @@ test('a lost first response resends the same job, then polls without the questio
   ])
 })
 
-test('a dropped connection says so under the draft and recovers', async () => {
+test('a dropped connection is flagged beside the draft, never written into it', async () => {
   serve(said('初稿'), new TypeError('x'), new TypeError('x'), new TypeError('x'), said('定稿', 'done'))
-  const { texts } = await collect('job')
-  assert.equal(texts.length, 3)
-  assert.match(texts[1], /^初稿\n\n連線中斷，正在重新連線/)
-  assert.equal(texts[2], '定稿')
-  assert.equal(isPending('連線中斷，正在重新連線…'), true)
+  const { texts, replies } = await collect('job')
+  assert.deepEqual(texts, ['初稿', '初稿', '定稿'])
+  assert.deepEqual(replies.map((reply) => !!reply.reconnecting), [false, true, false])
 })
 
-test('giving up keeps the draft clean and the job for a later reload', async () => {
-  serve(said('初稿'), new TypeError('x'))
-  const { texts, error } = await collect('job')
-  assert.ok(error instanceof ConnectionLostError)
-  assert.equal(texts.at(-1), '初稿')
-  assert.equal(sent.length, 91)
+test('waits an hour for the network, but only minutes for a server that keeps refusing', async () => {
+  serve(said('初稿'), ...Array.from({ length: 1000 }, () => new TypeError('x')), said('定稿', 'done'))
+  assert.equal((await collect('job')).texts.at(-1), '定稿')
+  sent = []
+  serve(503)
+  assert.match((await collect('job')).error!.message, /伺服器暫時無法回應/)
+  assert.equal(sent.length, 90)
 })
 
 test('a job the server no longer has, or that failed, is reported and never re-run', async () => {
@@ -109,11 +109,11 @@ test('a reload in the middle of an answer picks the same job up again', async ()
       history.setJob(parentId, null)
     }
     history.resume = (({ abortSignal, unstable_parentId }: { abortSignal: AbortSignal; unstable_parentId: string }) =>
-      answer(history.getJob(unstable_parentId)!, null, unstable_parentId, abortSignal)) as never
+      answer(history.getJob(unstable_parentId)!.id, null, unstable_parentId, abortSignal)) as never
     const chatModel = {
       async *run({ abortSignal, unstable_parentId }: { abortSignal: AbortSignal; unstable_parentId: string }) {
         const jobId = newJobId()
-        history.setJob(unstable_parentId, jobId)
+        history.setJob(unstable_parentId, { id: jobId, startedAt: 0 })
         yield* answer(jobId, request, unstable_parentId, abortSignal)
       },
     }

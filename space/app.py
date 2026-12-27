@@ -20,7 +20,7 @@ import socket
 import subprocess
 import sys
 import tempfile
-from threading import Lock
+from threading import Lock, local
 import time
 import unicodedata
 from urllib.parse import quote, urlsplit
@@ -56,12 +56,14 @@ from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
                     _chat_providers, _complete_text)
 
 
-executor = ThreadPoolExecutor(max_workers=1)
+_index_thread = local()
+executor = ThreadPoolExecutor(max_workers=1, initializer=lambda: setattr(_index_thread, "here", True))
 # a new essay runs here so chat() can show its first draft while layout polishing continues;
 # sized like the chat concurrency limit (30), it never touches SQLite
 _essay_runner = ThreadPoolExecutor(max_workers=30)
 # whole turns run here; not on _essay_runner, which chat() itself waits for
 _chat_runner = ThreadPoolExecutor(max_workers=30)
+_jobs, _JOBS_MAX = {}, 500  # apart from _answer_cache: a burst of other turns must not push out an essay
 _JOB_ID = re.compile(r"[0-9a-f]{32}")
 retriever = None
 options = None
@@ -912,6 +914,9 @@ def render(results, *, include_notice=True, laws=None, refs=None):
 
 def _essay_law_names():
     connection = getattr(retriever, "connection", None)
+    # 那第7條呢 asks for these while chat() runs on its own thread; SQLite refuses every thread but the one that opened it
+    if connection is not None and not getattr(_index_thread, "here", False):
+        return executor.submit(_essay_law_names).result()
     if connection is None or not connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='law_articles'").fetchone():
         return ()
@@ -2240,16 +2245,25 @@ def chat(message, history, fresh=False):
     yield list(messages), ""
 
 
-def _run_chat_job(key, message, history, fresh):
+def _store_job(job_id, status, messages):
+    with _answer_lock:
+        _jobs.pop(job_id, None)
+        _jobs[job_id] = (time.monotonic() + _ANSWER_CACHE_SECONDS, {"status": status, "messages": messages})
+        finished = [key for key, (_, job) in _jobs.items() if job["status"] != "running"]
+        for key in finished[:max(0, len(_jobs) - _JOBS_MAX)]:
+            del _jobs[key]
+
+
+def _run_chat_job(job_id, message, history, fresh):
     start, reply, status = len(history or []), [], "error"
     try:
         for messages, _ in chat(message, history, fresh):
             reply = messages[start:]  # this turn only; the browser already has the rest
-            _store_answer(key, {"status": "running", "messages": reply})
+            _store_job(job_id, "running", reply)
         status = "done"
     except Exception as exc:
         print(f"chat job failed: {type(exc).__name__}", file=sys.stderr)
-    _store_answer(key, {"status": status, "messages": reply})
+    _store_job(job_id, status, reply)
 
 
 def chat_job(job_id, message=None, history=None, fresh=False):
@@ -2261,16 +2275,15 @@ def chat_job(job_id, message=None, history=None, fresh=False):
     """
     if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
         return {"status": "unknown", "messages": []}
-    key = ("job", job_id)  # a tuple: answers are cached under strings, so no question text can name a job
     with _answer_lock:
-        cached = _answer_cache.get(key)
+        cached = _jobs.get(job_id)
         if cached and cached[0] > time.monotonic():
             return dict(cached[1])
         if message is None:
             return {"status": "unknown", "messages": []}
         job = {"status": "running", "messages": []}
-        _answer_cache[key] = (time.monotonic() + _ANSWER_CACHE_SECONDS, job)
-    _chat_runner.submit(_run_chat_job, key, message, history, fresh)
+        _jobs[job_id] = (time.monotonic() + _ANSWER_CACHE_SECONDS, job)
+    _chat_runner.submit(_run_chat_job, job_id, message, history, fresh)
     return dict(job)
 
 

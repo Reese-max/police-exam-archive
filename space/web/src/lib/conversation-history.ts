@@ -16,14 +16,18 @@ export type KeyValueStorage = {
   removeItem(key: string): void
 }
 
+/** A server job answering a user message; `saved`: its wrong answers are already in 錯題本. */
+export type AnswerJob = { id: string; startedAt: number; saved?: boolean }
+
 export type ConversationHistory = ThreadHistoryAdapter & {
   clear(): Promise<void>
   /** Brings back the conversation the last clear() removed; null when there is none. */
   restore(): Promise<ExportedMessageRepository | null>
   hasCleared(): boolean
   /** Remembers (or, with null, forgets) the server job answering a user message. */
-  setJob(messageId: string, jobId: string | null): void
-  getJob(messageId: string): string | null
+  setJob(messageId: string, job: AnswerJob | null): void
+  getJob(messageId: string): AnswerJob | null
+  hasAnswer(messageId: string): boolean
 }
 
 const EMPTY_REPOSITORY: ExportedMessageRepository = {
@@ -238,7 +242,13 @@ export function createConversationHistory(
     return queue
   }
   const clearedKey = `${key}.cleared`
-  const getJob = (messageId: string) => storage.getItem(`${key}.job.${messageId}`)
+  const getJob = (messageId: string): AnswerJob | null => {
+    try {
+      return JSON.parse(storage.getItem(`${key}.job.${messageId}`) ?? 'null') as AnswerJob | null
+    } catch {
+      return null // unreadable: the conversation itself must still load
+    }
+  }
   const read = () => deserializeConversation(storage.getItem(key))
   const write = (
     fn: (repo: ExportedMessageRepository) => ExportedMessageRepository,
@@ -301,10 +311,17 @@ export function createConversationHistory(
       return read()
     },
     hasCleared: () => storage.getItem(clearedKey) !== null,
-    getJob,
-    setJob: (messageId, jobId) => {
+    hasAnswer: (messageId) => {
       try {
-        if (jobId) storage.setItem(`${key}.job.${messageId}`, jobId)
+        return read().messages.some((item) => item.parentId === messageId && item.message.role === 'assistant')
+      } catch {
+        return false
+      }
+    },
+    getJob,
+    setJob: (messageId, job) => {
+      try {
+        if (job) storage.setItem(`${key}.job.${messageId}`, JSON.stringify(job))
         else storage.removeItem(`${key}.job.${messageId}`)
       } catch {
         /* storage full or disabled: only recovery after a reload is lost */

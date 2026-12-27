@@ -4,6 +4,7 @@ import { parseSavedEssay, type EssayExport, type SavedEssay } from './lib/essay.
 export type ReplySources = { title: string; content: string } | null
 
 export type GradioReply = {
+  reconnecting?: boolean
   text: string
   sources: ReplySources
   wrongAnswers: WrongAnswer[] | null
@@ -23,7 +24,7 @@ type StreamEvent = { event: string; data: string }
 
 // No answer yet: nothing streamed, or only space/app.py's "已完成檢索（…），正在…" progress line.
 export const isPending = (text: string) =>
-  !text.trim() || /^\s*(?:已完成檢索（|連線中斷，)/.test(text)
+  !text.trim() || /^\s*已完成檢索（/.test(text)
 
 export function splitReply(messages: GradioMessage[]): GradioReply {
   let lastUserIndex = -1
@@ -216,15 +217,12 @@ type ChatJob = { status: 'running' | 'done' | 'error' | 'unknown'; messages: Gra
 
 export type ChatRequest = { question: string; history: GradioMessage[]; fresh: boolean }
 
-// The answer may still be waiting on the server: keep its id so a later page load can fetch it.
-export class ConnectionLostError extends Error {}
-
 // 128 random bits; getRandomValues, unlike randomUUID, also works on a plain-http dev address.
 export const newJobId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, '0')).join('')
 
-const RECONNECTING = '連線中斷，正在重新連線…（請先不要重新送出）'
+class HttpError extends Error {}
 
 async function callChatJob(jobId: string, request: ChatRequest | null, signal: AbortSignal): Promise<ChatJob> {
   const attempt = new AbortController()
@@ -241,7 +239,7 @@ async function callChatJob(jobId: string, request: ChatRequest | null, signal: A
       }),
       signal: attempt.signal,
     })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    if (!response.ok) throw new HttpError(`HTTP ${response.status}`)
     return JSON.parse(((await response.json()) as { data: [string] }).data[0]) as ChatJob
   } finally {
     clearTimeout(timer)
@@ -278,15 +276,13 @@ export async function* followChat(
     try {
       // resending the same id never starts a second job
       job = await callChatJob(jobId, request, signal)
-    } catch {
+    } catch (error) {
       signal.throwIfAborted()
       failures += 1
-      if (failures >= 90) {
-        yield reply // the line promising to reconnect must not be saved as part of the answer
-        throw new ConnectionLostError(
-          '連不上伺服器。網路恢復後請重新整理頁面；只要伺服器沒有重新啟動，一小時內可以取回答案。')
-      }
-      if (failures === 2) yield { ...reply, text: [reply.text, RECONNECTING].filter(Boolean).join('\n\n') }
+      // a server that keeps refusing is down; without any reply the phone is offline, and the answer stays
+      // on the server for an hour
+      if (failures >= (error instanceof HttpError ? 90 : 1800)) throw new Error('伺服器暫時無法回應，請稍後再試。')
+      if (failures === 2) yield { ...reply, reconnecting: true }
       continue
     }
     if (job.status === 'unknown') {
