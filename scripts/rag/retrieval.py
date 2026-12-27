@@ -644,7 +644,8 @@ class Retriever:
                              for item in doc.get("appears_in", [])]
                 results.append({**doc, "rank": len(results) + 1, "score": 0,
                                 "citations": citations,
-                                "answer_confidence": "disputed" if doc.get("answer_conflicts") else "unknown"})
+                                "answer_confidence": "disputed" if doc.get("answer_conflicts") else "unknown",
+                                "articles": self._question_articles(identifier)})
             return results
 
     def get_laws(self, identities):

@@ -380,7 +380,14 @@ def test_a_ruling_that_limits_an_article_travels_with_its_text(tmp_path):
     # the statute book still prints 刑法第140條 in full after 113年憲判字第5號 struck part of it down
     from scripts.rag.answer import _law_block
     from scripts.rag.retrieval import load_law_status
-    assert set(load_law_status()) == {"中華民國刑法第140條"}
+    notes = load_law_status()
+    laws_file = Path(__file__).resolve().parents[1] / "rag/laws.jsonl"
+    listed = {law["law_name"] + law["article_no"]
+              for law in map(json.loads, laws_file.read_text(encoding="utf-8").splitlines())}
+    assert "中華民國刑法第140條" in notes
+    # "missing" marks an article still in force that the statute book already prints as deleted
+    assert all((name in listed) != bool(entry.get("missing")) for name, entry in notes.items())
+    assert "尚未公布施行日" in notes["個人資料保護法第12條"]["note"]
     corpus, laws_path, db = tmp_path / "corpus.jsonl", tmp_path / "laws.jsonl", tmp_path / "index.sqlite"
     write_corpus(corpus)
     limited = {**law_record(identifier="law:C0000001:140", content="侮辱公務員者，處一年以下有期徒刑。"),
@@ -433,3 +440,13 @@ def test_fetch_merges_law_and_order_sources_and_rejects_a_name_in_both():
     assert fetch_laws.merge_sources([order, law, law])["Duplicates"] == ["測試法"]
     with pytest.raises(ValueError, match="找不到"):
         fetch_laws.extract_laws(fetch_laws.merge_sources([order, law, law]), ["不存在法"])
+
+
+def test_laws_with_amendments_not_yet_in_force_are_listed():
+    data = {"UpdateDate": "2026/12/8 上午 12:00:00", "Laws": [
+        {"LawName": "甲法", "LawEffectiveDate": "99991231", "LawEffectiveNote": "施行日期\r\n 由行政院定之。"},
+        {"LawName": "乙法", "LawEffectiveDate": "20261208", "LawEffectiveNote": "已施行"},
+        {"LawName": "丙法", "LawEffectiveDate": "20261231", "LawEffectiveNote": "下月施行"},
+        {"LawName": "丁法", "LawEffectiveDate": ""}, {"LawName": "戊法", "LawEffectiveDate": "99991231"}]}
+    assert fetch_laws.pending_laws(data, ["甲法", "乙法", "丙法", "丁法"]) == [
+        ("甲法", "施行日期 由行政院定之。"), ("丙法", "下月施行")]

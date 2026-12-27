@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 from pathlib import Path
 import os
 import subprocess
@@ -258,7 +259,7 @@ def test_quiz_program_searches_choices_and_never_calls_ai(app, monkeypatch):
     assert "題幹：0" in response and "(A) 甲" in response
     assert "正確答案" not in response and "考選部" not in response
     assert calls[0][1]["question_types"] == {"choice"}
-    assert calls[0][1]["k"] == 2
+    assert calls[0][1]["k"] == 40
 
 
 def _quiz_result(answer, *, status="normal", values=None, number=1):
@@ -709,7 +710,7 @@ def test_quiz_replay_is_identical_and_only_wrong_answers_call_ai(app, monkeypatc
     graded = list(app.chat("1.A 2.C", history))[-1][0][-2]["content"]
     assert searches[0] == searches[1]
     assert searches[0][0] == "警察職權行使法"
-    assert searches[0][1]["k"] == 2 and searches[0][1]["question_types"] == {"choice"}
+    assert searches[0][1]["k"] == 40 and searches[0][1]["question_types"] == {"choice"}
     assert "得分：1 / 2" in graded and "錯題解析：" in graded
     assert "第 2 題解釋。" in graded and "[題1]" not in graded and "第 1 題" not in graded.split("錯題解析：")[1]
     assert len(generations) == 1 and len(generations[0][1]) == 1
@@ -718,6 +719,173 @@ def test_quiz_replay_is_identical_and_only_wrong_answers_call_ai(app, monkeypatc
     assert "第 2 題選了 C、正確答案 B" in generations[0][0]
     assert "為什麼 B 正確、C 錯在哪" in generations[0][0]
     assert generations[0][2]["use_cache"] is False
+
+
+def _quiz_pool(app, size, on_topic):
+    """A retriever whose first `on_topic` questions score above anything vector search can give alone."""
+    pool = [{**_quiz_result("A", number=n), "question_id": f"{n:016x}", "stem": f"題目{n}",
+             "score": 0.1 if n <= on_topic else 0.01} for n in range(1, size + 1)]
+
+    class Pool:
+        def search(self, query, *, k, **kwargs):
+            return pool[:k]
+
+    app.retriever, app.mode, app.options, app.law_k = Pool(), "hybrid", {}, 0
+    return pool
+
+
+def test_repeated_quizzes_draw_different_questions_and_grade_the_ones_shown(app, monkeypatch):
+    _quiz_pool(app, 40, 20)
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: {"status": "disabled"})
+    quiz, drawn = "考我5題警察職權行使法", []
+    for _ in range(6):
+        asked = list(app.chat(quiz, []))[-1][0][-1]["content"]
+        shown = [int(n) for n in re.findall(r"題幹：題目(\d+)", asked)]
+        assert len(set(shown)) == 5 and max(shown) <= 20  # never from the ones only vector search found
+        drawn.append(tuple(shown))
+        history = [{"role": "user", "content": quiz}, {"role": "assistant", "content": asked}]
+        graded = list(app.chat("1.B 2.B 3.B 4.B 5.B", history))[-1][0]
+        assert [row["question_id"] for row in json.loads(graded[-1]["content"])] == [f"{n:016x}" for n in shown]
+    assert len(set(drawn)) > 1
+
+
+def test_quiz_keeps_the_best_matches_when_few_questions_are_on_topic(app):
+    _quiz_pool(app, 40, 4)
+    asked = list(app.chat("考我5題用槍時機", []))[-1][0][-1]["content"]
+    assert re.findall(r"題幹：題目(\d+)", asked) == ["1", "2", "3", "4", "5"]
+
+
+def test_quiz_given_before_random_drawing_still_grades(app, monkeypatch):
+    _quiz_pool(app, 40, 20)
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: {"status": "disabled"})
+    history = [{"role": "user", "content": "考我3題警察職權行使法"},
+               {"role": "assistant", "content": "第 1 題\n請回覆答案，例如：1.A 2.C 3.B"}]
+    graded = list(app.chat("1.B 2.B 3.B", history))[-1][0]
+    assert [row["question_id"] for row in json.loads(graded[-1]["content"])] == [f"{n:016x}" for n in (1, 2, 3)]
+
+
+def test_wrong_answer_explanation_gets_the_linked_articles(app, monkeypatch):
+    law = {"law_name": "警察職權行使法", "article_no": "第6條", "content": "內容"}
+    other = {"law_name": "個人資料保護法", "article_no": "第12條", "content": "內容", "status_note": "尚未施行。"}
+    links = [{"law_name": row["law_name"], "article_no": row["article_no"], "method": "explicit"} for row in (law, other)]
+    results = [{**_quiz_result("A", number=1), "articles": links}, _quiz_result("B", number=2)]
+    calls = []
+
+    class Laws:
+        def get_laws(self, identities):
+            calls.append(identities)
+            return [law, other]
+
+    app.retriever = Laws()
+    monkeypatch.setattr(app, "_search_turn", lambda *a, **k: (results, [], 0, ""))
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda query, rows, laws, **k: calls.append(laws) or {
+        "status": "ok", "grounded": "第 1 題：依警察職權行使法第6條[條1]，得查證身分。\n另應通知當事人[條2]。[條9]"})
+    history = [{"role": "user", "content": "考我2題警察法規"}, {"role": "assistant", "content": "題目"}]
+    text = list(app.chat("1.B 2.B", history))[-1][0][-2]["content"]
+    assert calls == [[("警察職權行使法", "第6條"), ("個人資料保護法", "第12條")], [law, other]]
+    assert "[條" not in text and "依警察職權行使法第6條，得查證身分。" in text
+    assert "另應通知當事人（個人資料保護法第12條）。" in text and "注意：個人資料保護法第12條：尚未施行。" in text
+    list(app.chat("1.A 2.C", history))  # question 2 has no linked article
+    assert calls[-1] == []
+
+
+@pytest.mark.parametrize("message, number", [
+    ("第2題為什麼是B", 2), ("那第二題呢？", 2), ("[題1] 為什麼", 1), ("請解釋第１題", 1),
+    ("第3題這一題為什麼是B", 3), ("第3題跟上一題差在哪", 3), ("請說明第3題", 3), ("為何第3題是B", 3), ("可以解釋第3題嗎", 3)])
+@pytest.mark.parametrize("answered", [True, False])
+def test_question_about_one_quiz_item_explains_that_item(app, monkeypatch, message, number, answered):
+    _quiz_pool(app, 40, 20)
+    asked = list(app.chat("考我3題警察職權行使法", []))[-1][0][-1]["content"]
+    shown = re.findall(r"題幹：(題目\d+)", asked)
+    history = [{"role": "user", "content": "考我3題警察職權行使法"}, {"role": "assistant", "content": asked}]
+    if answered:
+        history += [{"role": "user", "content": "1.B 2.B 3.B"}, {"role": "assistant", "content": "得分：0 / 3"}]
+    calls = []
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda query, rows, laws, **k: calls.append((query, rows)) or {
+        "status": "ok", "grounded": "解析內容[題1]"})
+    text = list(app.chat(message, history))[-1][0][-1]["content"]
+    assert [row["stem"] for row in calls[0][1]] == [f"原測驗第 {number} 題；{shown[number - 1]}"]
+    assert text.startswith(f"第 {number} 題，考選部答案：A") and "解析內容" in text and message in calls[0][0]
+    assert "沒有第 9 題，共 3 題" in list(app.chat("第9題為什麼", history))[-1][0][-1]["content"]
+
+
+@pytest.mark.parametrize("message", ["第2題和第3題差在哪", "第3題：" + "甲於夜間駕車行經臨檢站，" * 8, "警察職權行使法第3條"])
+def test_other_messages_after_a_quiz_are_searched_normally(app, monkeypatch, message):
+    seen = []
+    monkeypatch.setattr(app, "_search_turn", lambda query, *a, **k: seen.append(query) or ([], [], 0, ""))
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: {"status": "ok", "grounded": "一般回答"})
+    list(app.chat(message, [{"role": "user", "content": "考我3題警察法規"}, {"role": "assistant", "content": "題目"}]))
+    assert seen[-1] == message
+
+
+@pytest.mark.parametrize("text, number", [("第3題", 3), ("第十題", 10), ("第十二題", 12), ("第二十題", 20), ("第二十五題", 25)])
+def test_quiz_item_numbers(app, text, number):
+    assert app._quiz_number(app._QUIZ_ITEM.match(text)) == number
+
+
+def test_quiz_item_questions_do_not_disturb_the_quiz_or_its_topic(app, monkeypatch):
+    _quiz_pool(app, 40, 20)
+    calls = []
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda query, rows, laws, **k: calls.append((query, rows)) or {
+        "status": "ok", "grounded": "內容"})
+    asked = list(app.chat("考我3題警察職權行使法", []))[-1][0][-1]["content"]
+    shown = [int(n) for n in re.findall(r"題幹：題目(\d+)", asked)]
+    history = [{"role": "user", "content": "考我3題警察職權行使法"}, {"role": "assistant", "content": asked}]
+    # a hint withholds the answer, and the answers that follow are graded against the quiz, not the hint
+    hint = "第3題給我提示，先不要說答案"
+    text = list(app.chat(hint, history))[-1][0][-1]["content"]
+    assert "答案" not in text and "正確答案 A" not in calls[-1][0] and "answer" not in calls[-1][1][0]
+    history += [{"role": "user", "content": hint}, {"role": "assistant", "content": text}]
+    graded = list(app.chat("1.B 2.B 3.B", history))[-1][0]
+    assert [row["question_id"] for row in json.loads(graded[-1]["content"])] == [f"{n:016x}" for n in shown]
+    compare = [{"role": "user", "content": "第2題和第3題差在哪"}, {"role": "assistant", "content": "內容"}]
+    assert "得分：0 / 3" in list(app.chat("1.B 2.B 3.B", history + compare))[-1][0][-2]["content"]
+    searched = []
+    monkeypatch.setattr(app.retriever, "search", lambda query, **k: searched.append(query) or [], raising=False)
+    history += [{"role": "user", "content": "第3題為什麼是B"}, {"role": "assistant", "content": "內容"}]
+    list(app.chat("再出3題", history))
+    list(app.chat("第3題那種再出3題警察職權行使法", history))
+    assert searched[0] == "警察職權行使法" and len(searched) == 2
+
+
+def test_source_number_after_a_normal_answer_is_not_a_quiz_number(app, monkeypatch):
+    seen = []
+    monkeypatch.setattr(app, "_search_turn", lambda query, *a, **k: seen.append(query) or ([], [], 0, ""))
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: {"status": "ok", "grounded": "一般回答"})
+    list(app.chat("[題1]為什麼", [
+        {"role": "user", "content": "考我5題警察法規"}, {"role": "assistant", "content": "題目"},
+        {"role": "user", "content": "第2題和第4題差在哪裡？"}, {"role": "assistant", "content": "回答"}]))
+    assert seen == ["第2題和第4題差在哪裡？"]
+
+
+def test_essay_names_the_status_of_the_articles_it_cites(app, monkeypatch):
+    law = {"law_name": "個人資料保護法", "article_no": "第12條", "content": "內容", "status_note": "略"}
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("個人資料保護法",))
+    monkeypatch.setattr(app, "retriever", SimpleNamespace(get_laws=lambda keys: []))
+    essay = {"title": "題", "sections": [{"heading": "", "text": "依個人資料保護法第12條通知，並依同法第27條維護安全。"}]}
+    essay["article_notes"] = app._essay_article_notes(essay, [law])
+    reply = app._essay_reply(essay)
+    assert "個人資料保護法第12條：上列為114年11月11日修正條文" in reply
+    assert "個人資料保護法第27條：本條目前仍然有效" in reply and "查不到原文（法規名稱" not in reply
+    plain = {"title": "題", "sections": [{"heading": "", "text": "依個人資料保護法第5條辦理。"}]}
+    app._essay_article_notes(plain, [law])
+    assert plain["law_status"] == []
+
+
+def test_asking_for_an_article_whose_deletion_is_pending_says_so(app, monkeypatch):
+    monkeypatch.setattr(app, "_essay_law_names", lambda: ("個人資料保護法", "中華民國刑法"))
+    assert [name for name, _ in app._unprinted_articles("個資法第27條規定什麼")] == ["個人資料保護法第27條"]
+    assert [name for name, _ in app._unprinted_articles("第27條（個資法）")] == ["個人資料保護法第27條"]
+    for other in ("個資法第12條與刑法第27條", "個資法施行細則第27條規定什麼", "憲法第27條與個資法的關係",
+                  "個資法和資安法第27條"):
+        assert app._unprinted_articles(other) == [], other
+
+
+@pytest.mark.parametrize("message, hint", [
+    ("第3題給我提示", True), ("第3題不要直接給我答案", True), ("第3題先不要告訴我正確答案", True),
+    ("第3題先別說答案", True), ("第3題怎麼不告訴我答案", False), ("第3題答案為什麼是B", False)])
+def test_hint_requests_after_a_quiz(app, message, hint):
+    assert app._quiz_item(message) and bool(app._WITHHOLD_ANSWER.search(message)) == hint
 
 
 def test_all_correct_skips_ai_and_ai_failure_keeps_score(app, monkeypatch):

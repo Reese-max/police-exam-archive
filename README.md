@@ -62,8 +62,9 @@ python scripts/rag/query.py "警察何時能攔人問身分" --db rag/index-e5.s
 使用本機檔案時要兩份都給：`--source <ChLaw.json或其ZIP> --source <ChOrder.json或其ZIP>`。
 更新 `rag/laws.jsonl` 後，再以 `python scripts/rag/build_index.py --laws rag/laws.jsonl` 寫入題目索引 SQLite
 （`update_index.py` 會自動帶入 `rag/laws.jsonl`）。
-目前收錄 63 部法規、6,772 條，法條資料日期為 2026/11/20（來源 `UpdateDate`），查詢預設附上最多 3 條相關法條，
-可用 `--law-k 0` 關閉。
+目前收錄 68 部法規、6,973 條，法條資料日期為 2026/12/18（來源 `UpdateDate`），查詢預設附上最多 3 條相關法條，
+可用 `--law-k 0` 關閉。來源在修正條文施行前就會換成新條文，`fetch_laws.py` 會列出這類法規；
+請把尚未施行或經憲法法庭限縮的條文記在 `rag/law_status.json`，查到該條時會一併提醒。
 
 可選擇以 `python scripts/rag/query.py "問題" --answer` 產生 AI 整理回答；HF Space 提供
 對話式介面，設定 `RAG_LLM_API_KEY` secret 後可使用 AI 回答，未設定時只回檢索結果。可設定
@@ -239,8 +240,10 @@ python scripts/rag/eval_essay.py --essays <擬答目錄> --report rag/essay_eval
 缺少任一項直接報錯結束：
 
 ```bash
-python scripts/rag/eval_essay.py --generate --out <擬答目錄> --db rag/index-bge-m3.sqlite
+python scripts/rag/eval_essay.py --generate --out <擬答目錄> --db rag/index-bge-m3.sqlite --runs 3
 ```
+
+同一題每次產生的內容不同，比較新舊版本時請用 `--runs` 跑多次再看差異。
 
 報告記錄產生時間、各 provider 的模型名稱與 `ESSAY_SYSTEM_PROMPT` 的 SHA-256；
 **改擬答 prompt 或模型的 PR 要附新舊報告比較。**

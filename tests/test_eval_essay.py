@@ -346,9 +346,24 @@ def test_generate_keeps_space_retriever_on_its_executor_thread(tmp_path, monkeyp
     fake.retriever = None
     fake.initialize = initialize
     fake._search_turn = search_turn
+    fake._search_refs = lambda question: fake.executor.submit(lambda: [{"ref": question}]).result()
     monkeypatch.setitem(sys.modules, "app", fake)
-    monkeypatch.setattr(eval_essay, "generate_essay",
-                        lambda q, r, l: {"status": "ok", "essay": {"title": "t", "sections": []}})
-    args = types.SimpleNamespace(db=tmp_path / "index.sqlite")
-    essays, errors = eval_essay._generate([_item(id="e01", question="題目")], args, tmp_path / "out")
-    assert list(essays) == ["e01"] and errors == {}
+    given = []
+    monkeypatch.setattr(eval_essay, "generate_essay", lambda q, r, l, refs=(): given.append(refs) or {
+        "status": "ok", "essay": {"title": f"t{len(given)}", "sections": []}})
+    monkeypatch.setattr(eval_essay, "essay_enabled", lambda: True)
+    eval_set, report = tmp_path / "set.jsonl", tmp_path / "report.json"
+    eval_set.write_text(json.dumps(_item(id="e01", question="題目"), ensure_ascii=False), encoding="utf-8")
+    assert eval_essay.main(["--set", str(eval_set), "--generate", "--runs", "2", "--out", str(tmp_path / "out"),
+                            "--report", str(report), "--db", str(tmp_path / "index.sqlite")]) == 0
+    assert given == [[{"ref": "題目"}]] * 2  # the site gives the model these reference notes too
+    assert [json.loads((tmp_path / f"out/run{n}/e01.json").read_text(encoding="utf-8"))["title"]
+            for n in (1, 2)] == ["t1", "t2"]
+    runs = json.loads(report.read_text(encoding="utf-8"))["runs"]
+    assert len(runs) == 2 and all(run["items"][0]["seconds"] >= 0 for run in runs)
+
+
+def test_a_printable_sheet_over_its_points_cap_is_not_an_overflow():
+    over_cap = score(_essay("內容", layout={"fits": False, "sheetFits": True, "totalLines": 40}))
+    assert over_cap["overflow"] is False and over_cap["over_points_cap"] is True
+    assert score(_essay("內容", layout={"fits": False, "sheetFits": False, "totalLines": 44}))["overflow"] is True
