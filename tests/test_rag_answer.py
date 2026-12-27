@@ -1618,6 +1618,81 @@ def test_generate_essay_uses_point_based_capacity_for_prompt_and_overflow(
     assert result["essay"]["layout"]["overflowLines"] == 0
 
 
+def _polish_post(totals, calls):
+    """Sheet service whose saved answer has totals[n] lines after n writes; the sheet itself holds 44."""
+    def post(url, payload, headers, timeout):
+        request = json.loads(payload)
+        name, arguments = request["params"]["name"], request["params"]["arguments"]
+        writes = sum(called == "write_answer" for called, _ in calls) + (name == "write_answer")
+        calls.append((name, arguments))
+        if name == "export_answer":
+            structured = {"files": [{"format": "pdf", "downloadUrl": "https://files.example/answer.pdf"}]}
+        else:
+            total = totals[min(writes, len(totals) - 1)]
+            maker = _essay_check_response if name == "check_layout" else _essay_state_response
+            structured = maker(fits=total <= 44, overflow=max(0, total - 44), total=total, version=writes + 1)
+        return "application/json", _mcp_body(structured)
+    return post
+
+
+def test_generate_essay_exports_an_answer_over_the_points_cap_that_still_fits_the_sheet(monkeypatch, evidence):
+    # live: a 20-point question (cap 35) ended at 44 lines, a full two-page sheet, and went out with no file
+    _enable_essay(monkeypatch)
+    client = SequenceClient(_essay_json(), *(_essay_json(text=f"第 {n} 次。") for n in range(1, 7)))
+    calls = []
+
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([44], calls))
+
+    assert "超出 9 行" in client.calls[1][0][-1]["content"]  # the cap is still what trimming aims for
+    assert result["essay"]["files"] == [{"format": "pdf", "url": "https://files.example/answer.pdf"}]
+    assert "35 行多 9 行" in result["essay"]["note"] and "未產生檔案" not in result["essay"]["note"]
+
+
+def test_generate_essay_stops_trimming_a_printable_answer_after_240_seconds(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    ticks = iter([0.0])
+    monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: next(ticks, 250.0)))
+    calls = []
+
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=SequenceClient(_essay_json()),
+                                   post=_polish_post([44], calls))
+
+    assert not any(name == "write_answer" for name, _ in calls) and result["essay"]["files"]
+
+
+def test_generate_essay_exports_the_printable_version_when_the_last_trim_grew_past_the_sheet(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    now = [0.0]
+    monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: now[0]))
+
+    class SlowClient(SequenceClient):
+        def complete(self, messages, **kwargs):
+            now[0] += 215.0
+            return super().complete(messages, **kwargs)
+
+    calls = []
+    client = SlowClient(_essay_json(text="第一版。"), _essay_json(text="變長的版本。"))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client,
+                                   post=_polish_post([40, 48, 40], calls))
+
+    assert [name for name, _ in calls if name in ("write_answer", "export_answer")] == [
+        "write_answer", "write_answer", "export_answer"]
+    assert result["essay"]["sections"][0]["text"] == "第一版。"
+    assert result["essay"]["layout"]["totalLines"] == 40 and result["essay"]["files"]
+
+
+def test_generate_essay_strips_reference_markers_a_revision_puts_back(monkeypatch, evidence):
+    # live: 4 of 10 answer sheets printed [參1] after a trim
+    _enable_essay(monkeypatch)
+    calls = []
+    client = SequenceClient(_essay_json(), _essay_json(text="縮短後的答案。[參1]"))
+
+    result = answer.generate_essay("申論題", *evidence, client=client, post=_polish_post([48, 42], calls))
+
+    written = next(arguments for name, arguments in calls if name == "write_answer")
+    assert written["sections"][0]["text"] == "縮短後的答案。" == result["essay"]["sections"][0]["text"]
+
+
 def test_generate_essay_compresses_overflow_and_exports_with_new_version(
         monkeypatch, evidence):
     _enable_essay(monkeypatch)

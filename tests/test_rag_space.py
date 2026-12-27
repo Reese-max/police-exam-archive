@@ -2563,8 +2563,8 @@ def test_reexport_saved_essay_serves_local_service_files_like_new_essays(app, mo
 
 
 
-def test_reexport_saved_essay_keeps_the_question_points_line_limit(app, monkeypatch):
-    # a 10-point question is capped at 18 lines, even though 30 lines fit the 44-line sheet
+def test_reexport_saved_essay_exports_over_the_points_cap_when_the_sheet_fits(app, monkeypatch):
+    # a 10-point question is capped at 18 lines; 30 lines still print on the 44-line sheet, as in generate_essay
     calls = []
     def essay_call(name, arguments):
         calls.append(name)
@@ -2579,8 +2579,8 @@ def test_reexport_saved_essay_keeps_the_question_points_line_limit(app, monkeypa
         "question": "試說明同意搜索之要件。（10分）", "title": "擬答題目",
         "sections": [{"heading": "一、理由", "text": "具體說明。"}],
     }, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
-    assert result["ok"] is False and result["layout"]["overflowLines"] == 12
-    assert "export_answer" not in calls
+    assert result["ok"] is True and result["layout"]["overflowLines"] == 12
+    assert calls == ["create_answer", "check_layout", "export_answer"] and result["files"]
 
 @pytest.mark.parametrize("payload", [
     {"question": "q", "title": "t", "sections": [], "url": "https://bad.example"},

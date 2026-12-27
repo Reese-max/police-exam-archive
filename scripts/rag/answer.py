@@ -89,10 +89,16 @@ def _essay_scaled_budget(budget, line_limit):
 
 
 def _essay_limit_layout(layout, line_limit):
+    """Measure against the point-based cap; `sheetFits` keeps the service's own answer: can it be printed?"""
     total = layout["totalLines"]
     return {**layout, "fits": total <= line_limit,
+            "sheetFits": layout.get("sheetFits", layout["fits"]),
             "remainingLines": max(0, line_limit - total),
             "overflowLines": max(0, total - line_limit)}
+
+
+def _essay_over_cap_note(layout, line_limit):
+    return f"比依配分建議的 {line_limit} 行多 {layout['overflowLines']} 行，仍放得進答題紙；考場作答建議再精簡。"
 
 
 THINK_PATTERN = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
@@ -1555,9 +1561,9 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
             best_overflow_layout = dict(layout)
             best_overflow_sections = [dict(section) for section in essay["sections"]]
         # a visitor is waiting: polish structure for 90 s at most; wrong length or content gets 240 s;
-        # an overflowing answer gets no file at all, so it keeps trimming for up to 420 s
+        # an answer too long for the sheet gets no file at all, so it keeps trimming for up to 420 s
         budget_s = (90 if layout["fits"] and not misplaced_any
-                    else 240 if layout["fits"] else 420)
+                    else 240 if layout["sheetFits"] else 420)
         late = time.monotonic() - started > budget_s
         if (not late and not layout["fits"] and best_overflow_layout is not None
                 and layout["totalLines"] > best_overflow_layout["totalLines"]):
@@ -1593,7 +1599,8 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
             local_targets = _local_trim_targets(check_payload, target_sections, layout["overflowLines"])
         # live: a draft reached 45 lines at 429 s and went out with no file; an overflow of the best draft
         # that local trimming can fix gets one short trim past the budget or the revision cap
-        overtime = ((revisions >= 6 or late) and local_targets and not overtime_trim and failures < 2
+        overtime = ((revisions >= 6 or late) and not layout["sheetFits"]
+                    and local_targets and not overtime_trim and failures < 2
                     and layout["totalLines"] <= best_overflow_layout["totalLines"])
         if overtime:
             overtime_trim = True
@@ -1696,6 +1703,8 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
             if failures >= 2:
                 break
             continue  # one bad revision is worth another try; the time budgets still apply
+        # the model sees <data> again and may cite it again (live: 4 of 10 sheets printed [參1])
+        _strip_reference_citations(revised["sections"])
         try:
             updated = _essay_call("write_answer", {
                 "answerId": answer_id,
@@ -1729,7 +1738,7 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         draft = (json.dumps({"title": essay["title"], "sections": essay["sections"]}, ensure_ascii=False)
                  if local_targets else _chat_redact(revised_text, keys))
 
-    if (revision_ids is not None and not essay["layout"]["fits"]
+    if (not essay["layout"]["fits"] and (revision_ids is not None or fitting_sections is None)
             and best_overflow_sections is not None
             and best_overflow_layout["totalLines"] < essay["layout"]["totalLines"]):
         try:
@@ -1742,12 +1751,14 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
             essay["layout"] = _essay_limit_layout(essay["layout"], line_limit)
             essay["sections"] = [dict(section) for section in best_overflow_sections]
             checked = _essay_check(answer_id, post, line_limit)
-            if checked is None:
-                return "partial"
-            if checked[0] != version:
-                return "conflict"
+            if revision_ids is not None:
+                if checked is None:
+                    return "partial"
+                if checked[0] != version:
+                    return "conflict"
         except Exception:
-            return "partial"
+            if revision_ids is not None:
+                return "partial"
 
     if not essay["layout"]["fits"] and fitting_sections is not None:
         try:
@@ -1776,10 +1787,13 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
             if revision_ids is not None:
                 return "partial"
             pass
-    if not essay["layout"]["fits"]:
+    if not essay["layout"]["sheetFits"]:
         essay["note"] = f"超出答題紙 {essay['layout']['overflowLines']} 行，未產生檔案。"
-
-    if essay["layout"]["fits"]:
+    else:
+        if not essay["layout"]["fits"]:
+            # the cap is advice on length, not a reason to withhold a sheet that prints (live: a 20-point
+            # answer at 44 lines, cap 35, trimmed for 389 s and went out with no file)
+            essay["note"] = _essay_over_cap_note(essay["layout"], line_limit)
         try:
             exported = _essay_call("export_answer", {
                 "answerId": answer_id,

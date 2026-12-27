@@ -2139,10 +2139,10 @@ def reexport_essay(payload, request):
         checked = _essay_call("check_layout", {"answerId": answer_id})
         if int(checked["version"]) != version:
             raise ValueError("essay service error")
-        # same point-based cap as generate_essay, so the button cannot export an over-length answer
+        # same rule as generate_essay: over the point-based cap still prints, over the sheet does not
         layout = _essay_limit_layout(_essay_layout(checked["layout"]),
                                      _essay_line_limit(_essay_question_points(payload["question"])))
-        if not layout["fits"]:
+        if not layout["sheetFits"]:
             return {"ok": False,
                     "message": f"超出篇幅上限 {layout['overflowLines']} 行，未產生檔案。",
                     "files": [], "layout": layout}
