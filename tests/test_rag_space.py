@@ -342,7 +342,8 @@ def test_quiz_request_words_and_count_are_removed_from_search_topic(app, monkeyp
     "出5題{}的考古題考我", "來5題{}的模擬題", "{}給我5題", "來幾題{}選擇題考我", "我想練習{}，出5題選擇題",
     "出5題{}模擬考題考我", "幫我出5題{}的選擇題", "出5題{}考試題考我", "用{}出5題選擇題考我", "考我{}的選擇題",
     "請幫我出5題{}相關的選擇題", "出5題有關{}的題目給我練習", "考考我{}", "出十題測驗題，主題是{}",
-    "考我５題{}，先不要給答案",
+    "考我５題{}，先不要給答案", "可以考我5題{}嗎？", "可以幫我出5題{}的選擇題嗎？", "我想考{}，出5題",
+    "出5道{}的題目，不要給我答案", "從{}出5題考我",
 ])
 @pytest.mark.parametrize("topic", [
     "刑事訴訟法", "偵查", "比例原則、信賴保護",
@@ -354,7 +355,8 @@ def test_quiz_topic_survives_every_way_of_asking(app, form, topic):
     assert app._quiz_topic(form.format(topic)) == topic
 
 
-@pytest.mark.parametrize("message", ["考我", "出5題選擇題考我", "給我5題練習", "出題考我", "再考我5題", "先不要公布答案"])
+@pytest.mark.parametrize("message", ["考我", "出5題選擇題考我", "給我5題練習", "出題考我", "再考我5題", "先不要公布答案",
+                                     "隨便考我5題", "隨機出5題考我", "你可以考我嗎", "繼續考我", "換5題考我"])
 def test_quiz_without_any_topic_asks_for_one_instead_of_searching(app, monkeypatch, message):
     class NoSearch:
         def search(self, *args, **kwargs):
@@ -367,6 +369,38 @@ def test_quiz_without_any_topic_asks_for_one_instead_of_searching(app, monkeypat
     history = [{"role": "user", "content": message}, {"role": "assistant", "content": reply}]
     assert "沒有檢索到可計分的題目" in "".join(
         item["content"] for item in list(app.chat("1.A", history))[-1][0][-2:])
+
+
+@pytest.mark.parametrize("track", ["警察特考", "移民特考", "國考", "高考"])
+def test_quiz_topic_keeps_the_exam_name_whole(app, track):
+    assert app._quiz_topic(f"考我5題{track}試題") == track
+
+
+@pytest.mark.parametrize("follow_up, searched", [
+    # answers and retry ids name no topic: 「再出3題」 searched "1.A 2.B" and returned English questions
+    ("再出3題", "刑事訴訟法"), ("再考我一次", "刑事訴訟法"), ("隨便再考我5題", "刑事訴訟法"),
+    # a follow-up that names its own subject searches that one alone
+    ("再考我5題警察職權行使法", "警察職權行使法"), ("換警察職權行使法考我5題", "警察職權行使法"),
+    ("那改考警察職權行使法，出5題", "警察職權行使法"),
+])
+def test_quiz_follow_up_after_answers_searches_the_right_topic(app, monkeypatch, follow_up, searched):
+    queries = []
+
+    class FakeRetriever:
+        def search(self, query, **kwargs):
+            queries.append(query)
+            return [_quiz_result("A")]
+
+    app.retriever, app.mode, app.options, app.law_k = FakeRetriever(), "hybrid", {}, 0
+    monkeypatch.setattr(app, "_cached_chat_answer", lambda *a, **k: {"status": "disabled"})
+    history = [{"role": "user", "content": "考我5題刑事訴訟法"}, {"role": "assistant", "content": "題目"},
+               {"role": "user", "content": "1.A 2.B 3.C 4.D 5.A"}, {"role": "assistant", "content": "得分"},
+               {"role": "user", "content": "再考一次：0123456789abcdef"}, {"role": "assistant", "content": "題目"}]
+    quiz = list(app.chat(follow_up, history))[-1][0][-1]["content"]
+    assert queries == [searched]
+    # grading must find the very same questions
+    list(app.chat("1.A", [*history, {"role": "user", "content": follow_up}, {"role": "assistant", "content": quiz}]))
+    assert queries == [searched, searched]
 
 
 def test_quiz_score_arrives_before_the_explanation(app, monkeypatch):
@@ -1073,14 +1107,18 @@ def test_package_space_includes_only_required_essay_mcp_files(tmp_path):
     assert not (output / "essay-mcp/.git").exists()
 
 
-def test_package_space_strict_refuses_an_incomplete_deployment(tmp_path):
+@pytest.mark.parametrize("built, missing", [(False, "前端 build"), (True, "--essay-mcp")])
+def test_package_space_strict_refuses_an_incomplete_deployment(tmp_path, monkeypatch, capsys, built, missing):
     from scripts.rag import package_space
-    target = tmp_path / "space"
-    completed = subprocess.run(
-        [sys.executable, package_space.__file__, "--strict", "--out", str(target)],
-        capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-    assert completed.returncode == 2 and "缺少" in completed.stderr
-    assert not target.exists()
+    root = tmp_path / "root"
+    (root / "space/web/dist").mkdir(parents=True)
+    if built:
+        (root / "space/web/dist/index.html").write_text("<html></html>", encoding="utf-8")
+    monkeypatch.setattr(package_space, "ROOT", root)
+    monkeypatch.setattr(sys, "argv", ["package_space.py", "--strict", "--out", str(tmp_path / "space")])
+    with pytest.raises(SystemExit):
+        package_space.main()
+    assert missing in capsys.readouterr().err and not (tmp_path / "space").exists()
 
 
 def test_package_space_rejects_missing_essay_entry_before_output_creation(tmp_path):
@@ -2686,7 +2724,7 @@ def test_reexport_saved_essay_overflow_does_not_export(app, monkeypatch):
         "sections": [{"heading": "一、理由", "text": "具體說明。"}],
     }, SimpleNamespace(headers={}, client=SimpleNamespace(host="test")))
     assert result["ok"] is False
-    assert "超出篇幅上限 6 行" in result["message"]
+    assert "超出答題紙 6 行" in result["message"]
     assert calls == ["create_answer", "check_layout"]
 
 

@@ -93,6 +93,7 @@ def _essay_limit_layout(layout, line_limit):
     total = layout["totalLines"]
     return {**layout, "fits": total <= line_limit,
             "sheetFits": layout.get("sheetFits", layout["fits"]),
+            "sheetOverflowLines": layout.get("sheetOverflowLines", layout["overflowLines"]),
             "remainingLines": max(0, line_limit - total),
             "overflowLines": max(0, total - line_limit)}
 
@@ -1523,6 +1524,8 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
     fitting_sections = None
     best_overflow_sections = None
     best_overflow_layout = None
+    best_overflow_rank = None
+    fitting_flawed = False
     failed_overflow_restore = None
     # A revision edits an existing draft: medium reasoning returns far sooner than high, which on a live
     # 53-line draft ran past the 180 s timeout and left no file; a lower configured effort stays as is.
@@ -1560,10 +1563,14 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
              f"{len(misplaced)} misplaced articles, {len(unlabeled)} unlabeled articles, "
              f"{len(dropped)} dropped qualifiers")
         misplaced_any = misplaced or unlabeled or dropped
+        # shorter is better, but among versions that print a correct one beats a shorter one with a known
+        # wording error (a 40-line draft missing 合理懷疑 was put back over its 41-line fix)
+        rank = (not layout["sheetFits"], bool(misplaced_any and layout["sheetFits"]), layout["totalLines"])
         if layout["fits"]:
             fitting_sections = [dict(section) for section in essay["sections"]]
-        elif (best_overflow_layout is None
-              or layout["totalLines"] < best_overflow_layout["totalLines"]):
+            fitting_flawed = bool(misplaced_any)
+        elif best_overflow_rank is None or rank < best_overflow_rank:
+            best_overflow_rank = rank
             best_overflow_layout = dict(layout)
             best_overflow_sections = [dict(section) for section in essay["sections"]]
         # a visitor is waiting: polish structure for 90 s at most; wrong length or content gets 240 s;
@@ -1571,7 +1578,7 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         budget_s = (90 if layout["fits"] and not misplaced_any
                     else 240 if layout["sheetFits"] else 420)
         late = time.monotonic() - started > budget_s
-        if not misplaced_any and best_overflow_layout is not None and best_overflow_layout["sheetFits"]:
+        if not misplaced_any and best_overflow_rank is not None and best_overflow_rank[:2] == (False, False):
             # over the point-based cap but it prints already: two more trims or 90 s, and none once a trim
             # stops helping (a 44-line draft used to trim for 170-289 s and export the same 44 lines)
             if printable is None:
@@ -1584,7 +1591,7 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
                 printable = (*printable[:2], min(printable[2], layout["totalLines"]))
             budget_s = min(budget_s, printable[0] - started + 90)
         if (not late and not layout["fits"] and best_overflow_layout is not None
-                and layout["totalLines"] > best_overflow_layout["totalLines"]):
+                and rank > best_overflow_rank):
             restore_sections = _essay_sheet_sections(best_overflow_sections)
             restore_key = (best_overflow_layout["totalLines"],
                            json.dumps(restore_sections, ensure_ascii=False, sort_keys=True))
@@ -1608,13 +1615,15 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
                     if failures >= 2:
                         break
         local_targets = []
+        # past the sheet, getting onto it comes first: 45 lines is one line over even when the cap is 35
+        excess = layout["overflowLines"] if layout["sheetFits"] else layout["sheetOverflowLines"]
         target_sections = ([_section for _section in essay["sections"]
                             if _section["id"] in revision_ids]
                            if revision_ids is not None else essay["sections"])
         if (not force_full_revision and not layout["fits"]
-                and 1 <= layout["overflowLines"] <= 3 and not reminders
+                and 1 <= excess <= 3 and not reminders
                 and not misplaced_any and check_payload):
-            local_targets = _local_trim_targets(check_payload, target_sections, layout["overflowLines"])
+            local_targets = _local_trim_targets(check_payload, target_sections, excess)
         # live: a draft reached 45 lines at 429 s and went out with no file; an overflow of the best draft
         # that local trimming can fix gets one short trim past the budget or the revision cap
         overtime = ((revisions >= 6 or late) and not layout["sheetFits"]
@@ -1756,15 +1765,20 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         draft = (json.dumps({"title": essay["title"], "sections": essay["sections"]}, ensure_ascii=False)
                  if local_targets else _chat_redact(revised_text, keys))
 
+    if fitting_flawed and best_overflow_rank is not None and best_overflow_rank[:2] == (False, False):
+        fitting_sections = None  # a few lines over the cap but correct beats one inside it with a wording error
     if (not essay["layout"]["fits"] and (revision_ids is not None or fitting_sections is None)
-            and best_overflow_sections is not None
-            and best_overflow_layout["totalLines"] < essay["layout"]["totalLines"]):
+            and best_overflow_sections is not None and rank > best_overflow_rank):
         try:
-            restored = _essay_call("write_answer", {
+            restore_arguments = {
                 "answerId": answer_id,
                 "expectedVersion": version,
                 "sections": _essay_sheet_sections(best_overflow_sections),
-            }, post=post)
+            }
+            try:
+                restored = _essay_call("write_answer", restore_arguments, post=post)
+            except EssayServiceError:  # a refusal stores nothing, so asking once more is safe
+                restored = _essay_call("write_answer", restore_arguments, post=post)
             answer_id, version, essay["layout"] = _essay_state(restored)
             essay["layout"] = _essay_limit_layout(essay["layout"], line_limit)
             essay["sections"] = [dict(section) for section in best_overflow_sections]
@@ -1774,6 +1788,11 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
                     return "partial"
                 if checked[0] != version:
                     return "conflict"
+        except EssayServiceError as error:
+            # refused twice: the saved version is unchanged, so export it when it prints
+            if revision_ids is not None and (
+                    not essay["layout"]["sheetFits"] or "VERSION_CONFLICT" in str(error.code)):
+                return "partial"
         except Exception:
             if revision_ids is not None:
                 return "partial"
@@ -1806,7 +1825,7 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
                 return "partial"
             pass
     if not essay["layout"]["sheetFits"]:
-        essay["note"] = f"超出答題紙 {essay['layout']['overflowLines']} 行，未產生檔案。"
+        essay["note"] = f"超出答題紙 {essay['layout']['sheetOverflowLines']} 行，未產生檔案。"
     else:
         if not essay["layout"]["fits"]:
             # the cap is advice on length, not a reason to withhold a sheet that prints (live: a 20-point
@@ -2008,7 +2027,7 @@ def generate_essay(query, results, laws, history=(), *, client=None, post=None, 
     if parsed is None:
         # a malformed draft now and then (1 of 10 bench essays) left the user with search results only
         mark("draft malformed, retrying")
-        text, reason = _complete_text(messages, draft_providers, client, timeout)
+        text, reason = _complete_text(messages, draft_providers, client, timeout, first_timeout=90.0)
         draft = _chat_redact(text, keys) if text else ""
         parsed = _parse_essay(draft) if draft else None
     if parsed is None:

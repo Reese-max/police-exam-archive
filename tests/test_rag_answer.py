@@ -1648,16 +1648,83 @@ def test_generate_essay_exports_an_answer_over_the_points_cap_that_still_fits_th
     assert "35 行多 9 行" in result["essay"]["note"] and "未產生檔案" not in result["essay"]["note"]
 
 
+def test_generate_essay_stops_trimming_90_seconds_after_it_first_printed(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    now = [0.0]
+    monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: now[0]))
+
+    class SlowClient(SequenceClient):
+        def complete(self, messages, **kwargs):
+            now[0] += 100.0
+            return super().complete(messages, **kwargs)
+
+    calls = []
+    client = SlowClient(_essay_json(), *(_essay_json(text=f"第 {n} 次。") for n in range(1, 7)))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([44, 41, 39], calls))
+
+    # the first trim helped, but 90 s had passed since 44 lines printed: no second one
+    assert len(client.calls) == 2 and result["essay"]["layout"]["totalLines"] == 41 and result["essay"]["files"]
+
+
+def test_generate_essay_prefers_the_corrected_printable_version_over_a_shorter_flawed_one(monkeypatch, evidence):
+    # the 40-line draft dropped 合理懷疑; its 41-line fix also prints and must be the one exported
+    _enable_essay(monkeypatch)
+    monkeypatch.setattr(answer, "_dropped_qualifiers", lambda sections, laws: (
+        [] if any("合理懷疑" in section["text"] for section in sections) else [(1, "(一)", "第6條", "合理懷疑其有犯罪之嫌疑", ["合理懷疑"])]))
+    calls = []
+    client = SequenceClient(_essay_json(), *(_essay_json(text=f"有合理懷疑，第 {n} 次。") for n in range(1, 7)))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([40, 41], calls))
+    assert result["essay"]["files"] and "合理懷疑" in result["essay"]["sections"][0]["text"]
+    assert [arguments["sections"][0]["text"] for name, arguments in calls if name == "write_answer"
+            ] and all("合理懷疑" in arguments["sections"][0]["text"]
+                      for name, arguments in calls if name == "write_answer")
+
+
+def test_generate_essay_retries_a_refused_restore_so_the_file_is_not_lost(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    calls, stored, refused = [], [42, 1], []
+
+    def post(url, payload, headers, timeout):
+        request = json.loads(payload)
+        name, arguments = request["params"]["name"], request["params"]["arguments"]
+        calls.append(name)
+        if name == "export_answer":
+            return "application/json", _mcp_body(
+                {"files": [{"format": "pdf", "downloadUrl": "https://files.example/answer.pdf"}]})
+        if name == "write_answer":
+            trimmed = "第 1 次" in arguments["sections"][0]["text"]
+            if not trimmed and not refused:
+                refused.append(1)
+                return "application/json", json.dumps({"jsonrpc": "2.0", "id": 1, "result": {
+                    "isError": True, "content": [{"type": "text", "text": "INVALID_INPUT"}]}})
+            stored[:] = [48 if trimmed else 42, stored[1] + 1]
+        maker = _essay_check_response if name == "check_layout" else _essay_state_response
+        return "application/json", _mcp_body(maker(
+            fits=stored[0] <= 44, overflow=max(0, stored[0] - 44), total=stored[0], version=stored[1]))
+
+    client = SequenceClient(_essay_json(), _essay_json(text="第 1 次。"))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=post)
+    assert refused and result["essay"]["layout"]["totalLines"] == 42 and result["essay"]["files"]
+
+
+def test_essay_note_counts_lines_past_the_sheet_not_past_the_points_cap(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    client = SequenceClient(_essay_json(), *(_essay_json(text=f"第 {n} 次。") for n in range(1, 7)))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([46], []))
+    assert result["essay"]["note"] == "超出答題紙 2 行，未產生檔案。"  # 46 of 44, not 46 of the 35-line cap
+
+
 def test_generate_essay_stops_trimming_a_printable_answer_after_240_seconds(monkeypatch, evidence):
     _enable_essay(monkeypatch)
     ticks = iter([0.0])
     monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: next(ticks, 250.0)))
     calls = []
 
-    result = answer.generate_essay("試述要件（20分）", *evidence, client=SequenceClient(_essay_json()),
-                                   post=_polish_post([44], calls))
+    client = SequenceClient(_essay_json(), _essay_json(text="不該再壓縮。"))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([44], calls))
 
-    assert not any(name == "write_answer" for name, _ in calls) and result["essay"]["files"]
+    assert len(client.calls) == 1 and result["essay"]["files"]
+    assert not any(name == "write_answer" for name, _ in calls)
 
 
 def test_generate_essay_exports_the_printable_version_when_the_last_trim_grew_past_the_sheet(monkeypatch, evidence):

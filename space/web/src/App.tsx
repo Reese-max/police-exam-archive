@@ -94,8 +94,11 @@ const adapter: ChatModelAdapter = {
       return [{ role: message.role, content: getText(message) }]
     })
 
+    let saved = false
     for await (const reply of streamChat(question, history, abortSignal, fresh)) {
-      if (reply.wrongAnswers) {
+      // sent with the score and again with the explanation: saving it twice would bring back items removed meanwhile
+      if (reply.wrongAnswers && !saved) {
+        saved = true
         let answers = mergeWrongAnswers(
           readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)),
           reply.wrongAnswers,

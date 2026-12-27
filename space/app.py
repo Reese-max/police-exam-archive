@@ -166,14 +166,23 @@ _QUIZ_VERB = re.compile(
     r"(?=(?:[0-9０-９]+|[一二兩三四五六七八九十百千幾]{1,5}|全部|所有)的?\s*[個道]?\s*"
     r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題)")
 _QUIZ_KIND = re.compile(
-    r"的?(?:(?:單一?選擇?|選擇|練習|複習|模擬考?|測驗|(?<![家察])考試|小考)\s*(?:試題|考題|題目|題)"
+    r"的?(?:(?:單一?選擇?|選擇|練習|複習|模擬考?|測驗|(?<![家察特高普初國])考試|小考)\s*(?:試題|考題|題目|題)"
     r"|幾\s*[個道]?\s*題)")
-# 想像競合, 請求權 and 要件 are topics, not politeness
+_QUIZ_LOOSE_COUNT = re.compile(r"(?<![第0-9０-９])(?:出|給我|來)?(?:[0-9０-９]+|[一二兩三四五六七八九十]{1,3})\s*道")
+# 想像競合, 請求權, 要件, 從刑, 再審 and 就業歧視 are topics, not ways of asking
 _QUIZ_LEAD = re.compile(
-    r"^(?:請(?![求願假託])|麻煩|幫我|給我|讓我|我(?=想|要)|想(?!像)要?|要(?=練|複習|考)|練習|複習|一下"
+    r"^(?:請問|請(?![求願假託])|麻煩|幫我|給我|讓我|[你您](?=可以|能|想|要|幫)|可以|我(?=想|要)|想(?!像)要?"
+    r"|要(?=練|複習|考)|(?<=[想要改換])考(?![試績核量選古評])|那麼?|改(?=考)|改[成為]|換(?=考)|換[成到]"
+    r"|再(?=考|出|來|給)|從(?!刑(?![事法])|[犯業屬])|根據|就(?![業學醫])|練習|複習|一下"
     r"|有關|關於|針對|只要|(?:主題|範圍|科目)(?:是|為)|的)+")
+# whole words left over that name no topic (隨機殺人 and 任意性 stay topics)
+_QUIZ_FILLER = re.compile(
+    r"(?:題|先|考|要考|你|您|我|可以|能|嗎|隨便|隨機|任意|都可以|再|繼續|一次|再?一輪|下|換|換一批|改|啊|別的|其他"
+    r"|不一樣|不同|不重複|難一點|簡單一點)(?:的|嗎)?")
+# 「換警察職權行使法考我5題」: a bare 換/改 right before a topic, once the asking words are gone
+_QUIZ_SWITCH = re.compile(r"^(?:換|改)(?=.{2,}(?:法|條例|通則|規則|辦法|細則|標準)$)")
 _QUIZ_TAIL = re.compile(
-    r"(?:(?:給我|讓我)?(?:來)?(?:練習|練練|複習|考考看|試試看?)|給我|讓我)?(?:一下|吧|好嗎|可以嗎|謝謝|啦|喔)*$")
+    r"(?:(?:給我|讓我)?(?:來)?(?:練習|練練|複習|考考看|試試看?)|給我|讓我)?(?:一下|吧|好嗎|好不好|可以嗎|嗎|嘛|啊|好了|謝謝|啦|喔)*$")
 _QUIZ_ABOUT = re.compile(r"(?:相關|有關|方面)?的?$")
 _QUIZ_NO_TOPIC = "想考哪個主題？請把主題一起寫出來，例如：考我5題刑事訴訟法"
 _ANSWER_LINES = ("答案：", "注意：", "考選部答案 PDF：", "原始答案 PDF：", "更正查詢：")
@@ -1560,10 +1569,14 @@ def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only
     if (earlier and _CATEGORY_PATTERN.search(question) and _exam_categories(f"{question} {earlier}")
             and not _COMPARE.search(question)):
         earlier = _CATEGORY_PATTERN.sub(" ", earlier)  # "那外事警察呢？" replaces the track too
+    if choice_only:
+        topic = _quiz_topic(question)
+        # 「再考我5題刑法」「那換刑法出5題」 name their own subject; only a bare 再出3題 or 再出3題112年的 reuses the last one
+        if topic and (_drop_filters(topic) or not (earlier and _is_follow_up(question))):
+            return run(_carry_law(question, context or earlier))
+        return run(f"{earlier} {question}" if earlier else question)
     if earlier and _is_follow_up(question):
         return run(f"{earlier} {question}")
-    if choice_only and earlier and not _quiz_topic(question):
-        question = f"{earlier} {question}"
     found = run(_carry_law(question, context or earlier))
     if earlier and _low_confidence_without_laws(*found[:2]):
         retry = run(f"{earlier} {question}")
@@ -1576,14 +1589,21 @@ def _quiz_topic(question):
     """What a quiz request is about ("出5題刑事訴訟法的選擇題考我" → 刑事訴訟法); "" when it names nothing."""
     text = _QUIZ_START.sub(" ", _QUIZ_USING.sub(r"\1 ", question))
     text = _COUNT.sub(" ", _QUIZ_VERB.sub(" ", text))
-    text = _QUIZ.sub(" ", _LISTING.sub(" ", _QUIZ_KIND.sub(" ", text)))
+    text = _QUIZ.sub(" ", _LISTING.sub(" ", _QUIZ_KIND.sub(" ", _QUIZ_LOOSE_COUNT.sub(" ", text))))
     pieces = []
     for piece in re.split(r"[\s，。！？,!?；;]+", text):
         piece = _QUIZ_TAIL.sub("", _QUIZ_LEAD.sub("", piece.strip("、.：:「」『』")))
-        piece = _QUIZ_ABOUT.sub("", piece)
-        if piece and piece not in ("題", "先", "考", "要考"):  # what 「出題考我」「先不要給答案」 leave behind
+        piece = _QUIZ_ABOUT.sub("", _QUIZ_SWITCH.sub("", piece))
+        if piece and not _QUIZ_FILLER.fullmatch(piece):
             pieces.append(piece)
     return " ".join(pieces)
+
+
+def _quiz_context(questions):
+    """Earlier turns a quiz request may lean on: an answer line (1.A 2.B) or a retry's ids name no topic, and
+    「再出3題」 after grading searched "1.A 2.B" and returned English questions."""
+    return [question for question in questions
+            if _parse_quiz_answers(question) is None and not question.startswith(_RETRY_PREFIX)]
 
 
 def _parse_quiz_answers(text):
@@ -1822,7 +1842,7 @@ def chat(message, history, fresh=False):
     previous_quiz = questions[-1] if questions and _QUIZ.search(questions[-1]) else None
     previous_retry = _parse_retry_ids(questions[-1]) if questions else None
     if (previous_quiz or previous_retry is not None) and answers is not None:
-        prior_questions = questions[:-1]
+        prior_questions = _quiz_context(questions[:-1])
         missing_ids = []
         if previous_retry is not None:
             results = executor.submit(retriever.get_by_ids, previous_retry,
@@ -1924,9 +1944,10 @@ def chat(message, history, fresh=False):
         return
 
     if _QUIZ.search(message):
-        earlier = executor.submit(_topic, questions).result()
+        prior_questions = _quiz_context(questions)
+        earlier = executor.submit(_topic, prior_questions).result()
         results, _, _, warning = _search_turn(
-            message, earlier, context="\n".join(questions[-3:]), choice_only=True)
+            message, earlier, context="\n".join(prior_questions[-3:]), choice_only=True)
         messages.append({"role": "assistant", "content": _render_quiz_questions(
             results, warning, _requested_count(message))})
         yield list(messages), ""
@@ -2199,7 +2220,7 @@ def reexport_essay(payload, request):
                                      _essay_line_limit(_essay_question_points(payload["question"])))
         if not layout["sheetFits"]:
             return {"ok": False,
-                    "message": f"超出篇幅上限 {layout['overflowLines']} 行，未產生檔案。",
+                    "message": f"超出答題紙 {layout['sheetOverflowLines']} 行，未產生檔案。",
                     "files": [], "layout": layout}
         exported = _essay_call("export_answer", {
             "answerId": answer_id, "expectedVersion": version, "formats": ["pdf", "docx"],
