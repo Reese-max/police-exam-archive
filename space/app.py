@@ -13,6 +13,7 @@ from html import escape
 import os
 from pathlib import Path
 import queue
+import random
 import re
 import secrets
 import shutil
@@ -20,7 +21,7 @@ import socket
 import subprocess
 import sys
 import tempfile
-from threading import Lock
+from threading import Lock, local
 import time
 import unicodedata
 from urllib.parse import quote, urlsplit
@@ -47,7 +48,7 @@ from query import (LOW_CONFIDENCE_NOTICE, MOEX_CORRECTION_INFO_URL, _is_official
                    truncate_law_content)
 from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_INDEX_WARNING, Retriever,
                        add_search_arguments, cited_articles, embedding_text_version, last_named_law, law_aliases,
-                       load_abbreviations, parse_search_args, search_arguments)
+                       load_abbreviations, load_law_status, normalize_text, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
                     essay_enabled, essay_question as read_essay_question, generate_chat_answer,
                     generate_essay, grade_essay, revise_essay, _essay_call, _essay_layout,
@@ -56,10 +57,15 @@ from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
                     _chat_providers, _complete_text)
 
 
-executor = ThreadPoolExecutor(max_workers=1)
+_index_thread = local()
+executor = ThreadPoolExecutor(max_workers=1, initializer=lambda: setattr(_index_thread, "here", True))
 # a new essay runs here so chat() can show its first draft while layout polishing continues;
 # sized like the chat concurrency limit (30), it never touches SQLite
 _essay_runner = ThreadPoolExecutor(max_workers=30)
+# whole turns run here; not on _essay_runner, which chat() itself waits for
+_chat_runner = ThreadPoolExecutor(max_workers=30)
+_jobs, _JOBS_MAX = {}, 500  # apart from _answer_cache: a burst of other turns must not push out an essay
+_JOB_ID = re.compile(r"[0-9a-f]{32}")
 retriever = None
 options = None
 mode = None
@@ -106,7 +112,8 @@ _GRADE_START = re.compile(
 # 「分項作答：一、…」. The explicit 「我的答案／我的作答」 forms still work inline.
 _GRADE_ANSWER = re.compile(r"(?m)(?:^\s*(?:答案|作答)|我的答案|我的作答)\s*[：:]\s*")
 _GRADE_ANSWER_LINE = re.compile(r"(?m)^\s*(?:我的)?(?:答案|作答)\s*[：:]\s*")
-_GRADE_FORMAT = "格式範例：批改：題目文字\n答案：你的作答"
+# Enter sends the message on a phone, so the form that fits on one line comes first
+_GRADE_FORMAT = "格式範例：批改：題目文字 我的答案：你的作答\n（電腦可分行寫：第一行「批改：題目文字」，下一行「答案：你的作答」）"
 
 
 def _parse_grade_request(message):
@@ -156,7 +163,45 @@ _LAW_WORD = re.compile(r"法|條例|通則|規則|辦法|細則|標準")
 _QUIZ = re.compile(
     r"(?<![參思報])考(?:考)?我(?!們)|測驗我|(?:出|給我|來)\s*(?:[一二兩三四五六七八九十百千幾0-9０-９]+|全部|所有)的?\s*[個道]?\s*"
     r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題|(?:不要|先別|別|不用)先?(?:給|公布|告訴|說|講)?我?答案")
-_QUIZ_PREFIX = re.compile(r"^\s*(?:請\s*)?(?:給我|(?<![參思報])考(?:考)?我(?!們)|測驗我|出|來)\s*")
+# What is left of a quiz request once its topic is taken out. Any leftover word ("…法的選擇題") makes the
+# keyword phrase match fail, and vector search alone then returned English cloze questions.
+_QUIZ_START = re.compile(r"^\s*(?:請\s*)?(?:給我|出(?![境入國庭獄生租版賣席])|來(?![臺台源電]))\s*")
+_QUIZ_USING = re.compile(r"^\s*(?:請|麻煩|幫我)*用(?!槍|警械)(.+?)(?:給我|來|幫我)?(?=(?:出|考)\S{0,3}?題)")
+_QUIZ_VERB = re.compile(
+    r"(?:請|麻煩|可以|能不能|再|幫我|給我|讓我)*(?:出|給我|來|做|練|考我)\s*"
+    r"(?=(?:[0-9０-９]+|[一二兩三四五六七八九十百千幾]{1,5}|全部|所有)的?\s*[個道]?\s*"
+    r"(?:選擇|申論|練習|模擬|測驗|考古|考|試)?\s*題)")
+_QUIZ_KIND = re.compile(
+    r"的?(?:(?:單一?選擇?|選擇|練習|複習|模擬考?|測驗|(?<![家察特高普初國])考試|小考)\s*(?:試題|考題|題目|題)"
+    r"|幾\s*[個道]?\s*題)")
+_QUIZ_LOOSE_COUNT = re.compile(r"(?<![第0-9０-９])(?:出|給我|來)?(?:[0-9０-９]+|[一二兩三四五六七八九十]{1,3})\s*道")
+# 想像競合, 請求權, 要件, 從刑, 再審 and 就業歧視 are topics, not ways of asking
+_QUIZ_LEAD = re.compile(
+    r"^(?:請問|請(?![求願假託])|麻煩|幫我|給我|讓我|[你您](?=可以|能|想|要|幫)|可以|我(?=想|要)|想(?!像)要?"
+    r"|要(?=練|複習|考)|(?<=[想要改換])考(?![試績核量選古評])|那麼?|改(?=考)|改[成為]|換(?=考)|換[成到]"
+    r"|再(?=考|出|來|給)|從(?!刑(?![事法])|[犯業屬])|根據|就(?![業學醫])|練習|複習|一下"
+    r"|有關|關於|針對|只要|(?:主題|範圍|科目)(?:是|為)|的)+")
+# whole words left over that name no topic (隨機殺人 and 任意性 stay topics)
+_QUIZ_FILLER = re.compile(
+    r"(?:題|先|考|要考|你|您|我|可以|能|嗎|隨便|隨機|任意|都可以|再|繼續|一次|再?一輪|下|換|換一批|改|啊|別的|其他"
+    r"|不一樣|不同|不重複|難一點|簡單一點)(?:的|嗎)?")
+# 「換警察職權行使法考我5題」: a bare 換/改 right before a topic, once the asking words are gone
+_QUIZ_SWITCH = re.compile(r"^(?:換|改)(?=.{2,}(?:法|條例|通則|規則|辦法|細則|標準)$)")
+_QUIZ_TAIL = re.compile(
+    r"(?:(?:給我|讓我)?(?:來)?(?:練習|練練|複習|考考看|試試看?)|給我|讓我)?(?:一下|吧|好嗎|好不好|可以嗎|嗎|嘛|啊|好了|謝謝|啦|喔)*$")
+_QUIZ_ABOUT = re.compile(r"(?:相關|有關|方面)?的?$")
+# printed under a quiz: it picks the questions, so grading and 「第3題為什麼」 find the same ones again
+_QUIZ_SEED = re.compile(r"(?m)^測驗編號：([0-9a-f]{8})$")
+_QUIZ_POOL = 40
+# 「第3題為什麼是B」「題3呢」 after a quiz; 「第3題…」 with a whole new question behind it is not one
+_QUIZ_ITEM = re.compile(
+    r"^\s*(?:(?:那|請問|想問|我想問|請|麻煩|幫我|可以|可不可以|能不能|再|解釋|解析|說明|講解|為什麼|為何)\s*)*"
+    r"(?:第\s*([0-9０-９]{1,2}|[一二三四五六七八九十]{1,3})\s*題|[\[［【]?題\s*([0-9０-９]{1,2})[\]］】]?)")
+_WITHHOLD_ANSWER = re.compile(
+    r"提示|(?<!怎麼)(?<!為什麼)(?:不要|先別|別|不用|不)(?:先|直接)?(?:給|公布|告訴|說|講|透露|看)?我?(?:出)?(?:正確)?答案")
+_QUIZ_ITEM_NUMBER = re.compile(r"第\s*[0-9０-９一二三四五六七八九十]{1,3}\s*題|題\s*[0-9０-９]")
+_LAW_STATUS = "⚠️ 條文狀態："
+_QUIZ_NO_TOPIC = "想考哪個主題？請把主題一起寫出來，例如：考我5題刑事訴訟法"
 _ANSWER_LINES = ("答案：", "注意：", "考選部答案 PDF：", "原始答案 PDF：", "更正查詢：")
 # Exam years (民國 90–119, or 西元 2011–2030): "112年", "99年", "110到112年", "111、112年", "2023年".
 # "112年以前" is open-ended, "3年以下" is not a year, and "95年修正" or "112年1月1日施行" dates a law,
@@ -385,7 +430,8 @@ def _frequency_reply(query, law_name, stats, years):
     lines.append("對應方式：明寫條號或向量相近（門檻 0.80）；人工抽樣約 94% 準確，可能有誤差。")
     report = "\n".join(lines)
     context = [{"law_name": law_name, "article_no": item["article_no"], "content": item["content"],
-                "count": item["count"], "year_distribution": item["year_distribution"]} for item in stats]
+                "count": item["count"], "year_distribution": item["year_distribution"],
+                "status_note": item.get("status_note")} for item in stats]
     try:
         answer = _cached_chat_answer(
             "根據提供的條文內容與出題統計，寫一段 100–200 字的考點摘要。只能引用統計中已有的數字；"
@@ -826,6 +872,8 @@ def render_laws(laws, *, include_numbers=False):
         title = escape(f"{law.get('law_name', '')} {law.get('article_no', '')}"
                        f"（法規最後修正：{format_law_modified_date(law.get('law_modified_date'))}）")
         lines.extend(["", title, "", escape(truncate_law_content(law.get("content", "")))])
+        if law.get("status_note"):
+            lines.extend(["", escape("⚠️ " + str(law["status_note"]))])
         url = law.get("url")
         if is_official_law_url(url):
             lines.extend(["", f"[全國法規資料庫]({quote(url, safe=':/?&=%#-._~+;,')})"])
@@ -881,6 +929,9 @@ def render(results, *, include_notice=True, laws=None, refs=None):
 
 def _essay_law_names():
     connection = getattr(retriever, "connection", None)
+    # 那第7條呢 asks for these while chat() runs on its own thread; SQLite refuses every thread but the one that opened it
+    if connection is not None and not getattr(_index_thread, "here", False):
+        return executor.submit(_essay_law_names).result()
     if connection is None or not connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='law_articles'").fetchone():
         return ()
@@ -1064,8 +1115,69 @@ def _search_essay_laws(query, k, law_options):
     rankings = [retriever.search_laws(
         item, k=k, min_vector_score=law_min_score, **law_options) for item in queries]
     found = rankings[0] if len(rankings) == 1 else _merge_essay_laws(rankings, k, target_laws)
+    slots = _essay_ref_law_slots()
+    if slots and len(found) == k > slots:
+        found = _swap_in_reference_laws(query, found, slots, law_options, law_names, aliases, target_laws)
     extra = _essay_law_references(found, law_options)
     return found + extra if extra else found
+
+
+def _essay_ref_law_slots():
+    """How many of an essay's articles similar past answers may replace; 0 (the default) keeps plain search."""
+    value = (os.environ.get("RAG_ESSAY_REF_LAWS") or "0").strip()
+    return min(int(value), 4) if re.fullmatch(r"[0-9]{1,3}", value) else 0
+
+
+def _tagged_articles(tag, law_names, aliases):
+    """The articles a note's tag names (「刑訴法第131條之1」); none unless its law is exactly an indexed one, since
+    「刑法施行法第3條」 is not 刑法第3條."""
+    tag = normalize_text(tag).strip()
+    match = ARTICLE_REFERENCE.search(tag)
+    if not match:
+        return []
+    law = tag[:match.start()].strip(" 「」《》()")
+    law = aliases.get(law, law)
+    return cited_articles(law + tag[match.start():], law_names, aliases) if law in law_names else []
+
+
+def _swap_in_reference_laws(query, found, slots, law_options, law_names, aliases, target_laws=()):
+    """Give the last `slots` places to articles that model answers to similar questions were tagged with.
+
+    A question rarely words an article the way the statute does, so searching the statutes alone missed 7 of the
+    17 articles the eval essays must cite; with this 1 (the same question excluded from the notes: 4). The number
+    of articles stays the same: more of them made drafts overflow the sheet.
+    """
+    if not hasattr(retriever, "search_refs") or not hasattr(retriever, "get_laws"):
+        return found
+    answers = [ref for ref in retriever.search_refs(query, k=24, **law_options)
+               if ref.get("kind") == "essay_answer"][:5]
+    votes = {}
+    for rank, ref in enumerate(answers):
+        for key in {key for tag in ref.get("laws") or [] if isinstance(tag, str)
+                    for key in _tagged_articles(tag, law_names, aliases)}:
+            votes[key] = votes.get(key, 0) + 1 / (2 + rank)
+    def identity(law):
+        return law.get("law_name"), law.get("article_no")
+
+    head, tail = found[:-slots], found[-slots:]
+    have = {identity(law) for law in found}
+    # one passing tag in a loosely related note is not enough: the top note, or two of them, must cite it
+    wanted = [key for key in sorted(votes, key=lambda key: (-votes[key], key)) if votes[key] >= 0.5 and key not in have]
+    added = retriever.get_laws(wanted[:12])
+    cited = set(cited_articles(query, law_names, aliases))
+    picked = [law for law in tail if identity(law) in cited]
+    # a law the question names keeps up to two articles: they often sit last, where the merge reserved them
+    for name in {*target_laws, *(law for law in law_names if law in query),
+                 *(law for alias, law in aliases.items() if alias in query)}:
+        kept = sum(law.get("law_name") == name for law in head + picked)
+        picked += [law for law in tail if law.get("law_name") == name and law not in picked][:max(0, 2 - kept)]
+    ranked = sorted((law for law in [*tail, *added] if law not in picked and identity(law) in votes),
+                    key=lambda law: -votes[identity(law)])
+    unvoted = [law for law in tail if law not in picked and identity(law) not in votes]
+    chosen = [*picked, *ranked, *unvoted][:slots]
+    # articles that stay keep their order; new ones follow
+    chosen.sort(key=lambda law: tail.index(law) if law in tail else len(tail))
+    return [{**law, "rank": rank} for rank, law in enumerate(head + chosen, 1)]
 
 
 def _essay_law_references(found, law_options, limit=4):
@@ -1110,18 +1222,33 @@ def _carry_law(query, earlier):
     return f"{law}{query}" if law else query
 
 
-def _search_data(query, laws=None, *, choice_only=False):
+def _unprinted_articles(text):
+    """(article, note) of cited articles still in force that the statute book already prints as deleted."""
+    gone = {name: status for name, status in load_law_status().items() if status.get("missing")}
+    names = {*_essay_law_names(), *(name.partition("第")[0] for name in gone)}
+    cited = dict.fromkeys(law + article for law, article in cited_articles(text, names, law_aliases()))
+    # the last known law stands in for one the index lacks (個資法施行細則第27條): the essay parser knows better
+    read = {law + article for law, article in _essay_citations(text, names, law_aliases())}
+    return [(name, gone[name]["note"]) for name in cited
+            if name in gone and (name in read or name[name.index("第"):] in read)]
+
+
+def _search_data(query, laws=None, *, choice_only=False, seed=None):
     started = time.perf_counter()
     years = _exam_years(query)
     categories = _exam_categories(query)
     # an essay's own text ("某次測驗共有30題") is not a request for more questions
     requested = _requested_count(query) if laws is None else None
-    k = min(requested or 5, MAX_QUESTIONS)
+    k = wanted = min(requested or 5, MAX_QUESTIONS)
+    if seed is not None:
+        k = max(_QUIZ_POOL, wanted)
     # the filters and k carry the year, track and count; left in the text, "112年"/"行政警察"/"20題"
     # only blur keyword matching, and "列出…的考題" keeps the law name from matching as a phrase at all
     plain = _LISTING.sub(" ", _COUNT.sub(" ", query) if requested else query).strip() or query
     if choice_only:
-        plain = _QUIZ.sub(" ", _QUIZ_PREFIX.sub(" ", plain)).strip() or plain
+        plain = _quiz_topic(query)
+        if not plain:
+            return [], [], (time.perf_counter() - started) * 1000, _QUIZ_NO_TOPIC
     text = plain
     topic = ""
     if years or categories:
@@ -1160,7 +1287,15 @@ def _search_data(query, laws=None, *, choice_only=False):
         if results:
             warning = f"{_NO_YEAR}{'、'.join(map(str, sorted(years)))}年的相關題目，以下為其他年份的考題。\n\n"
     if choice_only:
-        results = [item for item in results if item.get("type") == "choice"][:k]
+        results = [item for item in results if item.get("type") == "choice"]
+        if seed is not None:
+            # Beyond the first few, vector search alone drifts to other subjects and English cloze questions: draw
+            # only from questions the keywords found too, which score above anything vector search can give by itself.
+            floor = options.get("vector_weight", 1) / (options.get("rrf_k", 60) + 1)
+            pool = [item for item in results if item.get("score", 0) > floor]
+            if mode == "hybrid" and len(pool) > wanted:
+                results = random.Random(seed).sample(pool, wanted)
+        results = results[:wanted]
     if years or categories:
         # show the paper that matched first: a shared paper lists up to 30 tracks
         def matches(appearance):
@@ -1191,6 +1326,7 @@ def _search_data(query, laws=None, *, choice_only=False):
     if (mode != "keyword" and meta is not None
             and embedding_text_version(meta) == LEGACY_EMBEDDING_TEXT_VERSION):
         warning += LEGACY_INDEX_WARNING + "\n\n"
+    warning += "".join(f"{_LAW_STATUS}{name}：{note}\n\n" for name, note in _unprinted_articles(query))
     return results, law_results, elapsed_ms, warning
 
 
@@ -1383,6 +1519,76 @@ def _essay_revision_id(message, conversation, quiz_answered):
     return _essay_answer_id(conversation)
 
 
+# Names an essay uses that the index or its abbreviation list lacks. The value is the full name; a law the index does
+# not have still needs its entry, or 國民法官法 would be read as 民法 and 移民法 too.
+_CITED_LAWS = {
+    "憲法": "中華民國憲法", "憲法增修條文": "中華民國憲法增修條文", "增修條文": "中華民國憲法增修條文",
+    "兩岸條例": "臺灣地區與大陸地區人民關係條例", "兩岸人民關係條例": "臺灣地區與大陸地區人民關係條例",
+    "兩岸關係條例": "臺灣地區與大陸地區人民關係條例", "處罰條例": "道路交通管理處罰條例",
+    "UNCLOS": "聯合國海洋法公約", "海洋法公約": "聯合國海洋法公約", "移民法": "入出國及移民法", "通訊保障監察法": "通訊保障及監察法",
+    **{name: name for name in ("國民法官法", "陸海空軍刑法", "刑事補償法", "軍事審判法", "兒童及少年性剝削防制條例")},
+}
+_TREATY = (r"(?:聯合國|國際|日內瓦|海洋法|難民地位|公民與|公民及|政治權利|經濟社會|兒童權利|身心障礙者權利|消除)[一-鿿]*?"
+           r"(?:公約|憲章|議定書|協定)|公約|UNCLOS")
+# 憲法法庭, 合憲法律 and the like do not name the constitution
+_NOT_A_LAW_NAME = r"(?!法庭|法院|法官|法律|法規|法制|解釋|判決|保障|上之?|層次)"
+# the words right before 第N條 when they name a law, listed or not
+_LAW_LABEL = re.compile(r"[一-鿿]*(?:法|條例|規則|辦法|細則|標準|通則|規程|準則|要點)(?=[」》〉)]*\s*$)")
+# 同法, 該條例: the law named before; 依法, 合法 and a bare 條例 name none
+_LAW_PRONOUN = re.compile(r"(?:^|.*(?:同|本|該|前揭|前開|上開|上述|此|新|舊|現行|修正前|修正後))(?:法|條例|規則|辦法|細則|標準)$"
+                          r"|.*(?:依|合|違|不|無|司|立|執|修|方|適|非)法$")
+_LAW_LEAD_IN = re.compile(r"依據|依照|依|按|違反|適用|參照|參|以及|及(?!其)|與|和|或|(?<!因)應|(?<!關)係|屬|牴觸|符合|不符|落實|貫徹|侵害|"
+                          r"涉犯|涉及|構成|觸犯|論以|逕以|根據|基於|公布|施行(?!細則|法)|因(?!應)|受(?!刑)|就|另|並|惟|即|為|(?<!施)以")
+
+
+def _essay_citations(text, law_names, aliases):
+    """(law, article) for every 第N條 an essay cites. The law carries over (「同法第7條」「、第8條」); one the index
+    lacks keeps the essay's own wording, so its number is never looked up in another law."""
+    text = normalize_text(text)
+    known = {**{name: name for name in law_names}, **aliases, **{law: law for law in aliases.values()}, **_CITED_LAWS}
+    # leftmost, longest name first: 監察法 is not found inside 通訊保障監察法
+    names = re.compile(_TREATY + "|(?:" + "|".join(map(re.escape, sorted(known, key=len, reverse=True))) + ")"
+                       + _NOT_A_LAW_NAME)
+    cited, law, treaty, end = [], "", "", 0
+    for match in ARTICLE_REFERENCE.finditer(text):
+        before, end = text[end:match.start()], match.end()
+        found = [name for name in names.finditer(before) if not _LAW_PRONOUN.fullmatch(name.group())]
+        label = _LAW_LABEL.search(before)
+        unlisted = label and not (found and found[-1].end() == label.end()) and _LAW_LEAD_IN.split(label.group())[-1]
+        if unlisted and not _LAW_PRONOUN.fullmatch(unlisted) and not _LAW_PRONOUN.fullmatch(label.group()):
+            law = unlisted
+        elif found:
+            name = found[-1].group()
+            law = (treaty or name) if name == "公約" else known.get(name, name)
+            if re.search(_TREATY, law):
+                treaty = law
+        # cited_articles reads the number (Chinese numerals, 之1) once the law is known
+        article = cited_articles("x" + match.group(), ("x",), {})[0][1]
+        cited.append((law, article))
+    return list(dict.fromkeys(cited))
+
+
+def _essay_article_notes(essay, laws):
+    """Split the articles an essay cites without having been given them: those the index has (with their text,
+    for the reader to compare) and those it does not. Runs on the executor thread."""
+    text = "\n".join([str(essay.get("title") or ""), *(
+        str(section.get(key) or "") for section in essay.get("sections") or [] for key in ("heading", "text"))])
+    given = {(law.get("law_name"), law.get("article_no")) for law in laws}
+    cited = _essay_citations(text, _essay_law_names(), _essay_law_aliases())
+    status = load_law_status()
+    # what the reader must know about a cited article besides its text: not in force yet, or partly struck down
+    essay["law_status"] = [f"{law}{article}：{status[law + article]['note']}" for law, article in dict.fromkeys(cited)
+                           if law + article in status and ((law, article) in given or status[law + article].get("missing"))]
+    missing = [(law, article) for law, article in cited
+               if (law, article) not in given and (law or article not in {number for _, number in given})]
+    found = retriever.get_laws([key for key in missing if key[0]])
+    known = {(law["law_name"], law["article_no"]) for law in found}
+    unknown = [f"{law}{article}" for law, article in missing
+               if (law, article) not in known and not status.get(law + article, {}).get("missing")]
+    # 尚難逕論漁業法第5條 beside 漁業法第5條: the same citation with the sentence before it still attached
+    return found, [name for name in unknown if not any(name != other and name.endswith(other) for other in unknown)]
+
+
 def _essay_reply(essay, results=()):
     parts = []
     exam_history = _essay_exam_history(results)
@@ -1420,11 +1626,24 @@ def _essay_reply(essay, results=()):
     if essay.get("note"):
         parts.append(str(essay["note"]))
     parts.append("⚠️ 擬答由 AI 撰寫，未逐句查證，請對照下方來源；不保證得分。")
-    unverified = essay.get("unverified_articles") or []
+    if essay.get("law_status"):
+        parts.append("引用的條文請注意：")
+        parts.extend(f"- {escape(note)}" for note in essay["law_status"])
+    found, unverified = essay.get("article_notes") or ([], essay.get("unverified_articles") or [])
+    if found:
+        parts.append("下列條文是 AI 自行引用，撰寫時沒有看到原文，請對照：")
+        for law in found[:6]:
+            url = law.get("url")
+            link = (f"　[全國法規資料庫]({quote(url, safe=':/?&=%#-._~+;,')})" if is_official_law_url(url) else "")
+            note = f"（{law['status_note']}）" if law.get("status_note") else ""
+            content = re.sub(r"\s*\n\s*", " ", truncate_law_content(law.get("content"), 120)).strip()
+            parts.append(f"- {escape(law['law_name'] + law['article_no'])}：{escape(content + note)}{link}")
+        if len(found) > 6:
+            parts.append("另有：" + "、".join(escape(law["law_name"] + law["article_no"]) for law in found[6:]) + "。")
     if unverified:
-        parts.append("下列條號不在本次檢索到的條文中，請自行核對：" + "、".join(
-            _safe_model_text(article) for article in unverified
-        ) + "。")
+        parts.append(("下列條號查不到原文（法規名稱或條號可能有誤，或是本站未收錄），請自行核對："
+                      if essay.get("article_notes") else "下列條號不在本次檢索到的條文中，請自行核對：")
+                     + "、".join(_safe_model_text(article) for article in unverified[:10]) + "。")
     unverified_judgments = essay.get("unverified_judgments") or []
     if unverified_judgments:
         parts.append("下列裁判字號未出現在本次檢索到的裁判資料中，請自行核對：" + "、".join(
@@ -1528,9 +1747,11 @@ def _topic(questions):
     return " ".join(picked) or None
 
 
-def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only=False):
+def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only=False, seed=None):
     def run(query):
         kwargs = {"choice_only": True} if choice_only else {}
+        if seed is not None:
+            kwargs["seed"] = seed
         return executor.submit(_search_data, query, laws, **kwargs).result()
 
     if earlier and _exam_years(question) and not _COMPARE.search(question):
@@ -1539,10 +1760,14 @@ def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only
     if (earlier and _CATEGORY_PATTERN.search(question) and _exam_categories(f"{question} {earlier}")
             and not _COMPARE.search(question)):
         earlier = _CATEGORY_PATTERN.sub(" ", earlier)  # "那外事警察呢？" replaces the track too
+    if choice_only:
+        topic = _quiz_topic(question)
+        # 「再考我5題刑法」「那換刑法出5題」 name their own subject; only a bare 再出3題 or 再出3題112年的 reuses the last one
+        if topic and (_drop_filters(topic) or not (earlier and _is_follow_up(question))):
+            return run(_carry_law(question, context or earlier))
+        return run(f"{earlier} {question}" if earlier else question)
     if earlier and _is_follow_up(question):
         return run(f"{earlier} {question}")
-    if choice_only and earlier and not _quiz_search_topic(question):
-        question = f"{earlier} {question}"
     found = run(_carry_law(question, context or earlier))
     if earlier and _low_confidence_without_laws(*found[:2]):
         retry = run(f"{earlier} {question}")
@@ -1551,11 +1776,42 @@ def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only
     return found
 
 
-def _quiz_search_topic(question):
-    plain = _COUNT.sub(" ", question)
-    plain = _LISTING.sub(" ", plain)
-    plain = _QUIZ.sub(" ", _QUIZ_PREFIX.sub(" ", plain))
-    return bool(re.sub(r"[\s，。！？、,.!?：:]+", "", plain))
+def _quiz_topic(question):
+    """What a quiz request is about ("出5題刑事訴訟法的選擇題考我" → 刑事訴訟法); "" when it names nothing."""
+    text = _QUIZ_START.sub(" ", _QUIZ_USING.sub(r"\1 ", question))
+    text = _COUNT.sub(" ", _QUIZ_VERB.sub(" ", text))
+    text = _QUIZ.sub(" ", _LISTING.sub(" ", _QUIZ_KIND.sub(" ", _QUIZ_LOOSE_COUNT.sub(" ", text))))
+    pieces = []
+    for piece in re.split(r"[\s，。！？,!?；;]+", text):
+        piece = _QUIZ_TAIL.sub("", _QUIZ_LEAD.sub("", piece.strip("、.：:「」『』")))
+        piece = _QUIZ_ABOUT.sub("", _QUIZ_SWITCH.sub("", piece))
+        if piece and not _QUIZ_FILLER.fullmatch(piece):
+            pieces.append(piece)
+    return " ".join(pieces)
+
+
+def _quiz_context(questions):
+    """Earlier turns a quiz request may lean on: an answer line (1.A 2.B) or a retry's ids name no topic, and
+    「再出3題」 after grading searched "1.A 2.B" and returned English questions."""
+    kept, quizzed = [], False
+    for question in questions:
+        # 「第3題為什麼是B」 is about the quiz: its words made 「再出3題」 search for them instead of the topic
+        if (_parse_quiz_answers(question) is None and not question.startswith(_RETRY_PREFIX)
+                and not (quizzed and _quiz_item(question))):
+            kept.append(question)
+        quizzed = quizzed or bool(_QUIZ.search(question)) or question.startswith(_RETRY_PREFIX)
+    return kept
+
+
+def _quiz_item(message):
+    """The match when a message briefly asks about one question of a quiz; a longer text is a new question that
+    happens to be numbered, and 「第3題那種再出3題」 asks for new ones."""
+    match = _QUIZ_ITEM.match(message)
+    if not match or len(message) > 60 or len(_QUIZ_ITEM_NUMBER.findall(message)) != 1:
+        return None
+    # 這一題 and 上一題 point at a question; they do not ask for one more
+    rest = re.sub(r"[這那哪上下前後同]\s*[一1]\s*題", "", message[match.end():])
+    return None if _requested_count(rest) else match
 
 
 def _parse_quiz_answers(text):
@@ -1589,6 +1845,101 @@ def _parse_retry_ids(text):
     if not raw or len(identifiers) > MAX_QUESTIONS or any(not _QUESTION_ID.fullmatch(item) for item in identifiers):
         return None
     return list(dict.fromkeys(identifiers))
+
+
+def _last_quiz(questions, conversation, grading=False):
+    """(results, missing ids, retry ids) of the quiz last given, skipping only answers to it and questions about it."""
+    for index in reversed(range(len(questions))):
+        question = questions[index]
+        retry = _parse_retry_ids(question)
+        if retry is not None:
+            results = executor.submit(retriever.get_by_ids, retry, question_types={"choice"}).result()
+            found = {item.get("question_id") for item in results}
+            return results, [identifier for identifier in retry if identifier not in found], retry
+        # an answer line still belongs to the quiz after 「第2題和第4題差在哪」, though that one was searched normally
+        if _quiz_item(question) or (grading and _QUIZ_ITEM.match(question) and not _QUIZ.search(question)):
+            continue
+        if _QUIZ.search(question):
+            prior = _quiz_context(questions[:index])
+            shown = next((item["content"] for item in reversed(conversation) if item["role"] == "assistant"
+                          and "請回覆答案，例如：" in item["content"]), "")
+            seed = _QUIZ_SEED.search(shown)  # none: a quiz given before quizzes were drawn at random
+            results, _, _, _ = _search_turn(question, executor.submit(_topic, prior).result(),
+                                            context="\n".join(prior[-3:]), choice_only=True,
+                                            seed=seed and seed.group(1))
+            return results, [], None
+        if _parse_quiz_answers(question) is None:
+            return None
+    return None
+
+
+def _quiz_number(match):
+    value = unicodedata.normalize("NFKC", match.group(1) or match.group(2))
+    if value.isdigit():
+        return int(value)
+    tens, ten, ones = value.rpartition("十")
+    digit = "零一二三四五六七八九".find
+    return (digit(tens) if tens else 1) * 10 + (digit(ones) if ones else 0) if ten else digit(ones)
+
+
+def _quiz_laws(items):
+    """The statutes the index links to these questions, the ones a question names itself first."""
+    linked = [sorted(item.get("articles") or [], key=lambda row: row.get("method") != "explicit")[:3] for item in items]
+    wanted = list(dict.fromkeys((row["law_name"], row["article_no"]) for rows in linked for row in rows))
+    return executor.submit(retriever.get_laws, wanted).result() if wanted else []
+
+
+def _explain_quiz(items, heading=""):
+    """AI explanation of quiz questions [(number, item, request)]; "" when there is none to show."""
+    query = "\n".join(request for _, _, request in items)
+    query += "\n請以原測驗題號標示每題解析，使用「第 n 題」文字，不要使用 [題n] 引用。"
+    numbers, data = [number for number, _, _ in items], []
+    for number, item, _ in items:
+        passage = " ".join(str(item.get("passage") or "").split())
+        stem = " ".join(str(item.get("stem") or "").split())
+        data.append({**item, "low_confidence": False,
+                     "stem": f"原測驗第 {number} 題；" + (f"題組文章：{passage}；" if passage else "") + stem})
+    try:
+        laws = _quiz_laws([item for _, item, _ in items])
+        if laws:
+            query += ("\n檢索條文是現行條文，與該題有關才引用並標 [條n]；"
+                      "若現行條文與考選部答案不合，請說明考試後可能已經修法，不要硬湊。")
+        result = _cached_chat_answer(query, data, laws, history=(), use_cache=False)
+    except Exception as exc:
+        print(f"quiz explanation failed: {type(exc).__name__}", file=sys.stderr)
+        return ""
+    if result.get("status") == "limited":
+        return "AI 回答已達本小時上限，這次沒有解析。"
+    if result.get("status") != "ok":
+        return ""
+
+    def _article(match):
+        # numbers would point at a list this reply does not show, so name the article instead
+        index = int(match.group(1))
+        if not 0 < index <= len(laws):
+            return ""
+        label = laws[index - 1]["law_name"] + laws[index - 1]["article_no"]
+        line = match.string[match.string.rfind("\n", 0, match.start()) + 1:match.start()]
+        return "" if label in re.sub(r"\s", "", line) else f"（{label}）"
+
+    # the model is told to write "第 n 題"; a [題n] citation closing a line repeats it, so drop that one
+    grounded = re.sub(r"[ \t]*\[題\s*\d+\](?=[ \t]*(?:\n|$))", "", str(result.get("grounded") or ""))
+    grounded = re.sub(
+        r"\[題\s*(\d+)\]",
+        lambda match: f"第 {numbers[int(match.group(1)) - 1] if 0 < int(match.group(1)) <= len(numbers) else int(match.group(1))} 題",
+        grounded)
+    grounded = re.sub(r"\[條\s*(\d+)\]", _article, grounded)
+    grounded, supplement = (re.sub(r"(?<!\n)\n(?!\n)", "\n\n", _safe_model_text(part).strip())
+                            for part in (grounded, result.get("supplement")))
+    parts = [grounded] if grounded else []
+    if supplement:
+        # uncited reasons were generated, paid for and then dropped, leaving only "正確答案是 D"
+        parts.append("⚠️ 以下是 AI 依自身知識的說明，未經查證；條號、數字請自行核對。\n\n" + supplement)
+    notes = [f"{law['law_name']}{law['article_no']}：{law['status_note']}" for law in laws
+             if law.get("status_note") and law["law_name"] + law["article_no"] in re.sub(r"\s", "", "".join(parts))]
+    if parts and notes:
+        parts.append("注意：" + "\n\n".join(escape(note) for note in notes))
+    return heading + "\n\n".join(parts) if parts else ""
 
 
 def _wrong_answer_data(incorrect):
@@ -1677,7 +2028,9 @@ def _quiz_citations(item):
     return "；".join(dict.fromkeys(lines)) or "出處未解析"
 
 
-def _render_quiz_questions(results, warning="", requested=5):
+def _render_quiz_questions(results, warning="", requested=5, seed=None):
+    if not results and warning == _QUIZ_NO_TOPIC:
+        return warning
     if not results:
         return (warning + "\n\n" if warning else "") + "沒有找到符合條件的選擇題，請換個主題、年度或類科再試。"
     lines = []
@@ -1698,7 +2051,7 @@ def _render_quiz_questions(results, warning="", requested=5):
     if len(results) < requested:
         lines.append(f"只找到 {len(results)} 題符合條件的選擇題。")
     lines.append("請回覆答案，例如：1.A 2.C 3.B")
-    return "  \n".join(lines)
+    return "  \n".join(lines) + (f"\n\n測驗編號：{seed}" if seed else "")
 
 
 def _grade_quiz(results, answers):
@@ -1728,7 +2081,7 @@ def _grade_quiz(results, answers):
                (f"（{uncertain_count} 題答案待核實）" if uncertain_count else ""), *lines]
     if score == len(results):
         summary.append("全部答對，恭喜！可以再考一次。")
-    return score, "\n".join(summary), incorrect
+    return score, "\n\n".join(summary), incorrect  # one newline is no break in Markdown: it ran together
 
 
 def chat(message, history, fresh=False):
@@ -1789,65 +2142,60 @@ def chat(message, history, fresh=False):
         yield list(messages), ""
         return
     answers = _parse_quiz_answers(message)
-    previous_quiz = questions[-1] if questions and _QUIZ.search(questions[-1]) else None
-    previous_retry = _parse_retry_ids(questions[-1]) if questions else None
-    if (previous_quiz or previous_retry is not None) and answers is not None:
-        prior_questions = questions[:-1]
-        missing_ids = []
-        if previous_retry is not None:
-            results = executor.submit(retriever.get_by_ids, previous_retry,
-                                      question_types={"choice"}).result()
-            found_ids = {item.get("question_id") for item in results}
-            missing_ids = [identifier for identifier in previous_retry if identifier not in found_ids]
-        else:
-            results, _, _, _ = _search_turn(
-                previous_quiz, executor.submit(_topic, prior_questions).result(),
-                context="\n".join(prior_questions[-3:]), choice_only=True)
+    quiz_item = _quiz_item(message)
+    last_quiz = _last_quiz(questions, conversation, answers is not None) if answers is not None or quiz_item else None
+    if last_quiz and answers is not None:
+        results, missing_ids, previous_retry = last_quiz
         _, report, incorrect = _grade_quiz(results, answers)
         if missing_ids:
             report += "\n\n未找到或非選擇題，已略過：" + "、".join(missing_ids)
-        messages.append({"role": "assistant", "content": report})
+        if len(incorrect) > 10:
+            report += "\n\n（錯題超過 10 題，只解析前 10 題。）"
+        quiz_data = [{"role": "assistant", "metadata": {"title": "錯題資料"},
+                      "content": json.dumps(_wrong_answer_data(incorrect), ensure_ascii=False)}]
+        if previous_retry is not None:
+            # the frontend drops the retried questions that are not wrong again from the wrong-answer book
+            quiz_data.append({"role": "assistant", "metadata": {"title": "再考題目"},
+                              "content": json.dumps([item.get("question_id") for item in results])})
+        explained = ""
         if incorrect:
-            explanation_items = incorrect[:10]
-            if len(incorrect) > 10:
-                messages[-1]["content"] += "\n\n（錯題超過 10 題，只解析前 10 題。）"
-            explanation_query = "\n".join(
+            # the score is ready at once, the explanation took 53-61 s live; the wrong-answer book is keyed
+            # by question, so sending its data with both yields is safe and survives a dropped connection
+            if chat_enabled():
+                yield [*messages, {"role": "assistant", "content": report + "\n\n正在產生錯題解析…"},
+                       *quiz_data], ""
+            explained = _explain_quiz([(number, item, (
                 f"使用者在第 {number} 題" +
                 (f"選了 {selected}、" if selected else "未作答，") +
                 f"正確答案 {_quiz_answer_text(item)}，請逐題解釋為什麼 " +
                 _quiz_answer_text(item) + " 正確" +
-                (f"、{selected} 錯在哪。" if selected else "。")
-                for number, selected, item in explanation_items)
-            explanation_query += "\n請以原測驗題號標示每題解析，使用「第 n 題」文字，不要使用 [題n] 引用。"
-            explanation_data = []
-            for number, _, item in explanation_items:
-                data = dict(item)
-                passage = " ".join(str(item.get("passage") or "").split())
-                stem = " ".join(str(item.get("stem") or "").split())
-                data["stem"] = f"原測驗第 {number} 題；" + (f"題組文章：{passage}；" if passage else "") + stem
-                data["low_confidence"] = False
-                explanation_data.append(data)
-            try:
-                explanation = _cached_chat_answer(
-                    explanation_query, explanation_data, [],
-                    history=(), use_cache=False)
-                if explanation.get("status") == "ok" and explanation.get("grounded"):
-                    # the model is told to write "第 n 題"; a [題n] citation closing a line repeats it, so drop that one
-                    grounded = re.sub(r"[ \t]*\[題\s*\d+\](?=[ \t]*(?:\n|$))", "", str(explanation["grounded"]))
-                    original_numbers = [number for number, _, _ in explanation_items]
-                    grounded = re.sub(
-                        r"\[題\s*(\d+)\]",
-                        lambda match: f"第 {original_numbers[int(match.group(1)) - 1] if 0 < int(match.group(1)) <= len(original_numbers) else int(match.group(1))} 題",
-                        grounded)
-                    messages[-1]["content"] += "\n\n錯題解析：\n" + _safe_model_text(grounded)
-            except Exception:
-                pass
-        messages.append({"role": "assistant", "metadata": {"title": "錯題資料"},
-                         "content": json.dumps(_wrong_answer_data(incorrect), ensure_ascii=False)})
-        if previous_retry is not None:
-            # the frontend drops the retried questions that are not wrong again from the wrong-answer book
-            messages.append({"role": "assistant", "metadata": {"title": "再考題目"},
-                             "content": json.dumps([item.get("question_id") for item in results])})
+                (f"、{selected} 錯在哪。" if selected else "。")))
+                for number, selected, item in incorrect[:10]], "錯題解析：\n\n")
+            if not explained and chat_enabled():
+                explained = "這次沒有產生錯題解析，可以把題目貼上來再問一次。"
+        messages.append({"role": "assistant",
+                         "content": report + ("\n\n" + explained if explained else "")})
+        messages.extend(quiz_data)
+        yield list(messages), ""
+        return
+    if last_quiz:
+        results, number = last_quiz[0], _quiz_number(quiz_item)
+        if not 0 < number <= len(results):
+            reply = f"這次小考沒有第 {number} 題，共 {len(results)} 題。"
+        else:
+            item = results[number - 1]
+            hint = bool(_WITHHOLD_ANSWER.search(message))
+            if hint:
+                item = {key: value for key, value in item.items() if not key.startswith("answer")}
+            head = f"第 {number} 題" + ("提示：" if hint else f"，考選部答案：{_quiz_answer_text(item)}")
+            if chat_enabled():
+                yield [*messages, {"role": "assistant", "content": head + "\n\n正在產生解析…"}], ""
+            reply = head + "\n\n" + (_explain_quiz([(number, item, (
+                f"使用者問測驗第 {number} 題：{message.strip()}\n" + (
+                    "使用者還不想知道答案：只提示思考方向與相關規定，不要說出或暗示正確選項。" if hint else
+                    f"正確答案 {_quiz_answer_text(item)}，請針對使用者的問題說明。")))])
+                or "這次沒有產生解析，可以把題目貼上來再問一次。")
+        messages.append({"role": "assistant", "content": reply})
         yield list(messages), ""
         return
 
@@ -1872,11 +2220,13 @@ def chat(message, history, fresh=False):
         return
 
     if _QUIZ.search(message):
-        earlier = executor.submit(_topic, questions).result()
+        prior_questions = _quiz_context(questions)
+        earlier = executor.submit(_topic, prior_questions).result()
+        seed = secrets.token_hex(4)
         results, _, _, warning = _search_turn(
-            message, earlier, context="\n".join(questions[-3:]), choice_only=True)
+            message, earlier, context="\n".join(prior_questions[-3:]), choice_only=True, seed=seed)
         messages.append({"role": "assistant", "content": _render_quiz_questions(
-            results, warning, _requested_count(message))})
+            results, warning, _requested_count(message), seed if results else None)})
         yield list(messages), ""
         return
     frequency_law = executor.submit(_frequency_law, message).result() if _FREQUENCY_WORDS.search(message) else None
@@ -1999,6 +2349,13 @@ def chat(message, history, fresh=False):
     if answer_result.get("status") == "ok":
         if is_essay or revise_answer_id:
             essay = answer_result["essay"]
+            try:
+                essay["article_notes"] = executor.submit(
+                    _essay_article_notes, essay,
+                    # a long statute can push later articles out of the prompt: those were not given either
+                    law_results[:(answer_result.get("included") or {}).get("條", len(law_results))]).result()
+            except Exception as exc:  # an index without laws: the plain list of numbers still shows
+                print(f"article notes skipped: {type(exc).__name__}", file=sys.stderr)
             messages[-1] = {"role": "assistant", "content": _essay_reply(essay, results)}
             saved_question = essay_question if is_essay else read_essay_question(revise_answer_id)
             if saved_question:
@@ -2034,7 +2391,10 @@ def chat(message, history, fresh=False):
         web = answer_result.get("web") or []
         judgments = answer_result.get("judgments") or []
         parts = []
-        parts.extend(notice for notice in warning.split("\n\n") if notice.startswith((_NO_YEAR, _TOO_MANY)))
+        if essay_question and (os.environ.get("RAG_ESSAY_MCP_DIR") or "").strip():
+            # the bundled sheet service was set up but is not running; say why no sheet came back
+            parts.append("⚠️ 申論答題紙服務目前沒有啟動，以下是一般回答，沒有答題紙檔案。請通知站主重新啟動網站。")
+        parts.extend(notice for notice in warning.split("\n\n") if notice.startswith((_NO_YEAR, _TOO_MANY, _LAW_STATUS)))
         if answer_result.get("grounded"):
             parts.append(_safe_model_text(answer_result["grounded"]))
         if any(isinstance(citation, str) and citation.startswith("[網")
@@ -2100,6 +2460,48 @@ def chat(message, history, fresh=False):
     yield list(messages), ""
 
 
+def _store_job(job_id, status, messages):
+    with _answer_lock:
+        _jobs.pop(job_id, None)
+        _jobs[job_id] = (time.monotonic() + _ANSWER_CACHE_SECONDS, {"status": status, "messages": messages})
+        finished = [key for key, (_, job) in _jobs.items() if job["status"] != "running"]
+        for key in finished[:max(0, len(_jobs) - _JOBS_MAX)]:
+            del _jobs[key]
+
+
+def _run_chat_job(job_id, message, history, fresh):
+    start, reply, status = len(history or []), [], "error"
+    try:
+        for messages, _ in chat(message, history, fresh):
+            reply = messages[start:]  # this turn only; the browser already has the rest
+            _store_job(job_id, "running", reply)
+        status = "done"
+    except Exception as exc:
+        print(f"chat job failed: {type(exc).__name__}", file=sys.stderr)
+    _store_job(job_id, status, reply)
+
+
+def chat_job(job_id, message=None, history=None, fresh=False):
+    """Start one turn (message given) or read it (None); the same id never starts twice.
+
+    Gradio drops a turn when the browser's stream breaks, so a phone that locked during an essay lost an answer
+    the server had finished. The browser picks a random id and polls instead. Kept in memory for an hour: a
+    restart loses it.
+    """
+    if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
+        return {"status": "unknown", "messages": []}
+    with _answer_lock:
+        cached = _jobs.get(job_id)
+        if cached and cached[0] > time.monotonic():
+            return dict(cached[1])
+        if message is None:
+            return {"status": "unknown", "messages": []}
+        job = {"status": "running", "messages": []}
+        _jobs[job_id] = (time.monotonic() + _ANSWER_CACHE_SECONDS, job)
+    _chat_runner.submit(_run_chat_job, job_id, message, history, fresh)
+    return dict(job)
+
+
 def report_status():
     return {"enabled": bool(os.environ.get("GITHUB_ISSUE_TOKEN", "").strip())}
 
@@ -2139,12 +2541,12 @@ def reexport_essay(payload, request):
         checked = _essay_call("check_layout", {"answerId": answer_id})
         if int(checked["version"]) != version:
             raise ValueError("essay service error")
-        # same point-based cap as generate_essay, so the button cannot export an over-length answer
+        # same rule as generate_essay: over the point-based cap still prints, over the sheet does not
         layout = _essay_limit_layout(_essay_layout(checked["layout"]),
                                      _essay_line_limit(_essay_question_points(payload["question"])))
-        if not layout["fits"]:
+        if not layout["sheetFits"]:
             return {"ok": False,
-                    "message": f"超出篇幅上限 {layout['overflowLines']} 行，未產生檔案。",
+                    "message": f"超出答題紙 {layout['sheetOverflowLines']} 行，未產生檔案。",
                     "files": [], "layout": layout}
         exported = _essay_call("export_answer", {
             "answerId": answer_id, "expectedVersion": version, "formats": ["pdf", "docx"],
@@ -2310,6 +2712,12 @@ def main():
         fresh = gr.Checkbox(value=False, visible=False)
         gr.on([question.submit, submit.click], chat, inputs=[question, chatbot, fresh],
               outputs=[chatbot, question], api_name="chat", concurrency_limit=30, concurrency_id="chat")
+        # The React page uses this one; `chat` stays for the page without a build and for tabs opened before an
+        # update. queue=False: one plain request per poll. A Textbox, since gr.JSON came back as a Python repr.
+        gr.on([gr.Button(visible=False).click],
+              lambda *args: json.dumps(chat_job(*args), ensure_ascii=False),
+              inputs=[gr.Textbox(visible=False), question, chatbot, fresh], outputs=[gr.Textbox(visible=False)],
+              api_name="chat_job", queue=False)
         status_trigger = gr.Button(visible=False)
         report_trigger = gr.Button(visible=False)
         report_inputs = [gr.Textbox(visible=False) for _ in range(3)]

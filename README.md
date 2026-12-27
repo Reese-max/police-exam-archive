@@ -62,13 +62,14 @@ python scripts/rag/query.py "警察何時能攔人問身分" --db rag/index-e5.s
 使用本機檔案時要兩份都給：`--source <ChLaw.json或其ZIP> --source <ChOrder.json或其ZIP>`。
 更新 `rag/laws.jsonl` 後，再以 `python scripts/rag/build_index.py --laws rag/laws.jsonl` 寫入題目索引 SQLite
 （`update_index.py` 會自動帶入 `rag/laws.jsonl`）。
-目前收錄 63 部法規、6,772 條，法條資料日期為 2026/11/20（來源 `UpdateDate`），查詢預設附上最多 3 條相關法條，
-可用 `--law-k 0` 關閉。
+目前收錄 68 部法規、6,973 條，法條資料日期為 2026/12/18（來源 `UpdateDate`），查詢預設附上最多 3 條相關法條，
+可用 `--law-k 0` 關閉。來源在修正條文施行前就會換成新條文，`fetch_laws.py` 會列出這類法規；
+請把尚未施行或經憲法法庭限縮的條文記在 `rag/law_status.json`，查到該條時會一併提醒。
 
 可選擇以 `python scripts/rag/query.py "問題" --answer` 產生 AI 整理回答；HF Space 提供
 對話式介面，設定 `RAG_LLM_API_KEY` secret 後可使用 AI 回答，未設定時只回檢索結果。可設定
 `RAG_LLM_BASE_URL`（預設 `https://api.minimax.io/v1`）、`RAG_LLM_MODEL`（預設
-`MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者）及 Space 每小時上限
+`MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者；申論可用 `RAG_ESSAY_REF_LAWS=3`（0～4，預設 0＝關閉）依相近考題的解答筆記，換掉 8 條依據條文中排名最後的幾條）及 Space 每小時上限
 `RAG_LLM_MAX_PER_HOUR`（不設定＝不限次數；設數字才限制，每一則實際送出模型的訊息都計入）。主要模型限流或失敗時，設有 `RAG_LLM_FALLBACK_API_KEY` 就改送備用模型（`RAG_LLM_FALLBACK_BASE_URL` 預設 `https://api.openai.com/v1`、`RAG_LLM_FALLBACK_MODEL` 預設 `gpt-6-luna`、`RAG_LLM_FALLBACK_REASONING_EFFORT` 預設 low，設為空字串則不送此欄位；按量計費），兩者都失敗才只回檢索結果；`RAG_LLM_FALLBACK_FIRST=1` 時改由備用模型先答、主要模型當備用（不必搬動兩把金鑰）。有檢索依據的回答
 會驗證引用編號；資料未涵蓋處可由模型自身知識補充，並由程式強制標示「未經查證」。
 追問時若本次檢索沒有條文，且考題為低信心或沒有考題，會以前一則使用者問題加上本次問題重查；追問訊息含 [題n]／[條n]／[參n] 時沿用上一輪的檢索，讓編號與畫面一致；引用編號每一輪重新編排，沒有引用的段落與清單項目一律歸入「未經查證」；
@@ -239,8 +240,10 @@ python scripts/rag/eval_essay.py --essays <擬答目錄> --report rag/essay_eval
 缺少任一項直接報錯結束：
 
 ```bash
-python scripts/rag/eval_essay.py --generate --out <擬答目錄> --db rag/index-bge-m3.sqlite
+python scripts/rag/eval_essay.py --generate --out <擬答目錄> --db rag/index-bge-m3.sqlite --runs 3
 ```
+
+同一題每次產生的內容不同，比較新舊版本時請用 `--runs` 跑多次再看差異。
 
 報告記錄產生時間、各 provider 的模型名稱與 `ESSAY_SYSTEM_PROMPT` 的 SHA-256；
 **改擬答 prompt 或模型的 PR 要附新舊報告比較。**
@@ -287,10 +290,11 @@ python space/app.py
 準備 Hugging Face Space 目錄（不會上傳或使用帳號）：
 
 ```bash
-python scripts/rag/package_space.py --out /path/to/new-space-directory
+python scripts/rag/package_space.py --strict --out /path/to/new-space-directory --essay-mcp <已建置的申論 MCP 專案目錄>
 ```
 
-可加上 `--essay-mcp <已建置的申論 MCP 專案目錄>`，將 Space 啟動所需的 MCP 檔案一併封裝。
+`--essay-mcp` 會將 Space 啟動所需的 MCP 檔案一併封裝；`--strict` 在缺少前端 build 或申論 MCP 時停止，避免部署出少功能的網站。
+只要檢索與問答時，可省略這兩個參數。
 部署後設定 Space 變數 `RAG_ESSAY_MCP_DIR=essay-mcp` 才會啟用；每次啟動會隨機產生 token，
 申論答案與匯出檔放在暫存目錄，Space 重啟即清空。追問修改用的擬答編號以 `RAG_ESSAY_REVISION_KEY` 簽章，未設定時以隨機金鑰簽發、重啟後舊編號失效。預設使用一般申論模板；另設 `RAG_ESSAY_PAPER_FONT`（教育部標準楷書 5.1 的檔案路徑或下載網址，可為 zip）且雜湊相符時改用 165 原稿紙，取不到字型就維持一般模板。
 

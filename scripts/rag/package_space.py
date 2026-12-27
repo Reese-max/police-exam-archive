@@ -18,6 +18,7 @@ FILES = {
     "rag/bench_report.json": "rag/bench_report.json",
     "rag/abbreviations.json": "rag/abbreviations.json",
     "rag/simplified_chars.json": "rag/simplified_chars.json",
+    "rag/law_status.json": "rag/law_status.json",
 }
 
 
@@ -37,7 +38,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="A new, non-existing output directory")
     parser.add_argument("--essay-mcp", type=Path, help="A built essay MCP project directory")
+    parser.add_argument("--strict", action="store_true",
+                        help="Stop when the frontend build or --essay-mcp is missing (use this for a deployment)")
     args = parser.parse_args()
+    if args.strict and not (ROOT / "space/web/dist/index.html").is_file():
+        parser.error("缺少前端 build：請先在 space/web 執行 npm ci 與 npm run build")
+    if args.strict and not args.essay_mcp:
+        parser.error("缺少 --essay-mcp：少了它，網站的申論擬答不會產生答題紙")
     if args.essay_mcp and not (args.essay_mcp / "dist" / "src" / "index.js").is_file():
         parser.error(f"申論 MCP 目錄缺少 dist/src/index.js：{args.essay_mcp}")
     args.out.mkdir(parents=True, exist_ok=False)

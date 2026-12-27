@@ -96,6 +96,22 @@ def test_fetch_normalizes_articles_and_rejects_missing_or_abandoned_laws(tmp_pat
     assert json.loads(metadata.read_text(encoding="utf-8"))["total_articles"] == summary["total_articles"] == 2
 
 
+def test_get_laws_returns_exact_articles_in_the_order_asked(tmp_path):
+    corpus, laws_path, db = tmp_path / "corpus.jsonl", tmp_path / "laws.jsonl", tmp_path / "index.sqlite"
+    write_corpus(corpus)
+    record = law_record()
+    write_laws(laws_path, [record])
+    build_index(corpus, db, laws=laws_path, embedder_factory=lambda _: FakeEmbedder())
+    retriever = Retriever(db)
+    try:
+        key = (record["law_name"], record["article_no"])
+        found = retriever.get_laws([("不存在法", "第1條"), key, key])
+        assert [(law["law_name"], law["article_no"], law["content"], law["rank"]) for law in found] == [
+            (*key, record["content"], 1)]
+    finally:
+        retriever.close()
+
+
 def test_index_law_hash_skips_unchanged_data_and_rebuilds_changed_data(tmp_path):
     corpus, laws_path, db = (tmp_path / "corpus.jsonl", tmp_path / "laws.jsonl",
                              tmp_path / "index.sqlite")
@@ -357,6 +373,39 @@ def test_cited_articles_reads_the_law_named_before_each_number():
 def test_law_aliases_cover_the_criminal_code():
     from scripts.rag.retrieval import law_aliases
     assert law_aliases()["刑法"] == "中華民國刑法"
+    assert law_aliases()["刑訴法"] == "刑事訴訟法"
+
+
+def test_a_ruling_that_limits_an_article_travels_with_its_text(tmp_path):
+    # the statute book still prints 刑法第140條 in full after 113年憲判字第5號 struck part of it down
+    from scripts.rag.answer import _law_block
+    from scripts.rag.retrieval import load_law_status
+    notes = load_law_status()
+    laws_file = Path(__file__).resolve().parents[1] / "rag/laws.jsonl"
+    listed = {law["law_name"] + law["article_no"]
+              for law in map(json.loads, laws_file.read_text(encoding="utf-8").splitlines())}
+    assert "中華民國刑法第140條" in notes
+    # "missing" marks an article still in force that the statute book already prints as deleted
+    assert all((name in listed) != bool(entry.get("missing")) for name, entry in notes.items())
+    assert "尚未公布施行日" in notes["個人資料保護法第12條"]["note"]
+    corpus, laws_path, db = tmp_path / "corpus.jsonl", tmp_path / "laws.jsonl", tmp_path / "index.sqlite"
+    write_corpus(corpus)
+    limited = {**law_record(identifier="law:C0000001:140", content="侮辱公務員者，處一年以下有期徒刑。"),
+               "law_name": "中華民國刑法", "article_no": "第140條"}
+    write_laws(laws_path, [limited, law_record()])
+    build_index(corpus, db, embed=False, laws=laws_path)
+    retriever = Retriever(db)
+    try:
+        [found] = retriever.get_laws([("中華民國刑法", "第140條")])
+        searched = {law["law_name"]: law for law in retriever.search_laws("侮辱公務員", k=5)}
+        assert searched["中華民國刑法"]["status_note"] == found["status_note"]
+        assert "status_note" not in retriever.get_laws([("測試法", "第37-1條")])[0]
+    finally:
+        retriever.close()
+    assert "113年憲判字第5號" in found["status_note"]
+    assert found["content"] == limited["content"]  # the statute's own words stay untouched
+    assert "\n效力：憲法法庭113年憲判字第5號" in _law_block(1, found)
+    assert "效力：憲法法庭" in format_laws([found]) and "效力：" not in format_laws([law_record()])
 
 
 def test_an_article_named_outright_ranks_first(tmp_path):
@@ -391,3 +440,13 @@ def test_fetch_merges_law_and_order_sources_and_rejects_a_name_in_both():
     assert fetch_laws.merge_sources([order, law, law])["Duplicates"] == ["測試法"]
     with pytest.raises(ValueError, match="找不到"):
         fetch_laws.extract_laws(fetch_laws.merge_sources([order, law, law]), ["不存在法"])
+
+
+def test_laws_with_amendments_not_yet_in_force_are_listed():
+    data = {"UpdateDate": "2026/12/8 上午 12:00:00", "Laws": [
+        {"LawName": "甲法", "LawEffectiveDate": "99991231", "LawEffectiveNote": "施行日期\r\n 由行政院定之。"},
+        {"LawName": "乙法", "LawEffectiveDate": "20261208", "LawEffectiveNote": "已施行"},
+        {"LawName": "丙法", "LawEffectiveDate": "20261231", "LawEffectiveNote": "下月施行"},
+        {"LawName": "丁法", "LawEffectiveDate": ""}, {"LawName": "戊法", "LawEffectiveDate": "99991231"}]}
+    assert fetch_laws.pending_laws(data, ["甲法", "乙法", "丙法", "丁法"]) == [
+        ("甲法", "施行日期 由行政院定之。"), ("丙法", "下月施行")]

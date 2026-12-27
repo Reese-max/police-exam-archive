@@ -1055,7 +1055,7 @@ def test_search_judgments_filters_sorts_limits_and_sends_utf8_request(monkeypatc
          "hit_excerpt": "", "snippet": "備援摘錄fake-judgment-key",  # review t20: a reflected key is dropped
          "citation_url": "https://example.org/admin"},
         {"citation_text": "憲法法庭", "court_name": "憲法法庭",
-         "hit_excerpt": "憲法\r摘錄 due\nweight", "citation_url": "https://example.org/const"},
+         "hit_excerpt": "<em>憲法</em>\r摘錄 due\n<EM>weight</EM>", "citation_url": "https://example.org/const"},
         {"citation_text": "空摘錄", "hit_excerpt": " ", "snippet": None,
          "citation_url": "https://example.org/empty"},
         {"citation_text": None, "hit_excerpt": "摘錄",
@@ -1616,6 +1616,183 @@ def test_generate_essay_uses_point_based_capacity_for_prompt_and_overflow(
     assert "答題紙容量 18 行，超出 8 行" in trim_request
     assert [name for name, _ in calls].count("write_answer") == 1
     assert result["essay"]["layout"]["overflowLines"] == 0
+
+
+def _polish_post(totals, calls):
+    """Sheet service whose saved answer has totals[n] lines after n writes; the sheet itself holds 44."""
+    def post(url, payload, headers, timeout):
+        request = json.loads(payload)
+        name, arguments = request["params"]["name"], request["params"]["arguments"]
+        writes = sum(called == "write_answer" for called, _ in calls) + (name == "write_answer")
+        calls.append((name, arguments))
+        if name == "export_answer":
+            structured = {"files": [{"format": "pdf", "downloadUrl": "https://files.example/answer.pdf"}]}
+        else:
+            total = totals[min(writes, len(totals) - 1)]
+            maker = _essay_check_response if name == "check_layout" else _essay_state_response
+            structured = maker(fits=total <= 44, overflow=max(0, total - 44), total=total, version=writes + 1)
+        return "application/json", _mcp_body(structured)
+    return post
+
+
+def test_generate_essay_exports_an_answer_over_the_points_cap_that_still_fits_the_sheet(monkeypatch, evidence):
+    # live: a 20-point question (cap 35) ended at 44 lines, a full two-page sheet, and went out with no file
+    _enable_essay(monkeypatch)
+    client = SequenceClient(_essay_json(), *(_essay_json(text=f"第 {n} 次。") for n in range(1, 7)))
+    calls = []
+
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([44], calls))
+
+    assert "超出 9 行" in client.calls[1][0][-1]["content"]  # the cap is still what trimming aims for
+    assert result["essay"]["files"] == [{"format": "pdf", "url": "https://files.example/answer.pdf"}]
+    assert "35 行多 9 行" in result["essay"]["note"] and "未產生檔案" not in result["essay"]["note"]
+
+
+def test_generate_essay_stops_trimming_90_seconds_after_it_first_printed(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    now = [0.0]
+    monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: now[0]))
+
+    class SlowClient(SequenceClient):
+        def complete(self, messages, **kwargs):
+            now[0] += 100.0
+            return super().complete(messages, **kwargs)
+
+    calls = []
+    client = SlowClient(_essay_json(), *(_essay_json(text=f"第 {n} 次。") for n in range(1, 7)))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([44, 41, 39], calls))
+
+    # the first trim helped, but 90 s had passed since 44 lines printed: no second one
+    assert len(client.calls) == 2 and result["essay"]["layout"]["totalLines"] == 41 and result["essay"]["files"]
+
+
+def test_generate_essay_prefers_the_corrected_printable_version_over_a_shorter_flawed_one(monkeypatch, evidence):
+    # the 40-line draft dropped 合理懷疑; its 41-line fix also prints and must be the one exported
+    _enable_essay(monkeypatch)
+    monkeypatch.setattr(answer, "_dropped_qualifiers", lambda sections, laws: (
+        [] if any("合理懷疑" in section["text"] for section in sections) else [(1, "(一)", "第6條", "合理懷疑其有犯罪之嫌疑", ["合理懷疑"])]))
+    calls = []
+    client = SequenceClient(_essay_json(), *(_essay_json(text=f"有合理懷疑，第 {n} 次。") for n in range(1, 7)))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([40, 41], calls))
+    assert result["essay"]["files"] and "合理懷疑" in result["essay"]["sections"][0]["text"]
+    assert [arguments["sections"][0]["text"] for name, arguments in calls if name == "write_answer"
+            ] and all("合理懷疑" in arguments["sections"][0]["text"]
+                      for name, arguments in calls if name == "write_answer")
+
+
+def test_generate_essay_retries_a_refused_restore_so_the_file_is_not_lost(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    calls, stored, refused = [], [42, 1], []
+
+    def post(url, payload, headers, timeout):
+        request = json.loads(payload)
+        name, arguments = request["params"]["name"], request["params"]["arguments"]
+        calls.append(name)
+        if name == "export_answer":
+            return "application/json", _mcp_body(
+                {"files": [{"format": "pdf", "downloadUrl": "https://files.example/answer.pdf"}]})
+        if name == "write_answer":
+            trimmed = "第 1 次" in arguments["sections"][0]["text"]
+            if not trimmed and not refused:
+                refused.append(1)
+                return "application/json", json.dumps({"jsonrpc": "2.0", "id": 1, "result": {
+                    "isError": True, "content": [{"type": "text", "text": "INVALID_INPUT"}]}})
+            stored[:] = [48 if trimmed else 42, stored[1] + 1]
+        maker = _essay_check_response if name == "check_layout" else _essay_state_response
+        return "application/json", _mcp_body(maker(
+            fits=stored[0] <= 44, overflow=max(0, stored[0] - 44), total=stored[0], version=stored[1]))
+
+    client = SequenceClient(_essay_json(), _essay_json(text="第 1 次。"))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=post)
+    assert refused and result["essay"]["layout"]["totalLines"] == 42 and result["essay"]["files"]
+
+
+def test_essay_note_counts_lines_past_the_sheet_not_past_the_points_cap(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    client = SequenceClient(_essay_json(), *(_essay_json(text=f"第 {n} 次。") for n in range(1, 7)))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([46], []))
+    assert result["essay"]["note"] == "超出答題紙 2 行，未產生檔案。"  # 46 of 44, not 46 of the 35-line cap
+
+
+def test_generate_essay_stops_trimming_a_printable_answer_after_240_seconds(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    ticks = iter([0.0])
+    monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: next(ticks, 250.0)))
+    calls = []
+
+    client = SequenceClient(_essay_json(), _essay_json(text="不該再壓縮。"))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post([44], calls))
+
+    assert len(client.calls) == 1 and result["essay"]["files"]
+    assert not any(name == "write_answer" for name, _ in calls)
+
+
+def test_generate_essay_exports_the_printable_version_when_the_last_trim_grew_past_the_sheet(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    now = [0.0]
+    monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: now[0]))
+
+    class SlowClient(SequenceClient):
+        def complete(self, messages, **kwargs):
+            now[0] += 215.0
+            return super().complete(messages, **kwargs)
+
+    calls = []
+    client = SlowClient(_essay_json(text="第一版。"), _essay_json(text="變長的版本。"))
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client,
+                                   post=_polish_post([40, 48, 40], calls))
+
+    assert [name for name, _ in calls if name in ("write_answer", "export_answer")] == [
+        "write_answer", "write_answer", "export_answer"]
+    assert result["essay"]["sections"][0]["text"] == "第一版。"
+    assert result["essay"]["layout"]["totalLines"] == 40 and result["essay"]["files"]
+
+
+@pytest.mark.parametrize(("totals", "writes", "exported"), [
+    ([44], 1, 44),              # a trim that does not shorten it ends the trimming
+    ([44, 46, 44], 2, 44),      # one that lengthens it past the sheet: put the printable version back, no third call
+    ([44, 41, 39, 36], 2, 39),  # helpful trims stop at two
+    ([44, 35], 1, 35),          # under the cap: done
+])
+def test_generate_essay_stops_trimming_a_printable_answer_early(monkeypatch, evidence, totals, writes, exported):
+    _enable_essay(monkeypatch)
+    calls = []
+    client = SequenceClient(_essay_json(), *(_essay_json(text=f"第 {n} 次。") for n in range(1, 7)))
+
+    result = answer.generate_essay("試述要件（20分）", *evidence, client=client, post=_polish_post(totals, calls))
+
+    assert sum(name == "write_answer" for name, _ in calls) == writes
+    assert len(client.calls) - 1 == (1 if totals[1:2] == [46] else writes)  # a restore is not a model call
+    assert result["essay"]["layout"]["totalLines"] == exported and result["essay"]["files"]
+
+
+def test_essay_draft_hands_over_early_when_a_fallback_is_configured(monkeypatch, evidence):
+    _enable_essay(monkeypatch)
+    monkeypatch.setenv("RAG_LLM_FALLBACK_API_KEY", "fallback-secret")
+
+    class Stalled(FakeClient):
+        def complete(self, messages, **kwargs):
+            self.calls.append((messages, kwargs))
+            if len(self.calls) == 1:
+                raise TimeoutError
+            return {"choices": [{"message": {"content": _essay_json()}}]}
+
+    client = Stalled()
+    result = answer.generate_essay("申論題", *evidence, client=client, post=_polish_post([40], []))
+    assert [kwargs["timeout"] for _, kwargs in client.calls[:2]] == [90.0, 180.0]
+    assert result["essay"]["files"]
+
+
+def test_generate_essay_strips_reference_markers_a_revision_puts_back(monkeypatch, evidence):
+    # live: 4 of 10 answer sheets printed [參1] after a trim
+    _enable_essay(monkeypatch)
+    calls = []
+    client = SequenceClient(_essay_json(), _essay_json(text="縮短後的答案。[參1]"))
+
+    result = answer.generate_essay("申論題", *evidence, client=client, post=_polish_post([48, 42], calls))
+
+    written = next(arguments for name, arguments in calls if name == "write_answer")
+    assert written["sections"][0]["text"] == "縮短後的答案。" == result["essay"]["sections"][0]["text"]
 
 
 def test_generate_essay_compresses_overflow_and_exports_with_new_version(
@@ -3294,6 +3471,15 @@ def test_essay_notes_judgment_court_still_counts_and_bare_numbers_are_checked():
                  {"title": "最高法院 110 年度台上字第 5 號刑事判決"}]
     answer._essay_notes(essay, [], "", judgments=judgments)
     assert essay["unverified_judgments"] == ["臺灣臺北地方法院 110 年度訴字第 1 號", "110 年度台上字第 999 號"]
+
+
+def test_a_ruling_noted_under_an_article_counts_as_given():
+    law = {"law_name": "中華民國刑法", "article_no": "第140條", "content": "侮辱公務員者，處拘役。",
+           "status_note": "憲法法庭113年憲判字第5號判決：侮辱職務罪部分違憲。"}
+    essay = {"title": "摘要", "note": "", "sections": [{"id": "s1", "heading": "", "text": (
+        "依憲法法庭113年憲判字第5號判決，須足以影響公務；另參112年憲判字第9號。")}]}
+    answer._essay_notes(essay, [law], answer.build_context([], [law]))
+    assert [name.replace(" ", "") for name in essay["unverified_judgments"]] == ["112年憲判字第9號"]
 
 
 def test_essay_notes_judgment_court_ignores_different_introductory_words():

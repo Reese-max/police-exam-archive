@@ -154,6 +154,15 @@ def extract_laws(data, names):
     return records, dict(sorted(law_counts.items()))
 
 
+def pending_laws(data, names):
+    """(name, note) of listed laws with amendments not yet in force; the source prints the new text regardless."""
+    # "2026/12/18 上午 12:00:00" -> "20261218"; without a date only the undecided ones (99991231) are listed
+    today = "".join(part.zfill(2) for part in str(data.get("UpdateDate") or "").split(" ")[0].split("/"))
+    return [(law["LawName"], " ".join(str(law.get("LawEffectiveNote") or "").split())) for law in data["Laws"]
+            if isinstance(law, dict) and law.get("LawName") in names
+            and str(law.get("LawEffectiveDate") or "") > (today or "99991230")]
+
+
 def write_outputs(records, law_counts, update_date, *, output, meta_output):
     output, meta_output = Path(output), Path(meta_output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -195,6 +204,8 @@ def main(argv=None):
     print(f"資料日期：{summary['update_date']}")
     print(f"法規數：{len(law_counts)}")
     print(f"法條總數：{summary['total_articles']}")
+    for name, note in pending_laws(source, names):
+        print(f"有尚未施行的條文，請核對 rag/law_status.json：{name}：{note}")
 
 
 if __name__ == "__main__":

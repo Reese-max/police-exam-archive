@@ -3,8 +3,9 @@
 
 --essays DIR   read saved essays (<id>.json) and only score them; no model or network.
 --generate     retrieve each question through the Space essay path (space/app.py's
-               _search_turn with ESSAY_LAW_K), call generate_essay, save essays to
-               --out DIR, then score.
+               _search_turn with ESSAY_LAW_K and _search_refs), call generate_essay, save
+               essays to --out DIR, then score. --runs N repeats the whole set, because one
+               run per question cannot tell a change from the model's own variation.
 
 Both modes write a JSON report (--report, default rag/essay_eval_report.json) with the
 run time, configured provider model names, ESSAY_SYSTEM_PROMPT sha256 and per-question
@@ -19,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 if __package__:
     from .answer import (ARTICLE_PATTERN, ESSAY_SYSTEM_PROMPT,
@@ -132,8 +134,9 @@ def score_essay(essay, item, *, max_lines):
     points_missed = [point for point in key_points if re.sub(r"\s+", "", point) not in compact]
 
     layout = essay.get("layout")
+    # "fits" is measured against the cap for the question's points; only a sheet that cannot be printed overflows
     overflow = None if not isinstance(layout, dict) else bool(
-        layout.get("fits") is False or (layout.get("totalLines") or 0) > max_lines)
+        layout.get("sheetFits", layout.get("fits")) is False or (layout.get("totalLines") or 0) > max_lines)
 
     return {
         "requirements_present": present,
@@ -151,6 +154,7 @@ def score_essay(essay, item, *, max_lines):
         "key_points_missed": points_missed,
         "unverified_count": len(essay.get("unverified_articles") or []),
         "overflow": overflow,
+        "over_points_cap": None if overflow is None else layout.get("fits") is False,
         "simplified_chars": sum(1 for char in text if char in SIMPLIFIED_CHARS),
     }
 
@@ -192,36 +196,44 @@ def _score_dir(items, directory):
     return scores
 
 
-def _generate(items, args, out_dir):
-    out_dir.mkdir(parents=True, exist_ok=True)
+def _generate_runs(items, args):
     # 與 Space 同一條擬答檢索路徑；space/app.py 依賴 torch/gradio，只在 --generate 才延遲匯入
     sys.path.insert(0, str(ROOT / "space"))
     import app
     # SQLite 連線只能在建立它的執行緒用；Space 也是在 executor 上 initialize（app.py main）
     app.executor.submit(app.initialize, args.db).result()
-    essays, errors = {}, {}
     try:
-        for item in items:
-            results, law_results, _, _ = app._search_turn(item["question"], laws=app.ESSAY_LAW_K)
-            result = generate_essay(item["question"], results, law_results)
-            essay = result.get("essay") if isinstance(result, dict) else None
-            if result.get("status") != "ok" or not isinstance(essay, dict):
-                errors[item["id"]] = result.get("reason") or result.get("status") or "unknown"
-                (out_dir / f"{item['id']}.json").write_text(
-                    json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-                print(f"{item['id']} 產生失敗：{errors[item['id']]}", file=sys.stderr)
-                continue
-            essays[item["id"]] = essay
-            (out_dir / f"{item['id']}.json").write_text(
-                json.dumps(essay, ensure_ascii=False, indent=2), encoding="utf-8")
+        return [_generate(app, items, args.out if args.runs == 1 else args.out / f"run{number}")
+                for number in range(1, args.runs + 1)]
     finally:
         if app.retriever is not None:
             app.executor.submit(app.retriever.close).result()
         app.executor.shutdown(wait=True)
-    return essays, errors
 
 
-def _report(items, scores, errors, args):
+def _generate(app, items, out_dir):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    essays, errors, seconds = {}, {}, {}
+    for item in items:
+        started = time.monotonic()
+        results, law_results, _, _ = app._search_turn(item["question"], laws=app.ESSAY_LAW_K)
+        refs = app._search_refs(item["question"])
+        result = generate_essay(item["question"], results, law_results, **({"refs": refs} if refs else {}))
+        seconds[item["id"]] = round(time.monotonic() - started, 1)
+        essay = result.get("essay") if isinstance(result, dict) else None
+        if result.get("status") != "ok" or not isinstance(essay, dict):
+            errors[item["id"]] = result.get("reason") or result.get("status") or "unknown"
+            (out_dir / f"{item['id']}.json").write_text(
+                json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"{item['id']} 產生失敗：{errors[item['id']]}", file=sys.stderr)
+            continue
+        essays[item["id"]] = essay
+        (out_dir / f"{item['id']}.json").write_text(
+            json.dumps(essay, ensure_ascii=False, indent=2), encoding="utf-8")
+    return essays, errors, seconds
+
+
+def _report(items, scores, errors, args, seconds=None):
     entries = []
     totals = {"questions": len(items), "scored": 0, "errors": 0,
               "must_cite_hit": 0, "must_cite_total": 0,
@@ -230,6 +242,8 @@ def _report(items, scores, errors, args):
               "overflow": 0, "requirements_evaluated": 0, "requirements_covered": 0}
     for item in items:
         entry = {"id": item["id"], "kind": item.get("kind"), "subject": item.get("subject")}
+        if seconds and item["id"] in seconds:
+            entry["seconds"] = seconds[item["id"]]
         if item["id"] in errors:
             entry["error"] = errors[item["id"]]
             totals["errors"] += 1
@@ -252,6 +266,8 @@ def _report(items, scores, errors, args):
         "mode": "generate" if args.generate else "score",
         "set": str(args.set),
         "max_lines": args.max_lines,
+        # 影響擬答依據哪些條文；score 模式的擬答不一定是在這個設定下產生的
+        "essay_ref_laws": (os.environ.get("RAG_ESSAY_REF_LAWS") or "0") if args.generate else None,
         "items": entries,
         "totals": totals,
     }
@@ -266,6 +282,8 @@ def main(argv=None):
     modes.add_argument("--generate", action="store_true",
                        help="經 space/app.py 的擬答檢索路徑呼叫 generate_essay 產生擬答")
     parser.add_argument("--out", type=Path, help="--generate 的擬答輸出目錄")
+    parser.add_argument("--runs", type=int, default=1,
+                        help="--generate 重複次數；大於 1 時各次存到 <out>/run1、run2…，並列出每題各次得分")
     parser.add_argument("--report", type=Path, default=Path("rag/essay_eval_report.json"))
     parser.add_argument("--max-lines", type=int, default=44, help="答題紙行數上限")
     parser.add_argument("--db", type=Path, default=Path("rag/index-bge-m3.sqlite"),
@@ -273,7 +291,9 @@ def main(argv=None):
     try:
         args = parser.parse_args(argv)
         items = _load_set(args.set)
-        errors = {}
+        runs = []  # (essays, errors, seconds)
+        if args.runs < 1 or (args.runs > 1 and not args.generate):
+            parser.error("--runs 至少為 1，且大於 1 時只能搭配 --generate")
         if args.generate:
             if args.out is None:
                 parser.error("--generate 需要 --out <擬答輸出目錄>")
@@ -288,16 +308,21 @@ def main(argv=None):
                 if not (os.environ.get("RAG_ESSAY_MCP_TOKEN") or "").strip():
                     missing.append("RAG_ESSAY_MCP_TOKEN")
                 parser.exit(2, f"--generate 需要 API 金鑰與申論排版服務設定，缺少：{'、'.join(missing) or '設定無效'}。\n")
-            scores, errors = _generate(items, args, args.out)
+            runs = _generate_runs(items, args)
         else:
-            scores = _score_dir(items, args.essays)
+            runs = [(_score_dir(items, args.essays), {}, {})]
     except (ValueError, RuntimeError, OSError) as exc:
         parser.exit(2, f"評分失敗：{exc}\n")
 
-    report = _report(items, scores, errors, args)
+    reports = [_report(items, *run[:2], args, run[2]) for run in runs]
+    report = reports[0] if len(reports) == 1 else {
+        **{key: value for key, value in reports[0].items() if key not in ("items", "totals")},
+        "runs": [{"items": one["items"], "totals": one["totals"]} for one in reports]}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    for entry in report["items"]:
+    for number, entry in ((number, entry) for number, one in enumerate(reports, 1) for entry in one["items"]):
+        if len(reports) > 1:
+            print(f"run{number} ", end="")
         if "error" in entry:
             print(f"{entry['id']} error: {entry['error']}")
             continue
@@ -306,9 +331,13 @@ def main(argv=None):
               f"points {score['key_points_hit']}/{score['key_points_total']} "
               f"req {score['requirements_total']}/{score['sub_questions']} covered={score['requirements_covered']} "
               f"unverified={score['unverified_count']} overflow={score['overflow']} "
-              f"simplified={score['simplified_chars']}")
+              f"simplified={score['simplified_chars']}"
+              + (f" {entry['seconds']}s" if "seconds" in entry else ""))
+    if len(reports) > 1:
+        for key in ("must_cite_hit", "key_points_hit", "unverified_count", "overflow", "errors"):
+            print(f"{key}：" + "、".join(str(one["totals"][key]) for one in reports))
     print(f"報告：{args.report}")
-    return 1 if errors else 0
+    return 1 if any(run[1] for run in runs) else 0
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import {
   useAuiState,
   useLocalRuntime,
   type ChatModelAdapter,
+  type ChatModelRunResult,
   type ThreadMessage,
 } from '@assistant-ui/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -22,11 +23,19 @@ import {
 } from '@/components/assistant-ui/elements/thread.aui'
 import { BookXIcon, CameraIcon, DownloadIcon, SquarePenIcon, XIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { recognizeImage, reportStatus, reexportEssay, streamChat } from './gradio'
+import {
+  followChat,
+  newJobId,
+  recognizeImage,
+  reexportEssay,
+  reportStatus,
+  type ChatRequest,
+} from './gradio'
 import { isSupportedImageDataUrl, MAX_IMAGE_BYTES, thumbnailDimensions } from './lib/photo-ocr'
 import {
   createConversationHistory,
   isTransientProgress,
+  type AnswerJob,
 } from './lib/conversation-history'
 import { conversationToMarkdown, exportFilename } from './lib/export-markdown'
 import {
@@ -63,15 +72,65 @@ const getText = (message: ThreadMessage) =>
     .map((part) => part.text)
     .join('')
 
-// Questions already answered once: running one again is 重新生成, which must skip the answer cache.
-const answered = new Set<string>()
-
 const stoppedEarly = isTransientProgress
+
+const conversationHistory = createConversationHistory(window.localStorage)
+
+// Shows one server job in the thread, whether just started or picked up again after a reload.
+async function* answer(
+  job: AnswerJob,
+  request: ChatRequest | null,
+  parentId: string | null | undefined,
+  abortSignal: AbortSignal,
+): AsyncGenerator<ChatModelRunResult, void> {
+  try {
+    const { startedAt } = job // each update replaces the earlier custom metadata: send it every time
+    yield { metadata: { custom: { startedAt } } }
+    for await (const reply of followChat(job.id, request, abortSignal)) {
+      // sent with the score, again with the explanation and after a reload: saving it twice would bring back
+      // items removed meanwhile
+      if (reply.wrongAnswers && !job.saved) {
+        job = { ...job, saved: true }
+        if (parentId != null) conversationHistory.setJob(parentId, job)
+        let answers = mergeWrongAnswers(
+          readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)),
+          reply.wrongAnswers,
+        )
+        // Grading a 再考一次 quiz also names the retried questions: the ones not wrong again were answered right.
+        if (reply.retryQuestionIds) {
+          const wrongIds = new Set(reply.wrongAnswers.map((item) => item.question_id))
+          answers = removeWrongAnswers(
+            answers,
+            reply.retryQuestionIds.filter((id) => !wrongIds.has(id)),
+          )
+        }
+        saveWrongAnswers(answers)
+      }
+      yield {
+        content: [
+          { type: 'text', text: reply.text },
+          ...(reply.sources
+            ? [{ type: 'reasoning' as const, text: reply.sources.content }]
+            : []),
+        ],
+        metadata: {
+          custom: { startedAt, reconnecting: !!reply.reconnecting, ...(reply.essay && { essay: reply.essay }) },
+        },
+      }
+    }
+  } finally {
+    if (parentId != null) conversationHistory.setJob(parentId, null)
+  }
+}
+
+// Called by the runtime after load() when a question was still waiting for its answer.
+conversationHistory.resume = ({ abortSignal, unstable_parentId }) =>
+  answer(conversationHistory.getJob(unstable_parentId ?? '')!, null, unstable_parentId, abortSignal)
 
 const adapter: ChatModelAdapter = {
   async *run({ messages, abortSignal, unstable_parentId }) {
-    const fresh = unstable_parentId != null && answered.has(unstable_parentId)
-    if (unstable_parentId != null) answered.add(unstable_parentId)
+    // running an answered question again is 重新生成, which must skip the answer cache
+    const fresh = unstable_parentId != null && conversationHistory.hasAnswer(unstable_parentId)
     let questionIndex = -1
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       if (messages[index].role === 'user') {
@@ -94,36 +153,33 @@ const adapter: ChatModelAdapter = {
       return [{ role: message.role, content: getText(message) }]
     })
 
-    for await (const reply of streamChat(question, history, abortSignal, fresh)) {
-      if (reply.wrongAnswers) {
-        let answers = mergeWrongAnswers(
-          readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)),
-          reply.wrongAnswers,
-        )
-        // Grading a 再考一次 quiz also names the retried questions: the ones not wrong again were answered right.
-        if (reply.retryQuestionIds) {
-          const wrongIds = new Set(reply.wrongAnswers.map((item) => item.question_id))
-          answers = removeWrongAnswers(
-            answers,
-            reply.retryQuestionIds.filter((id) => !wrongIds.has(id)),
-          )
-        }
-        saveWrongAnswers(answers)
-      }
-      yield {
-        content: [
-          { type: 'text', text: reply.text },
-          ...(reply.sources
-            ? [{ type: 'reasoning' as const, text: reply.sources.content }]
-            : []),
-        ],
-        ...(reply.essay && { metadata: { custom: { essay: reply.essay } } }),
-      }
-    }
+    const job = { id: newJobId(), startedAt: Date.now() }
+    if (unstable_parentId != null) conversationHistory.setJob(unstable_parentId, job)
+    yield* answer(job, { question, history, fresh }, unstable_parentId, abortSignal)
   },
 }
 
 const config = AuiConfig({ suggestions: Suggestions(suggestionTexts) })
+
+const UndoNewConversation = () => {
+  const aui = useAui()
+  const [available, setAvailable] = useState(() => conversationHistory.hasCleared())
+  if (!available) return null
+  return (
+    <button
+      type="button"
+      className="mt-3 self-start rounded-lg border px-3 py-2 text-sm hover:bg-accent"
+      onClick={() => {
+        setAvailable(false)
+        void conversationHistory.restore().then((repository) => {
+          if (repository) aui.thread.import(repository)
+        })
+      }}
+    >
+      復原上一個對話
+    </button>
+  )
+}
 
 const Welcome = () => (
   <div className="aui-thread-welcome-root mb-6 flex flex-col px-2">
@@ -133,6 +189,7 @@ const Welcome = () => (
     <p className="mt-2 text-sm text-muted-foreground">
       AI 回答僅供參考，請以考選部公告與現行條文為準。
     </p>
+    <UndoNewConversation />
   </div>
 )
 
@@ -145,7 +202,6 @@ const SourcesGroup: NonNullable<ThreadComponents['ReasoningGroup']> = ({
   </details>
 )
 
-const conversationHistory = createConversationHistory(window.localStorage)
 const runtimeOptions = { adapters: { history: conversationHistory } }
 
 const ThreadControls = () => {
@@ -172,10 +228,11 @@ const ThreadControls = () => {
     }
   }, [])
 
-  const newConversation = () => {
+  const newConversation = async () => {
+    // cleared first: the welcome screen offers the undo only if it finds the old conversation
+    await conversationHistory.clear()
     aui.thread.reset()
     void aui.composer.reset()
-    void conversationHistory.clear()
   }
 
   const exportMarkdown = () => {
@@ -306,7 +363,6 @@ const ThreadControls = () => {
             className="sr-only"
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            capture="environment"
             aria-label="選擇題目圖片"
             onChange={(event) => void recognizeSelectedImage(event.currentTarget.files?.[0])}
           />
@@ -315,12 +371,12 @@ const ThreadControls = () => {
             variant="ghost"
             size="lg"
             className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
-            aria-label={ocrBusy ? '辨識中…' : '拍照辨識題目'}
+            aria-label={ocrBusy ? '辨識中…' : '拍照或選圖辨識題目'}
             disabled={ocrBusy || isRunning}
             onClick={() => fileInput.current?.click()}
           >
             <CameraIcon aria-hidden="true" />
-            <span className="max-[420px]:sr-only">{ocrBusy ? '辨識中…' : '拍照辨識'}</span>
+            <span className="max-[420px]:sr-only">{ocrBusy ? '辨識中…' : '拍照或選圖'}</span>
           </Button>
         </div>
         {ocrStatus && (

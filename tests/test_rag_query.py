@@ -461,7 +461,8 @@ def test_malformed_source_urls_are_unresolved_without_losing_valid_sources(malfo
     assert "試題 PDF：未解析" in text and "試題 PDF：" + question in text and "答案：A" in text
 
 
-def test_article_frequency_counts_questions_and_filters_same_appearance(tmp_path):
+def test_article_frequency_counts_questions_and_filters_same_appearance(tmp_path, monkeypatch):
+    from scripts.rag import retrieval
     corpus, db, laws = tmp_path / "corpus.jsonl", tmp_path / "index.sqlite", tmp_path / "laws.jsonl"
     appearances = lambda category, year, number: [{"path": f"{category}/{year}年/警察法規",
         "category": category, "year": year, "subject": "警察法規", "number": number}]
@@ -485,6 +486,8 @@ def test_article_frequency_counts_questions_and_filters_same_appearance(tmp_path
     try:
         all_rows = retriever.article_frequency("測試法")
         assert all_rows[0]["count"] == 2
+        monkeypatch.setattr(retrieval, "load_law_status", lambda: {"測試法第2條": {"note": "部分違憲"}})
+        assert [row.get("status_note") for row in retriever.article_frequency("測試法")] == [None, "部分違憲"]
         assert all_rows[0]["year_distribution"] == {"112": 2, "113": 1}
         filtered = retriever.article_frequency("測試法", years={112}, categories={"行政警察"})
         assert [(row["article_no"], row["count"]) for row in filtered] == [("第1條", 1), ("第2條", 1)]

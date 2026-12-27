@@ -4,6 +4,7 @@ import { parseSavedEssay, type EssayExport, type SavedEssay } from './lib/essay.
 export type ReplySources = { title: string; content: string } | null
 
 export type GradioReply = {
+  reconnecting?: boolean
   text: string
   sources: ReplySources
   wrongAnswers: WrongAnswer[] | null
@@ -23,7 +24,7 @@ type StreamEvent = { event: string; data: string }
 
 // No answer yet: nothing streamed, or only space/app.py's "已完成檢索（…），正在…" progress line.
 export const isPending = (text: string) =>
-  !text.trim() || text.trimStart().startsWith('已完成檢索（')
+  !text.trim() || /^\s*已完成檢索（/.test(text)
 
 export function splitReply(messages: GradioMessage[]): GradioReply {
   let lastUserIndex = -1
@@ -212,86 +213,87 @@ async function* responseEvents(
   if (buffer.trim()) yield parseEvent(buffer)
 }
 
-export async function* streamChat(
-  question: string,
-  history: GradioMessage[],
-  signal: AbortSignal,
-  fresh = false,
-): AsyncGenerator<GradioReply> {
-  const root = getApiRoot()
-  let response: Response
+type ChatJob = { status: 'running' | 'done' | 'error' | 'unknown'; messages: GradioMessage[] }
+
+export type ChatRequest = { question: string; history: GradioMessage[]; fresh: boolean }
+
+// 128 random bits; getRandomValues, unlike randomUUID, also works on a plain-http dev address.
+export const newJobId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0')).join('')
+
+class HttpError extends Error {}
+
+async function callChatJob(jobId: string, request: ChatRequest | null, signal: AbortSignal): Promise<ChatJob> {
+  const attempt = new AbortController()
+  const stop = () => attempt.abort()
+  // a connection cut by a locked phone can hang without an error
+  const timer = setTimeout(stop, 20_000)
+  signal.addEventListener('abort', stop)
   try {
-    response = await fetch(`${root}/gradio_api/call/chat`, {
+    const response = await fetch(`${getApiRoot()}/gradio_api/run/chat_job`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: [question, history, fresh] }),
-      signal,
+      body: JSON.stringify({
+        data: [jobId, request?.question ?? null, request?.history ?? null, request?.fresh ?? false],
+      }),
+      signal: attempt.signal,
     })
-  } catch (error) {
-    if (signal.aborted) throw error
-    throw new Error(errorMessage(readReason(error)))
+    if (!response.ok) throw new HttpError(`HTTP ${response.status}`)
+    return JSON.parse(((await response.json()) as { data: [string] }).data[0]) as ChatJob
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', stop)
   }
-  if (!response.ok) {
-    let reason: string | undefined
+}
+
+const wait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done)
+  })
+
+// Starts the job (request given) or re-attaches to it (null), then polls: the server works on its own,
+// so a locked phone, a dropped network or a reload only delays the next poll.
+export async function* followChat(
+  jobId: string,
+  request: ChatRequest | null,
+  signal: AbortSignal,
+  // short answers show up at once, long ones cost one small request every two seconds
+  delay = (polls: number) => (polls < 10 ? 500 : 2000),
+): AsyncGenerator<GradioReply> {
+  let reply = splitReply([])
+  let failures = 0
+  for (let polls = 0; ; polls += 1) {
+    if (polls) await wait(delay(polls), signal)
+    signal.throwIfAborted()
+    let job: ChatJob
     try {
-      const body = await response.text()
-      try {
-        reason = readReason(JSON.parse(body)) ?? body
-      } catch {
-        reason = body
-      }
-    } catch {
-      reason = undefined
+      // resending the same id never starts a second job
+      job = await callChatJob(jobId, request, signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      failures += 1
+      // a server that keeps refusing is down; without any reply the phone is offline, and the answer stays
+      // on the server for an hour
+      if (failures >= (error instanceof HttpError ? 90 : 1800)) throw new Error('伺服器暫時無法回應，請稍後再試。')
+      if (failures === 2) yield { ...reply, reconnecting: true }
+      continue
     }
-    throw new Error(errorMessage(reason))
-  }
-
-  let eventId: string
-  try {
-    const body = (await response.json()) as { event_id?: string }
-    if (!body.event_id) throw new Error('回應中缺少事件識別碼')
-    eventId = body.event_id
-  } catch (error) {
-    if (signal.aborted) throw error
-    throw new Error(errorMessage(readReason(error)))
-  }
-
-  let eventsResponse: Response
-  try {
-    eventsResponse = await fetch(
-      `${root}/gradio_api/call/chat/${encodeURIComponent(eventId)}`,
-      { signal },
-    )
-  } catch (error) {
-    if (signal.aborted) throw error
-    throw new Error(errorMessage(readReason(error)))
-  }
-  if (!eventsResponse.ok) {
-    throw new Error(errorMessage(await eventsResponse.text()))
-  }
-
-  try {
-    for await (const event of responseEvents(eventsResponse)) {
-      if (event.event === 'heartbeat') continue
-      if (event.event === 'error') {
-        let reason: string | undefined
-        try {
-          reason = readReason(JSON.parse(event.data))
-        } catch {
-          reason = event.data || undefined
-        }
-        throw new Error(errorMessage(reason))
-      }
-      if (event.event !== 'generating' && event.event !== 'complete') continue
-      const payload = JSON.parse(event.data) as [GradioMessage[]]
-      yield splitReply(payload[0] ?? [])
+    if (job.status === 'unknown') {
+      throw new Error('找不到這次的回答：網站剛重新啟動，或已超過一小時。請按「重新生成」。')
     }
-  } catch (error) {
-    if (signal.aborted) throw error
-    if (error instanceof Error && error.message.startsWith('伺服器暫時無法回應')) {
-      throw error
-    }
-    throw new Error(errorMessage(readReason(error)))
+    if (job.status === 'error') throw new Error('伺服器暫時無法回應，請稍後再試。')
+    request = null
+    failures = 0
+    reply = splitReply(job.messages)
+    yield reply
+    if (job.status === 'done') return
   }
 }
 
