@@ -39,10 +39,12 @@ import {
 } from './lib/conversation-history'
 import { conversationToMarkdown, exportFilename } from './lib/export-markdown'
 import {
-  mergeWrongAnswers,
+  goneQuestionIds,
+  isDue,
   readWrongAnswers,
+  recordQuiz,
   removeWrongAnswer,
-  removeWrongAnswers,
+  weakTopics,
   WRONG_ANSWERS_STORAGE_KEY,
   writeWrongAnswers,
   type WrongAnswer,
@@ -87,24 +89,27 @@ async function* answer(
     const { startedAt } = job // each update replaces the earlier custom metadata: send it every time
     yield { metadata: { custom: { startedAt } } }
     for await (const reply of followChat(job.id, request, abortSignal)) {
+      if (request && !reply.wrongAnswers) {
+        const gone = goneQuestionIds(request.question, reply.retryQuestionIds)
+        if (gone.length) {
+          saveWrongAnswers(
+            readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY))
+              .filter((item) => !gone.includes(item.question_id)),
+          )
+        }
+      }
       // sent with the score, again with the explanation and after a reload: saving it twice would bring back
       // items removed meanwhile
       if (reply.wrongAnswers && !job.saved) {
         job = { ...job, saved: true }
         if (parentId != null) conversationHistory.setJob(parentId, job)
-        let answers = mergeWrongAnswers(
+        // Grading a 再考一次 quiz also names the retried questions: the ones not wrong again were answered right.
+        saveWrongAnswers(recordQuiz(
           readWrongAnswers(window.localStorage.getItem(WRONG_ANSWERS_STORAGE_KEY)),
           reply.wrongAnswers,
-        )
-        // Grading a 再考一次 quiz also names the retried questions: the ones not wrong again were answered right.
-        if (reply.retryQuestionIds) {
-          const wrongIds = new Set(reply.wrongAnswers.map((item) => item.question_id))
-          answers = removeWrongAnswers(
-            answers,
-            reply.retryQuestionIds.filter((id) => !wrongIds.has(id)),
-          )
-        }
-        saveWrongAnswers(answers)
+          reply.retryQuestionIds ?? [],
+          new Date(),
+        ))
       }
       yield {
         content: [
@@ -307,10 +312,16 @@ const ThreadControls = () => {
     }
   }
 
-  const retryWrongAnswers = () => {
-    const ids = wrongAnswers.slice(-30).reverse().map((item) => item.question_id)
+  const now = new Date()
+  // longest overdue first, so the 30-question limit never keeps postponing the same ones
+  const dueIds = wrongAnswers
+    .filter((item) => isDue(item, now))
+    .sort((a, b) => (a.due ?? 0) - (b.due ?? 0))
+    .map((item) => item.question_id)
+
+  const retryWrongAnswers = (ids: string[]) => {
     if (!ids.length) return
-    aui.composer.setText(`再考一次：${ids.join(',')}`)
+    aui.composer.setText(`再考一次：${ids.slice(0, 30).join(',')}`)
     aui.composer.send()
     setWrongAnswersOpen(false)
   }
@@ -352,11 +363,14 @@ const ThreadControls = () => {
             variant="ghost"
             size="lg"
             className="text-muted-foreground h-10 max-[420px]:w-10 max-[420px]:px-0"
-            aria-label={`錯題本（${wrongAnswers.length}）`}
+            aria-label={`錯題本（${wrongAnswers.length}），今天該複習 ${dueIds.length} 題`}
             onClick={() => setWrongAnswersOpen(true)}
           >
             <BookXIcon aria-hidden="true" />
             <span className="max-[420px]:sr-only">錯題本 ({wrongAnswers.length})</span>
+            {dueIds.length > 0 && (
+              <span aria-hidden="true" className="bg-destructive size-2 rounded-full" />
+            )}
           </Button>
           <input
             ref={fileInput}
@@ -389,11 +403,31 @@ const ThreadControls = () => {
         )}
       </div>
       <Dialog open={wrongAnswersOpen} onOpenChange={setWrongAnswersOpen}>
-        <DialogContent animated={false} className="sm:max-w-lg" aria-describedby={undefined}>
+        <DialogContent animated={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>錯題本（{wrongAnswers.length}）</DialogTitle>
           </DialogHeader>
-          <div className="max-h-[60dvh] space-y-2 overflow-y-auto pr-1">
+          {wrongAnswers.length > 0 && (
+            <div className="space-y-3">
+              <Button type="button" size="lg" className="h-10 w-full" disabled={!dueIds.length || isRunning} onClick={() => retryWrongAnswers(dueIds)}>
+                {dueIds.length ? `複習今天到期的 ${dueIds.length} 題${dueIds.length > 30 ? '（先考 30 題）' : ''}` : '今天沒有到期的題目'}
+              </Button>
+              <p className="text-muted-foreground text-xs">
+                答對後隔 3、7、21 天再考，到期時連續答對 4 次就移出；答錯從隔天重新開始。提早練習答對不計次。
+              </p>
+              <div>
+                <p className="text-sm font-medium">最常錯的範圍（點一下只考這些）</p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  {weakTopics(wrongAnswers).slice(0, 6).map((topic) => (
+                    <Button key={topic.name} type="button" variant="outline" size="sm" className="h-auto min-h-10 max-w-full whitespace-normal text-left" disabled={isRunning} onClick={() => retryWrongAnswers([...topic.ids].reverse())}>
+                      {topic.name} {topic.ids.length} 題
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="max-h-[40dvh] space-y-2 overflow-y-auto pr-1">
             {wrongAnswers.length ? (
               [...wrongAnswers].reverse().map((item) => (
                 <div key={item.question_id} className="flex items-start gap-2 rounded-md border p-3">
@@ -402,6 +436,10 @@ const ThreadControls = () => {
                       {item.year ?? '未解析'}／{item.category || '未解析'}／{item.subject || '未解析'}／第 {item.number ?? '未解析'} 題
                     </p>
                     <p className="mt-1 break-words">{item.stem}</p>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      {isDue(item, now) ? '今天複習' : `${new Date(item.due!).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} 複習`}
+                      ・已連續答對 {item.stage ?? 0} 次
+                    </p>
                   </div>
                   <Button
                     type="button"
@@ -424,8 +462,8 @@ const ThreadControls = () => {
             <Button type="button" variant="ghost" size="lg" className="h-10" disabled={!wrongAnswers.length} onClick={clearWrongAnswers}>
               清空錯題本
             </Button>
-            <Button type="button" variant="outline" size="lg" className="h-10" disabled={!wrongAnswers.length || isRunning} onClick={retryWrongAnswers}>
-              再考一次（最多 30 題）
+            <Button type="button" variant="outline" size="lg" className="h-10" disabled={!wrongAnswers.length || isRunning} onClick={() => retryWrongAnswers(wrongAnswers.map((item) => item.question_id).reverse())}>
+              考最近的錯題（最多 30 題）
             </Button>
           </div>
         </DialogContent>

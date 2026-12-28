@@ -836,12 +836,14 @@ class Retriever:
 
     def search_laws(self, query, *, k=3, keyword_weight=DEFAULT_KEYWORD_WEIGHT,
                     vector_weight=DEFAULT_VECTOR_WEIGHT, rrf_k=60, candidates=50,
-                    expand_abbreviations=False, min_vector_score=None):
+                    expand_abbreviations=False, min_vector_score=None, law_name=None):
+        """`law_name` ranks the articles of that law alone; leave the name out of the query then, as every
+        article of the law matches it equally and the short, general ones match it best."""
         with self._snapshot():
             return self._search_laws_snapshot(
                 query, k=k, keyword_weight=keyword_weight, vector_weight=vector_weight,
                 rrf_k=rrf_k, candidates=candidates, expand_abbreviations=expand_abbreviations,
-                min_vector_score=min_vector_score,
+                min_vector_score=min_vector_score, law_name=law_name,
             )
 
     def search_refs(self, query, *, k=3, keyword_weight=DEFAULT_KEYWORD_WEIGHT,
@@ -948,7 +950,7 @@ class Retriever:
         return [(self.ref_ids[index], float(scores[index])) for index in order]
 
     def _search_laws_snapshot(self, query, *, k, keyword_weight, vector_weight,
-                              rrf_k, candidates, expand_abbreviations, min_vector_score):
+                              rrf_k, candidates, expand_abbreviations, min_vector_score, law_name=None):
         if k < 0:
             raise ValueError("k 不可小於 0")
         if not query.strip() or k == 0:
@@ -974,11 +976,17 @@ class Retriever:
                 cited.append(row[0])
 
         queries = expand_query(query) if expand_abbreviations else [query]
-        limit = max(k, candidates)
+        limit = max(k, candidates) if law_name is None else total
         keyword_runs = [law_keyword_search(self.connection, item, limit) for item in queries]
         keyword = (keyword_runs[0] if len(keyword_runs) == 1 else
                    rrf([[row[0] for row in ranking] for ranking in keyword_runs], k=rrf_k))
         vector = self._law_vector_search_snapshot(queries, limit)
+        if law_name is not None:
+            inside = {row[0] for row in self.connection.execute(
+                "SELECT id FROM law_articles WHERE law_name=?", (law_name,))}
+            keyword, vector, cited = ([row for row in keyword if row[0] in inside],
+                                      [row for row in vector if row[0] in inside],
+                                      [identifier for identifier in cited if identifier in inside])
         # Off-topic queries still match some article; hide the block when the best article is weak.
         if vector and min_vector_score is not None and vector[0][1] < min_vector_score and not cited:
             return []

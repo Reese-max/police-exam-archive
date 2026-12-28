@@ -69,7 +69,7 @@ python scripts/rag/query.py "警察何時能攔人問身分" --db rag/index-e5.s
 可選擇以 `python scripts/rag/query.py "問題" --answer` 產生 AI 整理回答；HF Space 提供
 對話式介面，設定 `RAG_LLM_API_KEY` secret 後可使用 AI 回答，未設定時只回檢索結果。可設定
 `RAG_LLM_BASE_URL`（預設 `https://api.minimax.io/v1`）、`RAG_LLM_MODEL`（預設
-`MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者；申論可用 `RAG_ESSAY_REF_LAWS=3`（0～4，預設 0＝關閉）依相近考題的解答筆記，換掉 8 條依據條文中排名最後的幾條；`RAG_PLAN=1`（預設關閉）作答前先請模型列出該看的條文，再從索引取原文併入，申論一律補查且條數不變，一般問答在問題沒寫條號時才補查，每題多一次低推理的模型呼叫）及 Space 每小時上限
+`MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者；申論預設 `RAG_ESSAY_REF_LAWS=3`（0～4，設 0 關閉）依相近考題的解答筆記，換掉 8 條依據條文中排名最後的幾條；`RAG_PLAN=1`（預設關閉）作答前先請模型列出該看的條文，再從索引取原文併入，申論一律補查且條數不變，一般問答在問題沒寫條號時才補查，每題多一次低推理的模型呼叫）及 Space 每小時上限
 `RAG_LLM_MAX_PER_HOUR`（不設定＝不限次數；設數字才限制，每一則實際送出模型的訊息都計入）。主要模型限流或失敗時，設有 `RAG_LLM_FALLBACK_API_KEY` 就改送備用模型（`RAG_LLM_FALLBACK_BASE_URL` 預設 `https://api.openai.com/v1`、`RAG_LLM_FALLBACK_MODEL` 預設 `gpt-6-luna`、`RAG_LLM_FALLBACK_REASONING_EFFORT` 預設 low，設為空字串則不送此欄位；按量計費），兩者都失敗才只回檢索結果；`RAG_LLM_FALLBACK_FIRST=1` 時改由備用模型先答、主要模型當備用（不必搬動兩把金鑰）。有檢索依據的回答
 會驗證引用編號；資料未涵蓋處可由模型自身知識補充，並由程式強制標示「未經查證」。
 追問時若本次檢索沒有條文，且考題為低信心或沒有考題，會以前一則使用者問題加上本次問題重查；追問訊息含 [題n]／[條n]／[參n] 時沿用上一輪的檢索，讓編號與畫面一致；引用編號每一輪重新編排，沒有引用的段落與清單項目一律歸入「未經查證」；
@@ -312,6 +312,27 @@ python scripts/rag/package_space.py --strict --out /path/to/new-space-directory 
 Dataset；Space 啟動時匿名下載索引。[Hugging Face 官方文件](https://huggingface.co/docs/hub/spaces-overview)
 目前指出 CPU Basic 無時租，但建立 Gradio Space 需要付費方案；建立前應先確認帳號方案與費用。
 符合資格的免費個人帳號亦可使用 ZeroGPU（`zero-a10g`）；本介面仍只在 CPU 執行檢索。
+
+### 題庫 MCP（給 ChatGPT 等工具使用）
+
+網站同時在 `/gradio_api/mcp` 提供唯讀的 MCP 端點（Streamable HTTP、免登入），程式在 `space/exam_mcp.py`。
+六個工具都不呼叫 AI，不會消耗模型額度：
+
+| 工具 | 用途 |
+|---|---|
+| `search_exam_questions` | 查考古題，附考選部答案與出處 |
+| `search_laws` | 用一句話找條文原文 |
+| `get_law_articles` | 依法規名稱與條號讀原文，或依序讀整部法 |
+| `make_quiz` / `grade_quiz` | 隨機出選擇題（不含答案）／用考選部答案計分 |
+| `article_frequency` | 某部法規的常考條文 |
+
+ChatGPT 需開啟開發人員模式，新增連接器時網址填 `https://<Space 網域>/gradio_api/mcp`，驗證方式選「無」。
+Space 休眠時第一次連線會失敗，先開一次網站等它啟動即可。缺少 `mcp` 套件時只停用這個端點，網站照常運作。
+
+### 錯題本
+
+錯題只存在使用者的瀏覽器。答錯的題目隔天複習，到期時答對就改為隔 3、7、21 天再考，連續答對 4 次移出；
+答錯重新開始，提早練習答對不計次。「最常錯的範圍」依題目對應的法規統計，沒有對應法規的依科目統計。
 
 ## 目錄結構
 

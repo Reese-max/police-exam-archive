@@ -21,6 +21,8 @@ rapidocr-onnxruntime>=1.3.0
 pytest>=8.3
 pytest-cov>=7.0
 pytest-mock>=3.15
+mcp==1.10.1  # space/exam_mcp.py；與 space/requirements.txt 同版
+pydantic<=2.12.3  # 與 Gradio 5.50.0 的上限相同；mcp 1.10.1 無法搭配更新的版本
 
 # 程式碼品質工具
 autopep8>=2.3
