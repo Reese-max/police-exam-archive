@@ -69,7 +69,7 @@ python scripts/rag/query.py "警察何時能攔人問身分" --db rag/index-e5.s
 可選擇以 `python scripts/rag/query.py "問題" --answer` 產生 AI 整理回答；HF Space 提供
 對話式介面，設定 `RAG_LLM_API_KEY` secret 後可使用 AI 回答，未設定時只回檢索結果。可設定
 `RAG_LLM_BASE_URL`（預設 `https://api.minimax.io/v1`）、`RAG_LLM_MODEL`（預設
-`MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者；申論可用 `RAG_ESSAY_REF_LAWS=3`（0～4，預設 0＝關閉）依相近考題的解答筆記，換掉 8 條依據條文中排名最後的幾條）及 Space 每小時上限
+`MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者；申論可用 `RAG_ESSAY_REF_LAWS=3`（0～4，預設 0＝關閉）依相近考題的解答筆記，換掉 8 條依據條文中排名最後的幾條；`RAG_PLAN=1`（預設關閉）作答前先請模型列出該看的條文，再從索引取原文併入，申論一律補查且條數不變，一般問答在問題沒寫條號時才補查，每題多一次低推理的模型呼叫）及 Space 每小時上限
 `RAG_LLM_MAX_PER_HOUR`（不設定＝不限次數；設數字才限制，每一則實際送出模型的訊息都計入）。主要模型限流或失敗時，設有 `RAG_LLM_FALLBACK_API_KEY` 就改送備用模型（`RAG_LLM_FALLBACK_BASE_URL` 預設 `https://api.openai.com/v1`、`RAG_LLM_FALLBACK_MODEL` 預設 `gpt-6-luna`、`RAG_LLM_FALLBACK_REASONING_EFFORT` 預設 low，設為空字串則不送此欄位；按量計費），兩者都失敗才只回檢索結果；`RAG_LLM_FALLBACK_FIRST=1` 時改由備用模型先答、主要模型當備用（不必搬動兩把金鑰）。有檢索依據的回答
 會驗證引用編號；資料未涵蓋處可由模型自身知識補充，並由程式強制標示「未經查證」。
 追問時若本次檢索沒有條文，且考題為低信心或沒有考題，會以前一則使用者問題加上本次問題重查；追問訊息含 [題n]／[條n]／[參n] 時沿用上一輪的檢索，讓編號與畫面一致；引用編號每一輪重新編排，沒有引用的段落與清單項目一律歸入「未經查證」；
@@ -247,6 +247,16 @@ python scripts/rag/eval_essay.py --generate --out <擬答目錄> --db rag/index-
 
 報告記錄產生時間、各 provider 的模型名稱與 `ESSAY_SYSTEM_PROMPT` 的 SHA-256；
 **改擬答 prompt 或模型的 PR 要附新舊報告比較。**
+
+### 助理問答固定題組
+
+`rag/assistant_eval_set.jsonl` 有 20 題（一般問答 10、白話說法 2、連續追問 4、申論 4），
+`scripts/rag/eval_assistant.py` 向執行中的網站逐題提問（要求重新作答，不讀快取），計算最後一則回答
+的必引條文、關鍵詞與秒數；只量程式能核對的部分，不評文筆。加 `--model` 可改問 OpenAI 相容介面的模型做對照：
+
+```bash
+python scripts/rag/eval_assistant.py --out <目錄> --url https://reesexisx-police-exam-rag.hf.space
+```
 
 ## 每年增量更新索引
 
