@@ -1783,6 +1783,28 @@ def test_essay_draft_hands_over_early_when_a_fallback_is_configured(monkeypatch,
     assert result["essay"]["files"]
 
 
+@pytest.mark.parametrize("trims", [(1000, 98), (150, 150)])  # one stall then a slow trim; every trim slow
+def test_essay_trims_again_after_one_stalled_request(monkeypatch, evidence, trims):
+    # live: 52-54 line drafts got no file because a stalled trim held 240 s and the next one had 30 s left
+    _enable_essay(monkeypatch)
+    monkeypatch.setenv("RAG_LLM_TIMEOUT", "240")
+    clock = [0.0]
+    monkeypatch.setattr(answer, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    class Stalls(FakeClient):
+        def complete(self, messages, **kwargs):
+            self.calls.append((messages, kwargs))
+            needed = (146, *trims)[len(self.calls) - 1]
+            clock[0] += min(needed, kwargs["timeout"])
+            if needed > kwargs["timeout"]:
+                raise TimeoutError
+            return {"choices": [{"message": {"content": _essay_json(text=f"第 {len(self.calls)} 次。")}}]}
+
+    result = answer.generate_essay("申論題", *evidence, client=Stalls(), post=_polish_post([54, 44], []))
+    assert result["essay"]["layout"]["sheetFits"] and result["essay"]["files"]
+    assert clock[0] < 420
+
+
 def test_generate_essay_strips_reference_markers_a_revision_puts_back(monkeypatch, evidence):
     # live: 4 of 10 answer sheets printed [參1] after a trim
     _enable_essay(monkeypatch)
@@ -2777,7 +2799,7 @@ def test_sheet_sections_use_only_characters_the_165_font_has():
         {"id": "s1", "heading": "二、Shannon公式→容量：", "text": "C＝10^6log2(1＋S/N)，S/N＝10^2，A包含於B、A←→B。"}]
 
 
-@pytest.mark.parametrize(("elapsed", "expected"), [(100.0, 180.0), (400.0, 30.0)])
+@pytest.mark.parametrize(("elapsed", "expected"), [(100.0, 120.0), (400.0, 30.0)])
 def test_generate_essay_revision_timeout_stays_within_the_remaining_budget(
         monkeypatch, evidence, elapsed, expected):
     _enable_essay(monkeypatch)
@@ -2794,7 +2816,7 @@ def test_generate_essay_revision_timeout_stays_within_the_remaining_budget(
 
     answer.generate_essay("申論題", *evidence, client=client, post=post)
 
-    # overflow budget 420 s: at 100 s the full 180 s timeout fits, at 400 s only the 30 s floor is left
+    # overflow budget 420 s: at 100 s one request may take 120 s, at 400 s only the 30 s floor is left
     assert client.calls[1][1]["timeout"] == expected
 
 
