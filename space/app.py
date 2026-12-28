@@ -11,6 +11,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 import os
+from itertools import zip_longest
 from pathlib import Path
 import queue
 import random
@@ -1259,17 +1260,42 @@ def _only_law(query):
 
 def _search_laws(query, k, law_options, law_name=None):
     """(articles, the law they were limited to). Naming a law drowned the rest of the question: every article of
-    that law matches its name, the short ones best, so 警察職權行使法 查證身分之要件 missed 第6條. Search inside it instead."""
-    named, rest = (law_name, query) if law_name else _only_law(query)
-    # 警察法第7條規定什麼 asks for one article, which plain search already puts first
-    content = re.sub(r"規定|內容|什麼|[那呢嗎的是，。？?,\s]", "", ARTICLE_REFERENCE.sub("", rest))
-    if not named or (not law_name and len(content) < 2):
-        return retriever.search_laws(query, k=k, min_vector_score=law_min_score, **law_options), None
-    cited = [pair for pair in cited_articles(query, _essay_law_names(), law_aliases()) if pair[0] == named]
+    that law matches its name, the short ones best, so 警察職權行使法 查證身分之要件 missed 第6條. Search inside it instead.
+
+    A named law may be mere background (警察觸犯刑法會停職嗎), so unless it was given separately or set apart, what plain
+    search finds in other laws is interleaved, ahead when it put another law first; the law returned is then None.
+    """
+    named, rest = _only_law(query)
+    if law_name:
+        named, rest = law_name, rest if rest and named == law_name else query
+    plain = []
+    if not law_name:
+        # 警察法第7條規定什麼 asks for one article, which plain search already puts first; 112年刑法的考題 asks for none
+        topic = ARTICLE_REFERENCE.sub("", _drop_filters(_LISTING.sub(" ", _COUNT.sub(" ", rest))))
+        content = re.sub(r"規定|內容|什麼|選擇題|申論題|[那呢嗎的是，。？?,\s]", "", topic)
+        labels = "|".join(re.escape(label) for label in (named, *(
+            alias for alias, name in law_aliases().items() if name == named)) if label)
+        asked = named and len(content) > 1
+        if not asked or not re.match(rf"\s*(?:{labels})\s", query):  # 「警職法 查證身分」 can only mean that law
+            # a longer list when it will be merged: the named law fills the top of it
+            plain = retriever.search_laws(query, k=max(k, 10) if asked else k, min_vector_score=law_min_score,
+                                          **law_options)
+            if not asked or not plain or re.search(rf"(?:觸犯|違反|涉犯)\s*(?:{labels})", query):
+                return plain[:k], None
+    # 第6條 alone means that article of the law given separately
+    cited = [pair for pair in cited_articles(f"{law_name or ''} {query}", _essay_law_names(), law_aliases())
+             if pair[0] == named]
     found = {}
     for law in (*retriever.get_laws(cited), *retriever.search_laws(rest, k=k, law_name=named, **law_options)):
         found.setdefault(law["article_no"], law)
-    return list(found.values())[:k], named
+    inside = list(found.values())[:k]
+    if not plain:
+        return inside, named
+    pairs = zip_longest(inside, [law for law in plain if law["law_name"] != named])
+    if plain[0]["law_name"] != named:
+        pairs = zip_longest(plain, inside)
+    both = [law for pair in pairs for law in pair if law]
+    return list({(law["law_name"], law["article_no"]): law for law in both}.values())[:k], None
 
 
 def _search_data(query, laws=None, *, choice_only=False, seed=None):
@@ -1982,7 +2008,8 @@ def _explain_quiz(items, heading=""):
 
 
 # 國民法官, 人民法院, 難民法, 警察法規 and 罪刑法定 are not 民法, 警察法 or 刑法
-_NOT_A_NAMED_LAW = re.compile(r"[國人難市]民法|(?<!及)移民法|警察法(?:規(?!定)|[制令])|罪刑法定")
+_NOT_A_NAMED_LAW = re.compile(r"[國人難市]民法|(?<!及)移民法|警察法(?:規(?!定)|[制令])|罪刑法定"
+                              r"|(?<!及)(?:羈押|監察)法[定院官]")
 
 
 def _question_laws(item, law_names):

@@ -69,8 +69,8 @@ python scripts/rag/query.py "警察何時能攔人問身分" --db rag/index-e5.s
 可選擇以 `python scripts/rag/query.py "問題" --answer` 產生 AI 整理回答；HF Space 提供
 對話式介面，設定 `RAG_LLM_API_KEY` secret 後可使用 AI 回答，未設定時只回檢索結果。可設定
 `RAG_LLM_BASE_URL`（預設 `https://api.minimax.io/v1`）、`RAG_LLM_MODEL`（預設
-`MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者；申論可用 `RAG_ESSAY_REF_LAWS=3`（0～4，預設 0＝關閉）依相近考題的解答筆記，換掉 8 條依據條文中排名最後的幾條）及 Space 每小時上限
-`RAG_ESSAY_REF_LAWS`（申論參考條文中，最多幾條改用相近擬答引用的條文；預設 3，設 0 停用）、`RAG_LLM_MAX_PER_HOUR`（不設定＝不限次數；設數字才限制，每一則實際送出模型的訊息都計入）。主要模型限流或失敗時，設有 `RAG_LLM_FALLBACK_API_KEY` 就改送備用模型（`RAG_LLM_FALLBACK_BASE_URL` 預設 `https://api.openai.com/v1`、`RAG_LLM_FALLBACK_MODEL` 預設 `gpt-6-luna`、`RAG_LLM_FALLBACK_REASONING_EFFORT` 預設 low，設為空字串則不送此欄位；按量計費），兩者都失敗才只回檢索結果；`RAG_LLM_FALLBACK_FIRST=1` 時改由備用模型先答、主要模型當備用（不必搬動兩把金鑰）。有檢索依據的回答
+`MiniMax-M3.1-Flash`）、`RAG_LLM_TIMEOUT`（預設 180 秒）、`RAG_LLM_REASONING_EFFORT`（預設 high，不設輸出 token 上限；實測 2～36 秒；申論擬答的第一版草稿另用 `RAG_ESSAY_DRAFT_REASONING_EFFORT`，預設 medium，草稿完成即先顯示，排版壓縮仍用前者；申論預設 `RAG_ESSAY_REF_LAWS=3`（0～4，設 0 關閉）依相近考題的解答筆記，換掉 8 條依據條文中排名最後的幾條）及 Space 每小時上限
+`RAG_LLM_MAX_PER_HOUR`（不設定＝不限次數；設數字才限制，每一則實際送出模型的訊息都計入）。主要模型限流或失敗時，設有 `RAG_LLM_FALLBACK_API_KEY` 就改送備用模型（`RAG_LLM_FALLBACK_BASE_URL` 預設 `https://api.openai.com/v1`、`RAG_LLM_FALLBACK_MODEL` 預設 `gpt-6-luna`、`RAG_LLM_FALLBACK_REASONING_EFFORT` 預設 low，設為空字串則不送此欄位；按量計費），兩者都失敗才只回檢索結果；`RAG_LLM_FALLBACK_FIRST=1` 時改由備用模型先答、主要模型當備用（不必搬動兩把金鑰）。有檢索依據的回答
 會驗證引用編號；資料未涵蓋處可由模型自身知識補充，並由程式強制標示「未經查證」。
 追問時若本次檢索沒有條文，且考題為低信心或沒有考題，會以前一則使用者問題加上本次問題重查；追問訊息含 [題n]／[條n]／[參n] 時沿用上一輪的檢索，讓編號與畫面一致；引用編號每一輪重新編排，沒有引用的段落與清單項目一律歸入「未經查證」；
 

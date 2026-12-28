@@ -26,7 +26,8 @@ def _question(number, **extra):
 LAWS = [("警察職權行使法", "第10條", "第二章", "第十條內容"), ("警察職權行使法", "第2條", "第一章", "第二條內容"),
         ("警察職權行使法", "第1條", "第一章", "第一條內容"), ("警察職權行使法", "第29條", "第四章", "表示異議"),
         ("個人資料保護法", "第6條", "", "特種個資"), ("民法", "第1條", "", "民事"), ("警察法", "第1條", "", "依據"),
-        ("入出國及移民法", "第1條", "", "移民"), ("警械使用條例", "第1條", "", "警械")]
+        ("入出國及移民法", "第1條", "", "移民"), ("警械使用條例", "第1條", "", "警械"),
+        ("羈押法", "第1條", "", "看守所")]
 
 
 class FakeRetriever:
@@ -162,18 +163,56 @@ def test_a_named_law_is_searched_from_inside(app, call):
             ("警察職權行使法 查證身分之要件", "查證身分之要件", "警察職權行使法"), ("警職法的管束要件", "管束要件", "警察職權行使法"),
             ("警察法規中的警職法如何救濟", "警察法規中的 如何救濟", "警察職權行使法"), ("查證身分之要件", "查證身分之要件", None),
             ("警察法與警職法的差別", "警察法與警職法的差別", None), ("警察法施行細則的規定", "警察法施行細則的規定", None),
-            ("國民法官如何選任", "國民法官如何選任", None), ("警職法第6條規定什麼？", "警職法第6條規定什麼？", None)):
+            ("國民法官如何選任", "國民法官如何選任", None), ("羈押法定期間多久", "羈押法定期間多久", None),
+            ("警職法第6條規定什麼？", "警職法第6條規定什麼？", None)):
         found = call("search_laws", query=query)
         asked, options = app.retriever.law_calls[-1]
         assert (asked, options.get("law_name")) == (rest, law), query
-        assert ("notes" in found) == bool(law)
-    call("search_laws", query="如何救濟", law_name="警職法")
-    assert app.retriever.law_calls[-1][1]["law_name"] == "警察職權行使法"
+        assert ("notes" in found) == (query.startswith("警察職權行使法 "))
+    for query, rest in (("如何救濟", "如何救濟"), ("警察職權行使法 如何救濟", "如何救濟"), ("警職法", "警職法"),
+                        ("警察法的規定", "警察法的規定")):
+        call("search_laws", query=query, law_name="警職法")
+        assert app.retriever.law_calls[-1][0] == rest
+        assert app.retriever.law_calls[-1][1]["law_name"] == "警察職權行使法"
+    for query in ("第2條", "第 2 條 警察的定義"):
+        found = call("search_laws", query=query, law_name="警職法")
+        assert [row["article_no"] for row in found["articles"]] == ["第2條", "第29條"]
     found = call("search_laws", query="警察職權行使法第2條的警察定義")
     assert [row["article_no"] for row in found["articles"]] == ["第2條", "第29條"]
     app.law_k = 3
     laws = app.executor.submit(app._search_data, "警職法 查證身分").result()[1]
     assert app.retriever.law_calls[-1][1]["law_name"] == "警察職權行使法" and laws
+
+
+def test_a_law_named_as_background_does_not_hide_the_others(app, call, monkeypatch):
+    """警察觸犯刑法會停職嗎 is answered by another law, which plain search finds first."""
+    rows = {"plain": [("甲法", "第1條"), ("警察職權行使法", "第2條")],
+            "inside": [("警察職權行使法", "第29條"), ("警察職權行使法", "第2條")]}
+
+    def search_laws(query, law_name=None, **kwargs):
+        app.retriever.law_calls.append((query, law_name))
+        return [{"law_name": law, "article_no": article, "content": "條文"}
+                for law, article in rows["inside" if law_name else "plain"]]
+
+    monkeypatch.setattr(app.retriever, "search_laws", search_laws)
+
+    def ask(query):
+        app.retriever.law_calls.clear()
+        found = call("search_laws", query=query)
+        return [row["article_no"] for row in found["articles"]], "notes" in found
+
+    assert ask("警職法盤查時發現通緝犯可以逮捕嗎") == (["第1條", "第29條", "第2條"], False)
+    rows["plain"].reverse()  # the named law first: its own articles lead, the other law still shows
+    assert ask("警職法盤查時發現通緝犯可以逮捕嗎") == (["第29條", "第1條", "第2條"], False)
+    rows["plain"].reverse()
+    assert ask("警職法 盤查") == (["第29條", "第2條"], True)  # the name set apart can only mean that law
+    for plain in ("觸犯警職法會停職嗎", "112年警職法的考題", "請列出警職法申論題"):
+        assert ask(plain) == (["第1條", "第2條"], False), plain
+        assert app.retriever.law_calls == [(plain, None)]
+    for query in ("觸犯警職法會停職嗎", "警職法盤查時發現通緝犯可以逮捕嗎"):
+        assert len(call("search_laws", query=query, count=1)["articles"]) == 1
+    rows["plain"] = []  # nothing is close enough: the question is off topic
+    assert ask("警職法和今天的天氣") == ([], False)
 
 
 def test_a_fallback_quiz_cites_a_paper_it_really_found(app, call, monkeypatch):
