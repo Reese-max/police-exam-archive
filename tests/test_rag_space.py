@@ -1726,6 +1726,101 @@ def test_essay_laws_use_similar_answers_by_default(app, monkeypatch):
     assert app._essay_ref_law_slots() == 3
 
 
+def _planned_app(app, monkeypatch, plan, found=8):
+    """Search finds 家暴法 1..n; the model asks for `plan`; 第999條 is not indexed."""
+    _reference_law_app(app, monkeypatch, [], "0")
+    monkeypatch.setattr(app, "plan_enabled", lambda: True)
+    monkeypatch.setattr(app, "law_k", 3)
+    asked = []
+    monkeypatch.setattr(app, "plan_articles", lambda query, names: asked.append(query) or plan)
+    monkeypatch.setattr(app, "_search_data", lambda query, laws=None, **kwargs: (
+        [], [{"law_name": "家庭暴力防治法", "article_no": f"第{i}條", "content": "", "rank": i}
+             for i in range(1, (found if laws else 3) + 1)], 0, ""))
+    app._article_plans.clear()
+    app._answer_requests.clear()
+    return asked
+
+
+def test_plan_brings_in_the_articles_the_model_names(app, monkeypatch):
+    asked = _planned_app(app, monkeypatch, [("刑訴法", "第131條之1"), ("家庭暴力防治法", "第2條"),
+                                            ("刑事訴訟法", "第999條"), ("外星法", "第1條")])
+    laws = app._search_turn("警察可以進屋搜索嗎？")[1]
+    assert _law_ids(laws) == ["刑事第131-1條", "家庭第2條", "家庭第1條", "家庭第3條"]
+    assert [law["rank"] for law in laws] == [1, 2, 3, 4]
+    assert [law.get("planned") for law in laws] == [True, None, None, None]
+    # a later turn that points at [條1] repeats the search and must number the articles the same way
+    assert app._search_turn("警察可以進屋搜索嗎？")[1] == laws and len(asked) == 1
+
+
+def test_plan_replaces_essay_articles_and_never_adds_any(app, monkeypatch):
+    _planned_app(app, monkeypatch, [("刑事訴訟法", f"第{i}條") for i in range(1, 9)], found=9)
+    laws = _law_ids(app._search_turn("試述家庭暴力防治法第8條與搜索之關係", laws=8)[1])
+    # the article the question cites stays, the plan takes five places and search its best two; the ninth is the
+    # article a top hit refers to, which was never one of the eight
+    assert laws == ["家庭第8條", *(f"刑事第{i}條" for i in range(1, 6)), "家庭第1條", "家庭第2條", "家庭第9條"]
+
+
+def test_plan_keeps_the_places_similar_answers_filled(app, monkeypatch):
+    _planned_app(app, monkeypatch, [("刑事訴訟法", f"第{i}條") for i in range(1, 9)])
+    monkeypatch.setenv("RAG_ESSAY_REF_LAWS", "3")
+    laws = _law_ids(app._search_turn("試述搜索", laws=8)[1])
+    assert laws == [*(f"刑事第{i}條" for i in range(1, 6)), "家庭第6條", "家庭第7條", "家庭第8條"]
+
+
+@pytest.mark.parametrize("question", ["家庭暴力防治法第7條規定什麼？", "列出家庭暴力防治法的考題", "112年行政警察10題"])
+def test_plan_is_skipped_when_the_question_gives_the_article_or_lists_papers(app, monkeypatch, question):
+    asked = _planned_app(app, monkeypatch, [("刑事訴訟法", "第1條")])
+    assert len(app._search_turn(question)[1]) == 3 and not asked
+
+
+def test_plan_follows_what_this_turn_asks_not_an_article_named_earlier(app, monkeypatch):
+    asked = _planned_app(app, monkeypatch, [("刑事訴訟法", "第1條")])
+    app._search_turn("那如果我拒絕呢？", "家庭暴力防治法第7條規定什麼？")
+    assert asked == ["家庭暴力防治法第7條規定什麼？ 那如果我拒絕呢？"]
+
+
+def test_plan_naming_nothing_indexed_changes_nothing(app, monkeypatch):
+    _planned_app(app, monkeypatch, [("刑事訴訟法", "第999條")])
+    monkeypatch.setenv("RAG_ESSAY_REF_LAWS", "3")
+    assert _law_ids(app._search_turn("試述搜索", laws=8)[1]) == [f"家庭第{i}條" for i in range(1, 9)]
+
+
+def test_a_cached_answer_is_not_shown_with_other_articles(app, monkeypatch):
+    app._answer_cache.clear()
+    monkeypatch.setattr(app, "chat_enabled", lambda: True)
+    made = []
+
+    def generate(query, results, laws, history=()):
+        made.append(_law_ids(laws))
+        return {"status": "ok", "grounded": f"見{_law_ids(laws)[0]}[條1]"}
+
+    plain, planned = ([{"law_name": law, "article_no": "第1條"}] for law in ("家庭暴力防治法", "刑事訴訟法"))
+    for laws in (plain, plain, planned, planned):
+        assert app._cached_chat_answer("問題", [], laws, generate=generate)["grounded"].startswith(f"見{_law_ids(laws)[0]}")
+    assert made == [["家庭第1條"], ["刑事第1條"]]
+    app._answer_cache.clear()
+
+
+def test_plan_failure_leaves_the_search_results(app, monkeypatch):
+    asked = _planned_app(app, monkeypatch, None)
+    assert _law_ids(app._search_turn("什麼是搜索？")[1]) == ["家庭第1條", "家庭第2條", "家庭第3條"]
+    app._search_turn("什麼是搜索？")
+    assert len(asked) == 1  # a failing service is not asked again for every turn
+    app._article_plans["什麼是搜索？"] = (app.time.monotonic() - 1, ())
+    app._search_turn("什麼是搜索？")
+    assert len(asked) == 2
+
+
+def test_plan_makes_no_call_once_the_hourly_cap_is_reached(app, monkeypatch):
+    asked = _planned_app(app, monkeypatch, [("刑事訴訟法", "第1條")])
+    monkeypatch.setenv("RAG_LLM_MAX_PER_HOUR", "1")
+    app._answer_requests.append((app.time.monotonic(), object()))
+    assert len(app._search_turn("什麼是搜索？")[1]) == 3 and not asked and not app._article_plans
+    app._answer_requests.clear()
+    app._search_turn("什麼是搜索？")
+    assert len(asked) == 1
+
+
 def test_essay_law_merge_backfills_unused_quota_from_original(app):
     original = [{"law_name": "甲法", "article_no": f"第{i}條"} for i in range(1, 9)]
     other = [{"law_name": "乙法", "article_no": "第1條"}]
