@@ -1783,7 +1783,8 @@ def test_essay_draft_hands_over_early_when_a_fallback_is_configured(monkeypatch,
     assert result["essay"]["files"]
 
 
-def test_essay_trims_again_after_one_stalled_request(monkeypatch, evidence):
+@pytest.mark.parametrize("trims", [(1000, 98), (150, 150)])  # one stall then a slow trim; every trim slow
+def test_essay_trims_again_after_one_stalled_request(monkeypatch, evidence, trims):
     # live: 52-54 line drafts got no file because a stalled trim held 240 s and the next one had 30 s left
     _enable_essay(monkeypatch)
     monkeypatch.setenv("RAG_LLM_TIMEOUT", "240")
@@ -1793,7 +1794,7 @@ def test_essay_trims_again_after_one_stalled_request(monkeypatch, evidence):
     class Stalls(FakeClient):
         def complete(self, messages, **kwargs):
             self.calls.append((messages, kwargs))
-            needed = {1: 146, 2: 1000}.get(len(self.calls), 98)  # draft, stalled trim, slow but normal trim
+            needed = (146, *trims)[len(self.calls) - 1]
             clock[0] += min(needed, kwargs["timeout"])
             if needed > kwargs["timeout"]:
                 raise TimeoutError
