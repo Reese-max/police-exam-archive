@@ -72,9 +72,9 @@ export function splitReply(messages: GradioMessage[]): GradioReply {
             const ids: unknown = JSON.parse(retryQuestionMessage.content)
             return Array.isArray(ids) && ids.every((id) => typeof id === 'string')
               ? ids
-              : []
+              : null
           } catch {
-            return []
+            return null
           }
         })()
       : null,

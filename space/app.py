@@ -1123,8 +1123,11 @@ def _search_essay_laws(query, k, law_options):
 
 
 def _essay_ref_law_slots():
-    """How many of an essay's articles similar past answers may replace; 0 (the default) keeps plain search."""
-    value = (os.environ.get("RAG_ESSAY_REF_LAWS") or "0").strip()
+    """How many of an essay's articles similar past answers may replace; 0 keeps plain search.
+
+    3 by default: plain search found 12 of the 20 articles the evaluation essays must cite, this finds 19.
+    """
+    value = (os.environ.get("RAG_ESSAY_REF_LAWS") or "3").strip()
     return min(int(value), 4) if re.fullmatch(r"[0-9]{1,3}", value) else 0
 
 
@@ -1233,6 +1236,42 @@ def _unprinted_articles(text):
             if name in gone and (name in read or name[name.index("第"):] in read)]
 
 
+def _keyword_matched(results):
+    """The questions the keywords found too: they score above anything vector search can give by itself."""
+    floor = options.get("vector_weight", 1) / (options.get("rrf_k", 60) + 1)
+    return [item for item in results if item.get("score", 0) > floor]
+
+
+def _only_law(query):
+    """(law, the query without its name) when the query names exactly one indexed law, else (None, query)."""
+    names, aliases = _essay_law_names(), law_aliases()
+    labels = {**{alias: name for alias, name in aliases.items() if name in names}, **{name: name for name in names}}
+    unread, found = _NOT_A_NAMED_LAW.sub(lambda match: " " * len(match.group()), query), set()
+    for label in sorted(labels, key=len, reverse=True):
+        for match in re.finditer(re.escape(label) + "(?!施行)", unread):  # 警察法施行細則 is another law
+            found.add(labels[label])
+            start, end = match.span()
+            unread, query = (text[:start] + " " * (end - start) + text[end:] for text in (unread, query))
+    if len(found) != 1:
+        return None, query
+    return found.pop(), " ".join(re.sub(r"^\s*[之的]", "", query).split())
+
+
+def _search_laws(query, k, law_options, law_name=None):
+    """(articles, the law they were limited to). Naming a law drowned the rest of the question: every article of
+    that law matches its name, the short ones best, so 警察職權行使法 查證身分之要件 missed 第6條. Search inside it instead."""
+    named, rest = (law_name, query) if law_name else _only_law(query)
+    # 警察法第7條規定什麼 asks for one article, which plain search already puts first
+    content = re.sub(r"規定|內容|什麼|[那呢嗎的是，。？?,\s]", "", ARTICLE_REFERENCE.sub("", rest))
+    if not named or (not law_name and len(content) < 2):
+        return retriever.search_laws(query, k=k, min_vector_score=law_min_score, **law_options), None
+    cited = [pair for pair in cited_articles(query, _essay_law_names(), law_aliases()) if pair[0] == named]
+    found = {}
+    for law in (*retriever.get_laws(cited), *retriever.search_laws(rest, k=k, law_name=named, **law_options)):
+        found.setdefault(law["article_no"], law)
+    return list(found.values())[:k], named
+
+
 def _search_data(query, laws=None, *, choice_only=False, seed=None):
     started = time.perf_counter()
     years = _exam_years(query)
@@ -1273,11 +1312,13 @@ def _search_data(query, laws=None, *, choice_only=False, seed=None):
             results = retriever.search(text, k=k, mode=mode, **make_search_options(years=years))
             if results:
                 warning = f"{_NO_YEAR}{year_note}{named}的相關題目，以下為同年度其他類科的考題。\n\n"
+                categories = set()  # dropped, so the paper cited first below must not ask for it either
         if not results and years:
             # then the track in other years, before giving up both
             results = retriever.search(text, k=k, mode=mode, **make_search_options(categories=categories))
             if results:
                 warning = f"{_NO_YEAR}{year_note}{named}的相關題目，以下為{named}其他年度的考題。\n\n"
+                years = set()
         if not results:
             results = retriever.search(plain, k=k, mode=mode, **make_search_options())
             warning = (f"{_NO_YEAR}{year_note}{named}的相關題目，以下為不限年度與類科的考題。\n\n"
@@ -1290,9 +1331,8 @@ def _search_data(query, laws=None, *, choice_only=False, seed=None):
         results = [item for item in results if item.get("type") == "choice"]
         if seed is not None:
             # Beyond the first few, vector search alone drifts to other subjects and English cloze questions: draw
-            # only from questions the keywords found too, which score above anything vector search can give by itself.
-            floor = options.get("vector_weight", 1) / (options.get("rrf_k", 60) + 1)
-            pool = [item for item in results if item.get("score", 0) > floor]
+            # only from questions the keywords found too.
+            pool = _keyword_matched(results)
             if mode == "hybrid" and len(pool) > wanted:
                 results = random.Random(seed).sample(pool, wanted)
         results = results[:wanted]
@@ -1317,8 +1357,7 @@ def _search_data(query, laws=None, *, choice_only=False, seed=None):
         if laws is not None:
             law_results = _search_essay_laws(query, laws or law_k, law_options)
         else:
-            law_results = retriever.search_laws(
-                query, k=law_k, min_vector_score=law_min_score, **law_options)
+            law_results = _search_laws(query, law_k, law_options)[0]
     elapsed_ms = (time.perf_counter() - started) * 1000
     meta = getattr(retriever, "meta", None)
     if any(item.get("low_confidence") for item in results):
@@ -1942,8 +1981,30 @@ def _explain_quiz(items, heading=""):
     return heading + "\n\n".join(parts) if parts else ""
 
 
+# 國民法官, 人民法院, 難民法, 警察法規 and 罪刑法定 are not 民法, 警察法 or 刑法
+_NOT_A_NAMED_LAW = re.compile(r"[國人難市]民法|(?<!及)移民法|警察法(?:規(?!定)|[制令])|罪刑法定")
+
+
+def _question_laws(item, law_names):
+    """The statutes a question is about, for the wrong-answer book: linked by the index, else named in its text."""
+    linked = sorted(item.get("articles") or [], key=lambda row: row.get("method") != "explicit")
+    laws = list(dict.fromkeys(row["law_name"] for row in linked))
+    if laws:
+        return laws[:3]
+
+    def named(text):
+        return last_named_law(_NOT_A_NAMED_LAW.sub("", "".join(str(text or "").split())), law_names, law_aliases())
+
+    law = named(item.get("stem"))
+    if law:
+        return [law]
+    # options naming different laws are mostly distractors
+    choices = {named(option) for option in (item.get("options") or {}).values()} - {None}
+    return list(choices) if len(choices) == 1 else []
+
+
 def _wrong_answer_data(incorrect):
-    data = []
+    law_names, data = _essay_law_names(), []
     for _, _, item in incorrect:
         appearances = item.get("appears_in") or item.get("citations") or [{}]
         citation = appearances[0]
@@ -1954,6 +2015,7 @@ def _wrong_answer_data(incorrect):
             "subject": citation.get("subject"),
             "number": citation.get("number"),
             "stem": " ".join(str(item.get("stem") or "").split())[:120],
+            "laws": _question_laws(item, law_names),
         })
     return data
 
@@ -1963,15 +2025,16 @@ def _quiz_answer_text(item):
     if status == "free":
         return "送分"
     values = _quiz_answer_values(item)
-    if status == "multiple" and values:
+    if status in {"multiple", "other"} and values:
         return "或".join(str(value) for value in values)
     return str(item.get("answer") or "未解析")
 
 
 def _quiz_answer_values(item):
     values = item.get("answer_values") or []
-    if item.get("answer_status") == "multiple" and not values and item.get("answer"):
-        values = re.split(r"\s*(?:或|、|/|,|，)\s*", str(item["answer"]))
+    given = item.get("answer") or item.get("answer_raw")  # the corpus keeps "A或C" only as the raw text of an "other"
+    if item.get("answer_status") in {"multiple", "other"} and not values and given:
+        values = re.split(r"\s*(?:或|、|/|,|，)\s*", str(given))
     return values
 
 
@@ -2151,12 +2214,15 @@ def chat(message, history, fresh=False):
             report += "\n\n未找到或非選擇題，已略過：" + "、".join(missing_ids)
         if len(incorrect) > 10:
             report += "\n\n（錯題超過 10 題，只解析前 10 題。）"
+        # A quiz may be answered in several messages: a question skipped in this one is not wrong, and keeps its progress.
+        wrong = [row for row in incorrect if row[1] is not None]
         quiz_data = [{"role": "assistant", "metadata": {"title": "錯題資料"},
-                      "content": json.dumps(_wrong_answer_data(incorrect), ensure_ascii=False)}]
+                      "content": json.dumps(_wrong_answer_data(wrong), ensure_ascii=False)}]
         if previous_retry is not None:
-            # the frontend drops the retried questions that are not wrong again from the wrong-answer book
+            # the frontend counts the retried questions that are not wrong again as remembered
             quiz_data.append({"role": "assistant", "metadata": {"title": "再考題目"},
-                              "content": json.dumps([item.get("question_id") for item in results])})
+                              "content": json.dumps([item.get("question_id") for number, item in enumerate(results, 1)
+                                                     if number in answers])})
         explained = ""
         if incorrect:
             # the score is ready at once, the explanation took 53-61 s live; the wrong-answer book is keyed
@@ -2682,6 +2748,17 @@ def _frontend_html(web):
     )
 
 
+def _mcp_routes():
+    """The MCP endpoint; the site must still start without it."""
+    try:
+        sys.path.insert(0, str(HERE))
+        import exam_mcp
+        return exam_mcp.routes(sys.modules[__name__])
+    except Exception as exc:
+        print(f"MCP endpoint disabled: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return []
+
+
 def main():
     import gradio as gr
     # Gradio 5.x warns on any allow_tags other than True; the explicit False below already answers it.
@@ -2745,7 +2822,8 @@ def main():
               inputs=[essay_input], outputs=[essay_output], api_name="reexport_essay")
     host = os.environ.get("RAG_HOST", "0.0.0.0" if os.environ.get("SPACE_ID") else "127.0.0.1")
     demo.queue(default_concurrency_limit=1).launch(
-        server_name=host, server_port=int(os.environ.get("RAG_PORT", "7860")), show_error=True)
+        server_name=host, server_port=int(os.environ.get("RAG_PORT", "7860")), show_error=True,
+        app_kwargs={"routes": _mcp_routes()})
 
 
 if __name__ == "__main__":

@@ -203,7 +203,7 @@ def test_space_package_is_self_contained_and_does_not_overwrite(tmp_path):
     command = [sys.executable, str(root / "scripts/rag/package_space.py"), "--out", str(target)]
     assert subprocess.run(command, capture_output=True).returncode == 0
     assert all((target / name).is_file() for name in (
-        "app.py", "README.md", "requirements.txt", "scripts/rag/query.py", "scripts/rag/answer.py",
+        "app.py", "exam_mcp.py", "README.md", "requirements.txt", "scripts/rag/query.py", "scripts/rag/answer.py",
         "scripts/rag/retrieval.py", "scripts/rag/model_identity.py", "scripts/rag/build_corpus.py", "rag/bench_report.json",
         "rag/abbreviations.json", "rag/simplified_chars.json", "rag/law_status.json"))
     isolated = subprocess.run([sys.executable, "-I", "-c", """
@@ -649,7 +649,7 @@ def test_quiz_grade_appends_machine_readable_wrong_answer_metadata(app, monkeypa
     data = json.loads(messages[-1]["content"])
     assert data == [{"question_id": "0000000000000001", "year": 115,
                      "category": "行政警察", "subject": "警察法規", "number": 1,
-                     "stem": ("題幹 " * 60).strip()[:120]}]
+                     "stem": ("題幹 " * 60).strip()[:120], "laws": []}]
 
 
 def test_retry_quiz_reads_ids_directly_grades_and_skips_missing_ids(app, monkeypatch):
@@ -1714,11 +1714,16 @@ def test_essay_laws_keep_a_law_the_question_names_and_need_more_than_a_weak_tag(
     assert "刑事第9條" not in _law_ids(app._search_essay_laws("搜索是否合法？", 8, {}))
 
 
-@pytest.mark.parametrize("slots", ["0", "", "abc", "-1"])
-def test_essay_laws_ignore_notes_unless_switched_on(app, monkeypatch, slots):
+@pytest.mark.parametrize("slots", ["0", "abc", "-1"])
+def test_essay_laws_ignore_notes_when_switched_off(app, monkeypatch, slots):
     calls = _reference_law_app(app, monkeypatch, [{"kind": "essay_answer", "laws": ["刑法第1條"]}], slots)
     assert _law_ids(app._search_essay_laws("搜索是否合法？", 8, {})) == [f"家庭第{i}條" for i in range(1, 9)]
     assert not calls
+
+
+def test_essay_laws_use_similar_answers_by_default(app, monkeypatch):
+    monkeypatch.delenv("RAG_ESSAY_REF_LAWS", raising=False)
+    assert app._essay_ref_law_slots() == 3
 
 
 def test_essay_law_merge_backfills_unused_quota_from_original(app):

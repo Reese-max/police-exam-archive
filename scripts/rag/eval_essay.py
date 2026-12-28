@@ -267,7 +267,7 @@ def _report(items, scores, errors, args, seconds=None):
         "set": str(args.set),
         "max_lines": args.max_lines,
         # 影響擬答依據哪些條文；score 模式的擬答不一定是在這個設定下產生的
-        "essay_ref_laws": (os.environ.get("RAG_ESSAY_REF_LAWS") or "0") if args.generate else None,
+        "essay_ref_laws": (os.environ.get("RAG_ESSAY_REF_LAWS") or "3") if args.generate else None,
         "items": entries,
         "totals": totals,
     }

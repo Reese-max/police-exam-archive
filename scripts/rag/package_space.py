@@ -8,6 +8,7 @@ import shutil
 ROOT = Path(__file__).resolve().parents[2]
 FILES = {
     "space/app.py": "app.py",
+    "space/exam_mcp.py": "exam_mcp.py",
     "space/README.md": "README.md",
     "space/requirements.txt": "requirements.txt",
     "scripts/rag/query.py": "scripts/rag/query.py",
