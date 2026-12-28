@@ -51,7 +51,7 @@ from retrieval import (ARTICLE_REFERENCE, LEGACY_EMBEDDING_TEXT_VERSION, LEGACY_
                        load_abbreviations, load_law_status, normalize_text, parse_search_args, search_arguments)
 from answer import (MARKDOWN_LINK, _unlink, _valid_http_url, chat_enabled,
                     essay_enabled, essay_question as read_essay_question, generate_chat_answer,
-                    generate_essay, grade_essay, revise_essay, _essay_call, _essay_layout,
+                    generate_essay, grade_essay, plan_articles, plan_enabled, revise_essay, _essay_call, _essay_layout,
                     _essay_sheet, _essay_sheet_sections, _essay_limit_layout, _essay_line_limit,
                     _essay_question_points,
                     _chat_providers, _complete_text)
@@ -78,6 +78,7 @@ ESSAY_LAW_K = 8
 law_min_score = None
 _answer_cache = {}
 _answer_requests = deque()
+_article_plans = {}  # question -> (expiry, articles); [條n] in a later turn must still mean the same article
 _report_lock = Lock()
 _report_global_requests = deque()
 _report_client_requests = {}
@@ -1180,6 +1181,76 @@ def _swap_in_reference_laws(query, found, slots, law_options, law_names, aliases
     return [{**law, "rank": rank} for rank, law in enumerate(head + chosen, 1)]
 
 
+def _planned_articles(query):
+    """The indexed articles the model says this question needs; remembered, so a repeated search numbers them alike."""
+    key, now = " ".join(query.split()).casefold(), time.monotonic()
+    limit = _answer_limit()
+    with _answer_lock:
+        expires, planned = _article_plans.get(key, (0, ()))
+        if expires > now:
+            return planned
+        # the hourly cap guards spending: once it is reached no answer follows, so a plan would be wasted
+        if limit is not None and sum(ticket[0] > now - _ANSWER_CACHE_SECONDS for ticket in _answer_requests) >= limit:
+            return ()
+    names, aliases = _essay_law_names(), _essay_law_aliases()
+    plan = plan_articles(query, names) if names else []
+    planned = tuple(dict.fromkeys(
+        key for law, article in plan or () for key in _tagged_articles(law + article, names, aliases)))[:8]
+    with _answer_lock:
+        if _article_plans.get(key, (0,))[0] > now:  # the same question, asked twice at once: both use one plan
+            return _article_plans[key][1]
+        # a plan stays until newer questions push it out; a failed call is retried after a while
+        _article_plans[key] = (now + _ANSWER_CACHE_SECONDS if plan is None else float("inf"), planned)
+        while len(_article_plans) > _ANSWER_CACHE_MAX:
+            _article_plans.pop(next(iter(_article_plans)))
+    return planned
+
+
+def _merge_planned_laws(query, found, added, size, kept):
+    """Fill `size` places: articles the question cites, then the model's picks, with places kept for what search found.
+
+    `kept` is the part of the search results that holds on to its places: over three runs of the eval essays the
+    picks alone gave 13-15 of the 17 articles they must cite, next to those from similar answers 16-17."""
+    def identity(law):
+        return law.get("law_name"), law.get("article_no")
+
+    cited = set(cited_articles(query, _essay_law_names(), _essay_law_aliases()))
+    searched = {identity(law) for law in found}
+    share = size - 3
+    ordered = [*(law for law in found[:size] if identity(law) in cited),
+               *added[:share], *kept, *added[share:], *found[:size]]
+    first = {}
+    for law in ordered:
+        first.setdefault(identity(law), law)
+    merged = list(first.values())[:size]
+    have = {identity(law) for law in merged}
+    merged += [law for law in found[size:] if identity(law) not in have]  # articles the top hits refer to
+    return [{**law, "rank": rank, **({} if identity(law) in searched else {"planned": True})}
+            for rank, law in enumerate(merged, 1)]
+
+
+def _add_planned_laws(question, query, found, laws=None):
+    """RAG_PLAN: put the articles the model asked for next to those search found.
+
+    An essay never gets more than its usual `laws` articles (more made drafts overflow the sheet); a `question` that
+    gives the article itself, or only lists exam papers, needs no plan. `query` may carry words of an earlier turn."""
+    results, law_results, elapsed_ms, warning = found
+    if (not plan_enabled() or not law_k or not hasattr(retriever, "get_laws")
+            or laws is None and (ARTICLE_REFERENCE.search(question) or _LISTING.search(question)
+                                 or _requested_count(question))):
+        return found
+    planned = _planned_articles(query)
+    if not planned:
+        return found
+    added = executor.submit(retriever.get_laws, planned).result()
+    if not added:
+        return found
+    size = laws or 5
+    # RAG_ESSAY_REF_LAWS put its articles last; without it the best search hits keep the places
+    kept = law_results[size - 3:size] if laws and _essay_ref_law_slots() else law_results[:3]
+    return results, _merge_planned_laws(query, law_results, added, size, kept), elapsed_ms, warning
+
+
 def _essay_law_references(found, law_options, limit=4):
     """Articles a top hit applies (「第四十一條、第四十二條之規定…準用之」): the essay may only cite what <data> holds."""
     names, aliases = _essay_law_names(), _essay_law_aliases()
@@ -1359,10 +1430,14 @@ def run_search(query):
     )
 
 
-def _store_answer(key, result):
+def _law_identities(laws):
+    return [(law.get("law_name"), law.get("article_no")) for law in laws or []]
+
+
+def _store_answer(key, result, laws=()):
     with _answer_lock:
         _answer_cache.pop(key, None)
-        _answer_cache[key] = (time.monotonic() + _ANSWER_CACHE_SECONDS, dict(result))
+        _answer_cache[key] = (time.monotonic() + _ANSWER_CACHE_SECONDS, dict(result), _law_identities(laws))
         while len(_answer_cache) > _ANSWER_CACHE_MAX:
             _answer_cache.pop(next(iter(_answer_cache)))
 
@@ -1384,7 +1459,8 @@ def _cached_chat_answer(query, results, laws, history=(), *, use_cache=True, gen
     if use_cache:
         with _answer_lock:
             cached = _answer_cache.get(key)
-            if cached and cached[0] > now:
+            # a plan that failed then and works now changes the articles, and [條n] would name another one
+            if cached and cached[0] > now and cached[2] == _law_identities(laws):
                 return dict(cached[1])
             _answer_cache.pop(key, None)
 
@@ -1408,7 +1484,7 @@ def _cached_chat_answer(query, results, laws, history=(), *, use_cache=True, gen
         result = {"status": "error", "reason": "內部錯誤"}
     if result.get("status") == "ok":
         if use_cache:
-            _store_answer(key, result)
+            _store_answer(key, result, laws)
     else:
         with _answer_lock:
             try:
@@ -1754,6 +1830,9 @@ def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only
             kwargs["seed"] = seed
         return executor.submit(_search_data, query, laws, **kwargs).result()
 
+    def planned(query, found):
+        return _add_planned_laws(question, query, found, laws)
+
     if earlier and _exam_years(question) and not _COMPARE.search(question):
         earlier = _EXAM_YEARS.sub("", earlier)  # "那113年呢？" replaces the year, not adds to it
     # "那外事警察呢？" has no 考題 of its own; the earlier question says it is about exam papers
@@ -1767,13 +1846,14 @@ def _search_turn(question, earlier=None, laws=None, context=None, *, choice_only
             return run(_carry_law(question, context or earlier))
         return run(f"{earlier} {question}" if earlier else question)
     if earlier and _is_follow_up(question):
-        return run(f"{earlier} {question}")
-    found = run(_carry_law(question, context or earlier))
+        return planned(f"{earlier} {question}", run(f"{earlier} {question}"))
+    query = _carry_law(question, context or earlier)
+    found = run(query)
     if earlier and _low_confidence_without_laws(*found[:2]):
         retry = run(f"{earlier} {question}")
         if not _low_confidence_without_laws(*retry[:2]):
-            return retry
-    return found
+            return planned(f"{earlier} {question}", retry)
+    return planned(query, found)
 
 
 def _quiz_topic(question):
@@ -2288,9 +2368,11 @@ def chat(message, history, fresh=False):
     if not revise_answer_id:
         ref_results = _search_refs(reference_query)
 
+    planned_laws = "、".join(law["law_name"] + law["article_no"] for law in law_results if law.get("planned"))
     progress = {"role": "assistant",
                 "content": (f"已完成檢索（{len(results)} 題考題、{len(law_results)} 條條文、"
                             f"{len(ref_results)} 筆參考資料），"
+                            + (f"已補查{planned_laws}，" if planned_laws else "")
                             + ("正在修改擬答並重新排版…" if revise_answer_id else
                                "正在撰寫申論擬答並排版，通常需要 1–2 分鐘…" if is_essay else "正在整理回答…"))}
     messages.append(progress)

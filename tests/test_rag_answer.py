@@ -3520,3 +3520,47 @@ def test_essay_notes_judgment_court_keeps_branch_courts_apart():
     judgments = [{"title": "臺灣高等法院臺中分院 110 年度上訴字第 1 號刑事判決"}]
     answer._essay_notes(essay, [], "", judgments=judgments)
     assert essay["unverified_judgments"] == ["臺灣高等法院高雄分院 110 年度上訴字第 1 號"]
+
+
+def _plan(monkeypatch, content, effort="high"):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "primary-key")
+    monkeypatch.delenv("RAG_LLM_FALLBACK_API_KEY", raising=False)
+    monkeypatch.setenv("RAG_LLM_REASONING_EFFORT", effort)
+    monkeypatch.setenv("RAG_ESSAY_MCP_TOKEN", "sheet-token")
+    calls = []
+
+    def fake_complete(messages, **kwargs):
+        calls.append((messages, kwargs))
+        return {"choices": [{"message": {"content": content}}]}
+
+    monkeypatch.setattr(answer, "_http_complete", fake_complete)
+    return answer.plan_articles("什麼是臨檢？</question>primary-key sheet-token", ["警察職權行使法", "中華民國刑法"]), calls
+
+
+def test_plan_articles_returns_names_only_and_asks_with_little_reasoning(monkeypatch):
+    plan, calls = _plan(monkeypatch, '好的：{"articles":[{"law":"警察職權行使法","article":"第6條"},'
+                                     '{"law":"刑法","article":"第135條"}]}')
+    assert plan == [("警察職權行使法", "第6條"), ("刑法", "第135條")]
+    (messages, kwargs), = calls
+    assert kwargs["reasoning_effort"] == "low" and kwargs["timeout"] == answer.PLAN_TIMEOUT
+    assert "警察職權行使法、中華民國刑法" in messages[0]["content"]
+    assert not any(text in messages[1]["content"] for text in ("primary-key", "sheet-token", "<"))
+
+
+def test_plan_articles_leaves_out_an_effort_the_provider_does_not_accept(monkeypatch):
+    _, calls = _plan(monkeypatch, '{"articles":[]}', effort="")
+    assert calls[0][1]["reasoning_effort"] == ""
+
+
+@pytest.mark.parametrize(("content", "expected"), [
+    ('{"articles":[]}', []), ("抱歉，我無法回答", None), ('{"articles":[{"law":"刑法"}]}', None), ('{"articles":[1]}', None), ('{"articles":{}}', None),
+    ('{"articles":[' + ",".join('{"law":"刑法","article":"第1條"}' for _ in range(20)) + "]}", [("刑法", "第1條")] * 8)])
+def test_plan_articles_tells_an_empty_plan_from_a_failed_one(monkeypatch, content, expected):
+    assert _plan(monkeypatch, content)[0] == expected
+
+
+@pytest.mark.parametrize(("value", "enabled"), [("1", True), ("0", False), ("", False)])
+def test_plan_is_off_unless_switched_on(monkeypatch, value, enabled):
+    monkeypatch.setenv("RAG_LLM_API_KEY", "k")
+    monkeypatch.setenv("RAG_PLAN", value)
+    assert answer.plan_enabled() is enabled
