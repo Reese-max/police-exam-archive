@@ -1793,7 +1793,7 @@ def test_essay_trims_again_after_one_stalled_request(monkeypatch, evidence):
     class Stalls(FakeClient):
         def complete(self, messages, **kwargs):
             self.calls.append((messages, kwargs))
-            needed = {1: 146, 2: 1000}.get(len(self.calls), 65)  # draft, stalled trim, normal trim
+            needed = {1: 146, 2: 1000}.get(len(self.calls), 98)  # draft, stalled trim, slow but normal trim
             clock[0] += min(needed, kwargs["timeout"])
             if needed > kwargs["timeout"]:
                 raise TimeoutError
@@ -2798,7 +2798,7 @@ def test_sheet_sections_use_only_characters_the_165_font_has():
         {"id": "s1", "heading": "二、Shannon公式→容量：", "text": "C＝10^6log2(1＋S/N)，S/N＝10^2，A包含於B、A←→B。"}]
 
 
-@pytest.mark.parametrize(("elapsed", "expected"), [(100.0, 90.0), (400.0, 30.0)])
+@pytest.mark.parametrize(("elapsed", "expected"), [(100.0, 120.0), (400.0, 30.0)])
 def test_generate_essay_revision_timeout_stays_within_the_remaining_budget(
         monkeypatch, evidence, elapsed, expected):
     _enable_essay(monkeypatch)
@@ -2815,7 +2815,7 @@ def test_generate_essay_revision_timeout_stays_within_the_remaining_budget(
 
     answer.generate_essay("申論題", *evidence, client=client, post=post)
 
-    # overflow budget 420 s: at 100 s one request may take 90 s, at 400 s only the 30 s floor is left
+    # overflow budget 420 s: at 100 s one request may take 120 s, at 400 s only the 30 s floor is left
     assert client.calls[1][1]["timeout"] == expected
 
 

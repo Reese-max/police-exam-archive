@@ -1701,9 +1701,9 @@ def _essay_polish(essay, answer_id, version, *, messages, draft, providers, clie
         if not layout["fits"] and compressing:
             revision_providers = providers
         compressing = not layout["fits"]
-        # live: a trim returns within 70 s, but a stalled one held 240 s twice and the essay went out with no file
+        # live: trims took up to 98 s, but a stalled one held 240 s twice and the essay went out with no file
         revision_timeout = min(timeout, 60.0 if overtime
-                               else min(90.0, max(30.0, budget_s - (time.monotonic() - started))))
+                               else min(120.0, max(30.0, budget_s - (time.monotonic() - started))))
         revisions += 1
         if local_targets:
             revised_text, _ = _complete_text(
