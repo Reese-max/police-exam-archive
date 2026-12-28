@@ -1799,7 +1799,7 @@ def test_essay_trims_again_after_one_stalled_request(monkeypatch, evidence):
                 raise TimeoutError
             return {"choices": [{"message": {"content": _essay_json(text=f"第 {len(self.calls)} 次。")}}]}
 
-    result = answer.generate_essay("申論題", *evidence, client=Stalls(), post=_polish_post([54, 54, 44], []))
+    result = answer.generate_essay("申論題", *evidence, client=Stalls(), post=_polish_post([54, 44], []))
     assert result["essay"]["layout"]["sheetFits"] and result["essay"]["files"]
     assert clock[0] < 420
 
